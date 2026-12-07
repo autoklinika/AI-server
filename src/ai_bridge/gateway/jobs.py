@@ -41,6 +41,8 @@ class JobMetadata:
     capability: str = "unknown"
     priority_class: PriorityClass | None = None
     workload: tuple[WorkloadBinding, ...] = ()
+    resource_ids: tuple[str, ...] = ()
+    native_model: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +61,8 @@ class JobState:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     workload: tuple[WorkloadBinding, ...] = ()
+    resource_ids: tuple[str, ...] = ()
+    native_model: str | None = None
 
     @classmethod
     def create(cls, metadata: JobMetadata, priority: int) -> "JobState":
@@ -67,7 +71,8 @@ class JobState:
             semantic = next((key for key, value in PRIORITY_CLASS_DEFAULTS.items()
                              if value == priority), None)
         return cls(f"job_{uuid4().hex}", metadata.request_id, metadata.domain,
-                   metadata.capability, semantic, workload=metadata.workload)
+                   metadata.capability, semantic, workload=metadata.workload,
+                   resource_ids=metadata.resource_ids, native_model=metadata.native_model)
 
     def transition(self, state: JobLifecycle) -> "JobState":
         if state not in _TRANSITIONS.get(self.state, set()):
@@ -81,4 +86,4 @@ class JobState:
 
     def snapshot(self) -> dict[str, object]:
         return {key: value.isoformat() if isinstance(value, datetime) else value
-                for key, value in asdict(self).items()}
+                for key, value in asdict(self).items() if key != "native_model"}

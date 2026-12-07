@@ -1,0 +1,66 @@
+; DIRECT-V2 maintenance configuration. Resolve devices before enabling models.json.
+[*]
+load-on-startup = false
+offline = true
+parallel = 1
+sleep-idle-seconds = -1
+fit = off
+cache-ram = 0
+ctx-checkpoints = 0
+cache-prompt = false
+
+[DIRECT-BGE]
+model = /srv/ai-data/platform/rtx-small/ollama-models/blobs/sha256-daec91ffb5dd0c27411bd71f29932917c49cf529a641d0168496c3a501e3062c
+device = Vulkan0
+split-mode = none
+gpu-layers = 99
+ctx-size = 8192
+batch-size = 8192
+ubatch-size = 8192
+flash-attn = auto
+embeddings = true
+pooling = cls
+embd-normalize = 2
+mmproj-auto = false
+
+[DIRECT-OCR-RTX]
+model = /srv/ai-data/platform/rtx-small/ollama-models/blobs/sha256-a0c1f7c1356ebc4135b6d12f726c18487669f1a7099156323d0f7b4ca91aca99
+mmproj = /srv/ai-data/platform/rtx-small/ollama-models/blobs/sha256-85aa79666ee786bcc4fe69ac343db5ad468b71ad6272c12bfd8dfb29a8bdf18a
+device = Vulkan0
+mmproj-device = Vulkan0
+mmproj-offload = true
+split-mode = none
+gpu-layers = 99
+ctx-size = 4096
+batch-size = 512
+ubatch-size = 512
+image-min-tokens = 1024
+flash-attn = auto
+; Finite native multimodal context; historical --context-shift cannot be honored.
+no-context-shift = true
+keep = 4
+temp = 1
+top-k = 20
+top-p = 0.95
+jinja = true
+
+[DIRECT-QWEN4-RTX-32K]
+model = /srv/ai-data/platform/models/qwen4-35b-a3b-ud-iq2-xs/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf
+device = Vulkan0
+split-mode = none
+gpu-layers = 99
+ctx-size = 65536
+cache-type-k = f16
+cache-type-v = f16
+threads = 8
+batch-size = 512
+ubatch-size = 256
+lazy-mode = auto
+reasoning = off
+flash-attn = auto
+no-context-shift = true
+mmproj-auto = false
+spec-type = none
+jinja = true
+stop-timeout = 60
+log-verbosity = 4

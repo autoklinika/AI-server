@@ -47,10 +47,11 @@ def test_explicit_transition_matrix(start, end):
 def test_model_has_only_explicit_metadata_and_monotonic_wall_timestamps(monkeypatch):
     job = JobState.create(JobMetadata(), 73)
     assert job.priority_class is None
+    assert "native_model" not in job.snapshot()
     assert {f.name for f in fields(job)} == {
         "job_id", "request_id", "domain", "capability", "priority_class", "state",
         "assigned_provider", "assigned_node", "created_at", "queued_at", "admitted_at",
-        "started_at", "finished_at", "workload",
+        "started_at", "finished_at", "workload", "resource_ids", "native_model",
     }
     monkeypatch.setattr("ai_bridge.gateway.jobs.utc_now", lambda: datetime(2000, 1, 1, tzinfo=job.created_at.tzinfo))
     for state in [State.QUEUED, State.ADMITTED, State.RUNNING, State.COMPLETED]:

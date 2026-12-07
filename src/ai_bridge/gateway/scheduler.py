@@ -29,6 +29,8 @@ class SchedulerTicket:
     started_at_monotonic: float
     request_id: str
     platform_job_id: str
+    resource_ids: tuple[str, ...] = ()
+    native_model: str | None = None
 
     @property
     def wait_ms(self) -> float:
@@ -74,7 +76,7 @@ class PriorityScheduler:
     """
 
     def __init__(self, *, max_concurrency: int = 1, max_queue_size: int = 128, history_limit: int = 128,
-                 registry: DescriptorRegistry | None = None) -> None:
+                 registry: DescriptorRegistry | None = None, resource_ids: tuple[str, ...] = ()) -> None:
         if max_concurrency < 1:
             raise ValueError("max_concurrency must be >= 1")
         if max_queue_size < 1:
@@ -94,6 +96,11 @@ class PriorityScheduler:
         self._active: dict[int, SchedulerTicket] = {}
         self._admission_blocked = False
         self.release_guard = None
+        self.resource_ids = resource_ids
+        if len(set(resource_ids)) != len(resource_ids):
+            raise ValueError("duplicate scheduler resource")
+        self.resource_guard = None
+        self.resource_available = None
 
     @property
     def admission_blocked(self) -> bool:
@@ -106,6 +113,13 @@ class PriorityScheduler:
 
     async def _enqueue(self, *, priority: int, source: str, metadata: JobMetadata | None = None) -> _PendingJob:
         metadata = metadata or JobMetadata()
+        if self.resource_ids:
+            requested = metadata.resource_ids or self.resource_ids
+            if len(set(requested)) != len(requested) or not set(requested) <= set(self.resource_ids):
+                raise ValueError("unknown scheduler resource")
+            metadata = replace(metadata, resource_ids=requested)
+        elif metadata.resource_ids:
+            raise ValueError("resource binding requires configured scheduler")
         self.registry.capability(metadata.capability)
         for workload in metadata.workload:
             workload.validate(self.registry)
@@ -124,6 +138,8 @@ class PriorityScheduler:
         async with self._lock:
             if self.admission_blocked:
                 raise SchedulerQueueFull("ups_power_failure")
+            if self.resource_available and not all(self.resource_available(r) for r in metadata.resource_ids):
+                raise SchedulerQueueFull("resource admission blocked")
             self._purge_cancelled_locked()
             self._jobs[pending.job_id] = JobState.create(metadata, priority)
             if len(self._pending) >= self.max_queue_size:
@@ -167,12 +183,23 @@ class PriorityScheduler:
             # abandoned admission can never leak an active slot.
             async with self._lock:
                 self._pending.pop(pending.job_id, None)
+                ticket = self._active.get(pending.job_id)
+                if ticket is not None:
+                    if self.resource_guard is not None and not self.resource_guard(ticket):
+                        raise  # retain uncertain warm ownership even before await resumes
+                    if self.release_guard is not None and not self.release_guard():
+                        self._admission_blocked = True
+                        raise
                 self._active.pop(pending.job_id, None)
                 self._finish_locked(pending.job_id, JobLifecycle.CANCELLED)
                 self._dispatch_locked()
             raise
 
     async def release(self, ticket: SchedulerTicket, *, state: JobLifecycle | None = None) -> None:
+        async with self._lock:
+            active = self._active.get(ticket.job_id)
+            if active is not None and active != ticket:
+                raise ValueError("scheduler ticket identity mismatch")
         await self.release_job(ticket.job_id, state=state)
 
     async def release_job(self, job_id: int, *, state: JobLifecycle | None = None) -> bool:
@@ -183,6 +210,8 @@ class PriorityScheduler:
         removed = False
         async with self._lock:
             job_id = int(job_id)
+            if job_id in self._active and self.resource_guard is not None and not self.resource_guard(self._active[job_id]):
+                raise RuntimeError("execution cleanup uncertain; retain RM ownership")
             if job_id in self._active and self.release_guard is not None and not self.release_guard():
                 self._admission_blocked = True
                 raise RuntimeError("execution cleanup uncertain; retain RM ownership")
@@ -287,7 +316,15 @@ class PriorityScheduler:
             return {
                 "admission_blocked": self.admission_blocked,
                 "recent_jobs": [job.snapshot() for job in self._history.values()],
-                "max_concurrency": self.max_concurrency,
+                "resources": {r: {
+                    "admission_blocked": self.admission_blocked or bool(self.resource_available and not self.resource_available(r)),
+                    "active_count": sum(r in t.resource_ids for t in active),
+                    "queued_count": sum(r in self._jobs[t.job_id].resource_ids for t in queued),
+                } for r in self.resource_ids},
+                # Historical public maximum is scheduler-wide capacity.
+                "max_concurrency": len(self.resource_ids) if self.resource_ids else self.max_concurrency,
+                "effective_capacity": len(self.resource_ids) if self.resource_ids else self.max_concurrency,
+                "per_gpu_max_concurrency": self.max_concurrency,
                 "max_queue_size": self.max_queue_size,
                 "active_count": len(active),
                 "queued_count": len(queued),
@@ -324,9 +361,30 @@ class PriorityScheduler:
 
     def _dispatch_locked(self) -> None:
         self._purge_cancelled_locked()
-        while not self.admission_blocked and len(self._active) < self.max_concurrency and self._heap:
-            _priority, _sequence, job_id = heapq.heappop(self._heap)
-            pending = self._pending.pop(job_id, None)
+        deferred = []
+        occupied = {r for t in self._active.values() for r in t.resource_ids}
+        # An older exclusive legacy reservation fences later arrivals, including
+        # higher priorities, while existing owners drain. No partial grants.
+        barriers = [p.sequence for p in self._pending.values()
+                    if len(self._jobs[p.job_id].resource_ids) > 1
+                    and (not self.resource_available or all(
+                        self.resource_available(r) for r in self._jobs[p.job_id].resource_ids))]
+        barrier = min(barriers) if barriers else None
+        while not self.admission_blocked and self._heap:
+            if not self.resource_ids and len(self._active) >= self.max_concurrency:
+                break
+            entry = heapq.heappop(self._heap)
+            _priority, _sequence, job_id = entry
+            pending = self._pending.get(job_id)
+            if pending is None:
+                continue
+            resources = self._jobs[job_id].resource_ids
+            if self.resource_ids and (occupied.intersection(resources)
+                    or (barrier is not None and pending.sequence > barrier)
+                    or (self.resource_available and not all(self.resource_available(r) for r in resources))):
+                deferred.append(entry)
+                continue
+            self._pending.pop(job_id, None)
             if pending is None or pending.future.cancelled():
                 continue
             ticket = SchedulerTicket(
@@ -337,11 +395,17 @@ class PriorityScheduler:
                 started_at_monotonic=monotonic(),
                 request_id=self._jobs[job_id].request_id,
                 platform_job_id=self._jobs[job_id].job_id,
+                resource_ids=resources,
+                native_model=self._jobs[job_id].native_model,
             )
             self._jobs[job_id] = self._jobs[job_id].transition(JobLifecycle.ADMITTED)
             self._active[job_id] = ticket
+            occupied.update(resources)
             if not pending.future.done():
                 pending.future.set_result(ticket)
+
+        for entry in deferred:
+            heapq.heappush(self._heap, entry)
 
     async def mark_running(self, job_id: int, *, provider: str | None = None,
                            node: str | None = None) -> None:

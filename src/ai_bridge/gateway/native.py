@@ -7,15 +7,29 @@ from pathlib import Path
 
 
 class NativeModels:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, accelerators=None):
         data = json.loads(path.read_text())
         self.models = data["models"]
+        self.accelerators = accelerators if accelerators and accelerators.multi_resource else None
         if data["schema_version"] != 1 or not self.models:
             raise ValueError("invalid native model configuration")
         ids = [cfg["native_id"] for m in self.models.values()
                for cfg in [m, *m.get("profiles", {}).values()]]
         if len(set(ids)) != len(ids):
             raise ValueError("native IDs must be unique")
+        if self.accelerators:
+            declared = {m for a in self.accelerators.accelerators for m in a.native_models}
+            if declared != set(ids):
+                raise ValueError("native model registry binding mismatch")
+            bound = next((b.accelerator_ids for b in self.accelerators.provider_bindings
+                          if b.provider_id == "llama-cpp-local"), ())
+            if not {a.accelerator_id for a in self.accelerators.accelerators if a.native_models} <= set(bound):
+                raise ValueError("native provider resource mismatch")
+
+    def resource_ids(self, native_id):
+        if self.accelerators is None:
+            return ()
+        return (self.accelerators.resource_for_model(native_id),)
 
     def resolve(self, public: str, *, embeddings: bool = False, profile: str | None = None):
         # Only the recorded BGE default-tag spelling is an alias.
@@ -27,6 +41,7 @@ class NativeModels:
             raise ValueError("model is not enabled; see DIRECT-V2 model decisions")
         if (model["kind"] == "embedding") != embeddings:
             raise ValueError("model does not support this route")
+        self.resource_ids(model["native_id"])
         return model
 
     def inventory(self, *, legacy=False):
@@ -37,7 +52,7 @@ class NativeModels:
         return {"object": "list", "data": [{"id": name, "object": "model", "owned_by": "ai-platform"} for name in names]}
 
 
-def model_states(payload):
+def model_states(payload, expected=None):
     if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
         raise ValueError("invalid native model inventory")
     result = {}
@@ -48,6 +63,8 @@ def model_states(payload):
         if status not in {"unloaded", "loading", "loaded"} or item["status"].get("failed"):
             raise ValueError("native model state requires recovery")
         result[name] = status
+    if expected is not None and set(result) != set(expected):
+        raise ValueError("native model inventory binding mismatch")
     return result
 
 
@@ -94,12 +111,12 @@ def resident_identity(cgroup: Path, executable: Path, router):
     return child, records[child][1]
 
 
-async def wait_unloaded(client, cgroup, executable, identity, timeout, poll):
+async def wait_unloaded(client, cgroup, executable, identity, timeout, poll, expected=None):
     async with asyncio.timeout(timeout):
         while True:
             response = await client.get("/models")
             response.raise_for_status()
-            states = model_states(response.json())
+            states = model_states(response.json(), expected)
             if all(state == "unloaded" for state in states.values()):
                 try:
                     current = router_identity(cgroup, executable)

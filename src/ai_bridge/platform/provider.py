@@ -1,5 +1,6 @@
 """Native execution within the Platform API's existing admitted RM ticket."""
 from typing import Protocol
+from dataclasses import replace
 
 import httpx
 
@@ -19,9 +20,27 @@ class GatewayLLMAdapter:
     provider_id = "llama-cpp-local"
 
     def __init__(self, client: httpx.AsyncClient, model: str, node_id: str, health_timeout: float,
-                 *, residency, models):
+                 *, residency, models, clients=None, residencies=None, ticket=None):
         self.client, self.model, self.node_id = client, model, node_id
         self.health_timeout, self.residency, self.models = health_timeout, residency, models
+        self.clients, self.residencies, self.ticket = clients, residencies, ticket
+
+    def admission_metadata(self, metadata, model=None):
+        cfg = self.models.resolve(model or self.model)
+        return replace(metadata, resource_ids=self.models.resource_ids(cfg["native_id"]),
+                       native_model=cfg["native_id"])
+
+    def for_ticket(self, ticket, model=None):
+        cfg = self.models.resolve(model or self.model)
+        resources = self.models.resource_ids(cfg["native_id"])
+        if (not set(resources) <= set(ticket.resource_ids)
+                or (ticket.native_model is not None and ticket.native_model != cfg["native_id"])):
+            raise ValueError("Platform model outside admitted resource")
+        resource = resources[0] if resources else "local-primary"
+        return GatewayLLMAdapter(self.clients[resource] if self.clients else self.client,
+            model or self.model, self.node_id, self.health_timeout,
+            residency=self.residencies[resource] if self.residencies else self.residency,
+            models=self.models, ticket=ticket)
 
     async def _generate_model(self, request: LLMRequest, model: str, *, num_ctx=None, num_gpu=None) -> LLMResponse:
         options = {"temperature": request.temperature}
@@ -40,6 +59,10 @@ class GatewayLLMAdapter:
         if request.response_schema is not None:
             payload["format"] = request.response_schema
         path, payload, _, _ = translate("/api/chat", payload, self.models)
+        resources = self.models.resource_ids(payload["model"])
+        if resources and (self.ticket is None or not set(resources) <= set(self.ticket.resource_ids)
+                or (self.ticket.native_model is not None and self.ticket.native_model != payload["model"])):
+            raise ValueError("native execution requires matching Platform ticket")
         # Platform API already owns admission; never reacquire through Gateway HTTP.
         await self.residency.load_native(payload["model"])
         successful = False
@@ -72,8 +95,10 @@ class GatewayLLMAdapter:
     async def ready(self) -> bool:
         try:
             self.models.resolve(self.model)
-            response = await self.client.get("/models", timeout=self.health_timeout)
-            response.raise_for_status()
-            return self.residency.state != "blocked"
+            active_residencies = self.residencies.values() if self.residencies else (self.residency,)
+            for residency in active_residencies:
+                if residency.state == "blocked" or await residency.native_health(self.health_timeout) != "ok":
+                    return False
+            return True
         except Exception:
             return False

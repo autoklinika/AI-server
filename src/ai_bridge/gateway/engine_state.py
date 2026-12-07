@@ -78,6 +78,21 @@ def resource_manager_snapshot(scheduler, residency, registry=DEFAULT_ENGINES, *,
 
     if not isinstance(scheduler, dict) or not isinstance(residency, dict):
         return result
+    if residency.get("resources"):
+        rows = {}
+        for resource_id, gpu in residency["resources"].items():
+            active = [t for t in scheduler.get("active", []) if resource_id in t.get("job", {}).get("resource_ids", ())]
+            queued = [t for t in scheduler.get("queued", []) if resource_id in t.get("job", {}).get("resource_ids", ())]
+            local = {**scheduler, "active": active, "active_count": len(active),
+                     "queued": queued, "queued_count": len(queued)}
+            local["admission_blocked"] = scheduler.get("admission_blocked", True) or scheduler.get("resources", {}).get(resource_id, {}).get("admission_blocked", True)
+            rows[resource_id] = resource_manager_snapshot(local, gpu, registry, activity=activity)
+        states = {row["state"] for row in rows.values()}
+        aggregate = next(state for state in ("BLOCKED", "SWITCHING", "RUNNING", "IDLE") if state in states)
+        owners = {row["active_engine"] for row in rows.values()} - {None}
+        result.update(state=aggregate, reason="per_resource_aggregate", resources=rows,
+                      active_engine=next(iter(owners)) if len(owners) == 1 else None)
+        return result
     count = scheduler.get("active_count")
     active = scheduler.get("active")
     queued = scheduler.get("queued_count")

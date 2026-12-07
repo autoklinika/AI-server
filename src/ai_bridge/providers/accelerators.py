@@ -1,12 +1,13 @@
-"""Stage N0 static accelerator inventory and routing constraints.
+"""Static accelerator inventory and approved native model bindings.
 
-Inventory is configuration, not live health. No driver probing or hardware
-selection occurs here. Existing provider and scheduler contracts remain
-authoritative until a later hardware activation stage.
+Configuration is not live health or hardware discovery. Optional native bindings
+select a resource; the existing scheduler and residency own admission and cleanup.
 """
 from __future__ import annotations
 
 from typing import Annotated, Literal, Self
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -33,6 +34,18 @@ class AcceleratorDescriptor(_Model):
     total_memory_bytes: int | None = Field(default=None, strict=True, gt=0)
     workload_classes: tuple[DescriptorId, ...] = Field(min_length=1)
     enabled: bool = True
+    device_identity: str | None = None
+    runtime_binding: str | None = None
+    binding_verified: bool = Field(default=False, strict=True)
+    native_url: str | None = None
+    native_cgroup: Path | None = None
+    recovery_marker: Path | None = None
+    native_models: tuple[str, ...] = ()
+
+    def public_snapshot(self):
+        return self.model_dump(mode="json", exclude={
+            "device_identity", "runtime_binding", "native_url", "native_cgroup", "recovery_marker", "native_models"})
+
 
     @model_validator(mode="after")
     def validate_workload_classes(self) -> Self:
@@ -80,7 +93,55 @@ class AcceleratorRegistry(_Model):
         providers = [item.provider_id for item in self.provider_bindings]
         if len(set(providers)) != len(providers):
             raise ValueError("duplicate provider accelerator binding")
+        if self.multi_resource:
+            for field in ("device_identity", "runtime_binding", "native_url", "native_cgroup", "recovery_marker"):
+                values = [getattr(item, field) for item in self.accelerators]
+                if any(value is None for value in values) or len(set(values)) != len(values):
+                    raise ValueError("missing or overlapping native resource binding")
+            paths = [p for item in self.accelerators for p in (item.native_cgroup, item.recovery_marker)]
+            if any(not p.is_absolute() or ".." in p.parts for p in paths):
+                raise ValueError("resource paths must be absolute")
+            if any(a == b or a in b.parents or b in a.parents
+                   for i, a in enumerate(paths) for b in paths[i + 1:]):
+                raise ValueError("overlapping resource paths")
+            models = [m for item in self.accelerators for m in item.native_models]
+            if len(set(models)) != len(models):
+                raise ValueError("duplicate native model binding")
+            for item in self.accelerators:
+                url = urlsplit(item.native_url)
+                if (url.scheme != "http" or url.hostname != "127.0.0.1" or not url.port
+                        or item.native_url != f"http://127.0.0.1:{url.port}"
+                        or url.username or url.password or url.path or url.query or url.fragment
+                        or item.locality != "local" or not item.device_identity.strip()
+                        or not item.runtime_binding.strip()
+                        or (item.enabled and item.binding_verified and not item.native_models)):
+                    raise ValueError("invalid local native resource binding")
+        for item in self.accelerators:
+            if item.native_models and "llm" not in item.workload_classes:
+                raise ValueError("native profiles require llm workload class")
+        for binding in self.provider_bindings:
+            required = {"llama-cpp-local": "llm", "vision-local": "vision"}.get(binding.provider_id)
+            for resource_id in binding.accelerator_ids:
+                if required and required not in self.accelerator(resource_id).workload_classes:
+                    raise ValueError("provider accelerator workload mismatch")
         return self
+
+    @property
+    def active_accelerators(self):
+        return tuple(a for a in self.accelerators if a.enabled and a.binding_verified)
+
+    @property
+    def multi_resource(self):
+        return any(item.native_url is not None or item.native_models or item.device_identity is not None
+                   or item.runtime_binding is not None or item.binding_verified
+                   or item.native_cgroup is not None or item.recovery_marker is not None
+                   for item in self.accelerators)
+
+    def resource_for_model(self, native_id: str) -> str:
+        matches = [item for item in self.accelerators if native_id in item.native_models]
+        if len(matches) != 1 or not matches[0].enabled or not matches[0].binding_verified:
+            raise ValueError("native resource is unknown, disabled or unverified")
+        return matches[0].accelerator_id
 
     def accelerator(self, accelerator_id: str) -> AcceleratorDescriptor:
         for item in self.accelerators:
@@ -94,9 +155,11 @@ class AcceleratorRegistry(_Model):
             if item.node_id not in node_ids:
                 raise ValueError("accelerator node mismatch")
         for binding in self.provider_bindings:
-            providers.provider(binding.provider_id)
+            provider = providers.provider(binding.provider_id)
             for accelerator_id in binding.accelerator_ids:
-                self.accelerator(accelerator_id)
+                item = self.accelerator(accelerator_id)
+                if self.multi_resource and item.node_id != provider.node_id:
+                    raise ValueError("native provider node binding mismatch")
     def candidates(
         self,
         provider_id: str,
@@ -127,7 +190,9 @@ class AcceleratorRegistry(_Model):
         return tuple(result)
 
     def snapshot(self) -> dict[str, object]:
-        return self.model_dump(mode="json")
+        return {"schema_version": self.schema_version,
+                "accelerators": [item.public_snapshot() for item in self.accelerators],
+                "provider_bindings": [item.model_dump(mode="json") for item in self.provider_bindings]}
 
 
 def accelerator_state_snapshot(
@@ -135,19 +200,28 @@ def accelerator_state_snapshot(
     primary_residency: dict[str, object],
     *,
     primary_accelerator_id: str = "local-primary",
+    scheduler: dict | None = None,
 ) -> dict[str, object]:
+    if registry.multi_resource and primary_accelerator_id not in {a.accelerator_id for a in registry.accelerators}:
+        primary_accelerator_id = registry.accelerators[0].accelerator_id
     devices = []
     for item in registry.accelerators:
-        row = item.model_dump(mode="json")
+        row = item.public_snapshot()
         row["residency"] = (
-            dict(primary_residency)
-            if item.accelerator_id == primary_accelerator_id
+            dict(primary_residency.get("resources", {}).get(item.accelerator_id, primary_residency))
+            if item.accelerator_id == primary_accelerator_id or item.accelerator_id in primary_residency.get("resources", {})
             else {
                 "state": "unmanaged",
                 "recovery_required": False,
                 "cleanup_evidence": None,
             }
         )
+        if scheduler and item.accelerator_id in scheduler.get("resources", {}):
+            row.update(scheduler["resources"][item.accelerator_id])
+        elif registry.multi_resource and (not item.enabled or not item.binding_verified):
+            row.update(admission_blocked=True, active_count=0, queued_count=0)
+            row["residency"] = {"state": "disabled" if not item.enabled else "unverified",
+                                "recovery_required": False, "cleanup_evidence": None}
         devices.append(row)
     return {
         "schema_version": registry.schema_version,
