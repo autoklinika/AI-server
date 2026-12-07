@@ -1,6 +1,6 @@
 # P1 — odbiór natywnego runtime llama.cpp
 
-Data: 2026-12-07. **Testy fizyczne A i B: PASS. Przywrócenie DIRECT-V2: PASS. Rekomendacja B, oczekuje akceptacji operatora.** P2 nie rozpoczęto.
+Data: 2026-12-07. **P1 PASS — zamknięty. Testy fizyczne A i B: PASS. Przywrócenie DIRECT-V2: PASS. Operator zatwierdził wariant B.** P2 — przygotowanie pakietu, bez implementacji.
 
 ## Zakres i baza
 
@@ -42,7 +42,7 @@ W obu wariantach PASS: zachowanie rezydencji i tożsamości procesu Qwen4 RTX po
 
 Pamięć całej kampanii: 1973 próbki, minimalne MemAvailable 14,387 GiB, maksymalny wzrost użycia swap 84,37 MiB, minimum wolnego swap 7,125 GiB, maksymalny PSI full avg10 0,51%, swap-in 0,39 MiB, swap-out 86,86 MiB, brak wzrostu licznika OOM kill. Maksymalny swap obserwowany w każdym testowym cgroup llama.cpp: 0 MiB. Brak błędów warunków telemetrycznych. Obecny przydział UMA wystarcza dla tych obciążeń; nie dowodzi to wszystkich kombinacji przyszłych modeli ani maksymalnego kontekstu.
 
-## Rekomendacja architektury
+## Zatwierdzona architektura
 
 **B — jedna natywna instancja routera llama.cpp na GPU, nadal jeden RM.**
 
@@ -52,7 +52,7 @@ Pamięć całej kampanii: 1973 próbki, minimalne MemAvailable 14,387 GiB, maksy
 - Dodanie trzeciej karty wymaga docelowo deklaracji zasobu, profili, instancji fabrycznego runtime i odbioru sprzętowego, bez nowego kodu schedulera.
 - A jest technicznie działający, ale wspólna grupa procesów wymagałaby większej zmiany istniejącego dowodu tożsamości, cleanup i granic błędów. Nie rozwijamy obu wariantów produkcyjnych.
 
-Do zatwierdzenia przez operatora. Po decyzji P2: rozwinąć istniejące registry, PriorityScheduler, binding model/profil/lease, GPUResidency i guard zwolnienia do zasobów per GPU, przy zachowaniu jednego właściciela RM, istniejącego API i globalnego UPS. Nie rozwiązywać P3 Vision/klientów ani P4 awarii poza niezbędnymi kontraktami P2. Szczegóły implementacji i testy CPU/mock w osobnym pakiecie.
+Decyzja operatora 2026-12-07: zatwierdzono B. P2: rozwinąć istniejące registry, PriorityScheduler, binding model/profil/lease, GPUResidency i guard zwolnienia do zasobów per GPU, przy zachowaniu jednego właściciela RM, istniejącego API i globalnego UPS. Nie rozwiązywać P3 Vision/klientów ani P4 awarii poza niezbędnymi kontraktami P2. Szczegóły implementacji i testy CPU/mock: [P2-PACKAGE.md](P2-PACKAGE.md).
 
 ## Powrót do produkcji i ograniczenia
 
