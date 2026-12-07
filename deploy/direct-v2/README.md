@@ -1,12 +1,12 @@
 # DIRECT-V2 — snapshot produkcji 2026-12-07
 
-Status: **kandydat synchronizacji repozytorium**, nie nowe wdrożenie. Celem jest odtworzenie w Git kodu działającego na serwerze i wskazanie jednego punktu startowego przed RM Multi-GPU V1. Żadna usługa nie była restartowana ani przełączana podczas sporządzania snapshotu.
+Status: **snapshot działającej produkcji, rewizja po odbiorze RAG i RTX 64k**, nie nowe wdrożenie. Zmiany produkcyjne zostały odebrane przed synchronizacją. Podczas tej synchronizacji nie restartowano usług ani nie uruchamiano inferencji. Celem jest odtworzenie aktualnego kodu i konfiguracji przed RM Multi-GPU V1.
 
 ## 1. Pochodzenie
 
-Baza Git: `23dd598b0c7225e84607ff8cf14f5da2f90591d7` (dotychczasowe main).
+Pierwotna baza snapshotu: `23dd598b0c7225e84607ff8cf14f5da2f90591d7`. Baza obecnej rewizji: `316b2309442f52f26c8eaedb4036d62dbc526bc3` (scalony PR #203). Pierwotne pliki i manifest są zachowane w historii Git.
 
-`source-manifest.json` zawiera 182 pliki przejęte bajt w bajt z aktualnej instalacji/aktywnych źródeł, 28 szablonów pochodzących z konfiguracji produkcyjnej oraz 4 pochodne szablony. Wśród nich 155 plików aktywnego drzewa `src/ai_bridge`. Porównanie SHA-256 źródeł lokalnych i kopii zostało wykonane w trakcie przygotowania. Manifest nie zawiera ścieżek prywatnych źródeł ani materiału uwierzytelniającego.
+`source-manifest.json` zawiera 183 pliki przejęte bajt w bajt z aktualnej instalacji/aktywnych źródeł, 28 szablonów pochodzących z konfiguracji produkcyjnej oraz 5 pochodnych szablonów. Wśród nich 155 plików aktywnego drzewa `src/ai_bridge`. Porównanie SHA-256 źródeł lokalnych i kopii zostało wykonane w trakcie przygotowania. Manifest nie zawiera ścieżek prywatnych źródeł ani materiału uwierzytelniającego.
 
 - **captured:** dokładna kopia źródła, nie oznacza samodzielnego instalatora.
 - **template:** szablon konfiguracji lub kodu z wartościami wymagającymi lokalnej adaptacji. Niektóre tożsamości sprzętu, adresy LAN i nazwy kont zastąpiono placeholderami.
@@ -42,7 +42,9 @@ Pięć publicznych ID modeli, siedem profili natywnych. `models.json` jest dokł
 | DIRECT-OCR-LM0 | Vulkan1 | 262144 |
 | DIRECT-OCR-RTX | Vulkan0 (RTX) | 4096 |
 | DIRECT-BGE | Vulkan0 | 8192 |
-| DIRECT-QWEN4-RTX-32K | Vulkan0 | 32768 |
+| DIRECT-QWEN4-RTX-32K | Vulkan0 | 65536 |
+
+ID natywne DIRECT-QWEN4-RTX-32K i publiczne qwen4:35b-a3b-ud-iq2-xs-rtx-32k zachowano celowo; rzeczywisty kontekst wynosi 65536 tokenów. Context Shift pozostaje wyłączony. Lista Warm Residency obejmuje obecnie ten profil i DIRECT-BGE, lecz nadal istnieje tylko jeden wspólny slot RM i jeden rezydentny model.
 
 Ordinal nie jest trwałą tożsamością GPU. Nie uruchamiać profilu na nowym urządzeniu bez ponownego potwierdzenia bindingu i odbioru.
 
@@ -58,7 +60,7 @@ Punkty docelowe aktywnej instalacji (layout referencyjny):
 - Rejestr i preset modeli → prywatny katalog konfiguracyjny llama.cpp.
 - Szablony unitów → odpowiednie systemd system/user po sprawdzeniu zależności, identyfikacji użytkownika, ścieżek i uprawnień.
 - Własny plugin Hermesa i konfiguracja overlay zachowują istniejącą konfigurację, historię i uwierzytelnienie botów. Nie zastępują całego profilu.
-- Nakładka Open WebUI powstaje z lokalnego, przypiętego builda 0.13.5. Nie ingeruje w kompakcję ani backend.
+- Nakładka Open WebUI v2 powstaje z lokalnego, przypiętego builda 0.13.5 i wyświetla 64k dla obu profili Qwen4. Nie ingeruje w kompakcję ani backend. Wybrane niesekretne wartości trwałej konfiguracji RAG opisano w `integrations/open-webui/rag-config.example.json`; nie jest to automatyczny import całej konfiguracji.
 - Magazyn: adapter dotyczy istniejącego, oddzielnie wdrażanego wydania aplikacji. Nie jest kompletną aplikacją Magazyn.
 
 **Nie wykonywać automatycznego kopiowania lub instalacji szablonów.** Przed wdrożeniem wymagane: potwierdzenie istniejących ścieżek/modeli, dostępności usług i blokad, kontrolowane zatrzymanie zainteresowanych usług, bezpieczny stan GPU i plan rollback. W `gateway.env.example` celowo pozostawiono `AI_BRIDGE_GATEWAY_MAINTENANCE=true`. Nie kopiować prywatnych env, credential ani identyfikatorów urządzeń do Git.
@@ -73,12 +75,12 @@ python -m pip install -e '.[dev]' 'PyYAML>=6,<7'
 python -m pytest -ra
 ```
 
-Weryfikator sum kontrolnych dotyczy dokładnej kopii z 2026-12-07; w CI jest wykonywany na gałęzi wydania oraz jej PR. Przyszłe zmiany kodu mają własny cykl wersjonowania, a nie obowiązek zachowania niezmiennych sum tego snapshotu.
+Weryfikator sum kontrolnych dotyczy rewizji kopii z 2026-12-07; w CI jest wykonywany na obu datowanych gałęziach wydania oraz ich PR. Przyszłe zmiany kodu mają własny cykl wersjonowania, a nie obowiązek zachowania niezmiennych sum tego snapshotu.
 
-Lokalny wynik całego aktywnego zestawu na Python 3.14.4: **1095 passed, 9 skipped, 27 subtests passed**. Dziewięć pominięć dotyczy opcjonalnych testów loadera tensorów wymagających torch i safetensors. Brak błędów kolekcji. Znane ostrzeżenia deprecacji nie są ukrywane. Nowy workflow `ai-gateway-tests.yml` obejmuje pełną kolekcję pytest oraz kontrolę składni aktualnego kodu i skryptów.
+Lokalny wynik całego aktywnego zestawu na Python 3.14.4: **1101 passed, 9 skipped, 27 subtests passed**. Dziewięć pominięć dotyczy opcjonalnych testów loadera tensorów wymagających torch i safetensors. Brak błędów kolekcji. Znane ostrzeżenia deprecacji nie są ukrywane. Nowy workflow `ai-gateway-tests.yml` obejmuje pełną kolekcję pytest oraz kontrolę składni aktualnego kodu i skryptów.
 
-[TESTING.md](TESTING.md) opisuje jawnie wycofane moduły, dostosowane kontrakty i nieobjęte obszary. Dawne buildy Stage A–O nie są bramką odtworzenia DIRECT-V2. Nie wykonano instalacji z czystego hosta, fizycznych testów GPU ani restartu usług w ramach tej migracji testów.
+[TESTING.md](TESTING.md) opisuje jawnie wycofane moduły, dostosowane kontrakty i nieobjęte obszary. Dawne buildy Stage A–O nie są bramką odtworzenia DIRECT-V2. Nie wykonano instalacji z czystego hosta ani dodatkowych fizycznych testów GPU i restartów usług podczas tej synchronizacji. Wyniki wcześniejszego odbioru sprzętowego i testu użytkownika: [RAG-RTX64-ACCEPTANCE.md](RAG-RTX64-ACCEPTANCE.md).
 
 ## 5. Następny projekt
 
-[RM Multi-GPU V1](../../docs/rm-multigpu-v1/ROADMAP.md) rozpoczynamy dopiero z zatwierdzonej i zweryfikowanej bazy DIRECT-V2. Nie przenosimy kodu wcześniejszych eksperymentów Multi-GPU. Aktualna synchronizacja nie zmienia współbieżności, profili ani zabezpieczeń produkcji.
+[RM Multi-GPU V1](../../docs/rm-multigpu-v1/ROADMAP.md) rozpoczynamy dopiero z zatwierdzonej i zweryfikowanej bazy DIRECT-V2. Nie przenosimy kodu wcześniejszych eksperymentów Multi-GPU. Synchronizacja dokumentuje już wdrożoną zmianę kontekstu RTX i listy Warm Residency. Nie zmienia współbieżności ani zabezpieczeń produkcji.

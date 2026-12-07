@@ -49,6 +49,14 @@ class Rig:
             self.events.append(("slot",self.model))
             if not self.slot_supported:return httpx.Response(404)
             return httpx.Response(200,json=[{"id":0,"is_processing":not self.slot}])
+        if path=="/v1/embeddings":
+            assert self.model==body["model"]==E
+            self.events.append(("request",E))
+            if self.stream_mode=="http-error":return httpx.Response(500)
+            n=len(body["input"]) if isinstance(body["input"],list) else 1
+            rows=[{"index":i,"embedding":[0.25]*1024} for i in range(n)]
+            if self.stream_mode=="malformed": rows[0]["embedding"]=[0.25]
+            return httpx.Response(200,json={"model":E,"data":rows})
         if path=="/v1/chat/completions":
             assert self.model==body["model"]
             self.events.append(("request",self.model))
@@ -70,14 +78,14 @@ class Rig:
         return 123,"parent"
 
     def loaded_identity(self,*args):
-        assert self.model==Q
+        assert self.model in (Q,E)
         return self.child
 
     async def finish(self, successful=True):
         await self.gpu.finish_native(successful=successful)
 
-    def check_warm(self):
-        assert self.gpu.native_resident==Q and not self.gpu.native_active
+    def check_warm(self, model=Q):
+        assert self.gpu.native_resident==model and not self.gpu.native_active
         assert self.gpu.marker.exists() and self.gpu.release_safe()
         assert self.gpu.snapshot()["native_warm"]
         assert self.gpu.cleanup_evidence["native_models_unloaded"] is False
@@ -88,15 +96,15 @@ class Rig:
         assert not self.gpu.snapshot()["native_warm"]
 
 @asynccontextmanager
-async def fixture(*,app=False,enabled=True):
+async def fixture(*,app=False,enabled=True,warm=Q):
     with tempfile.TemporaryDirectory() as td:
         p=Path(td); r=Rig(p)
         with patch.object(module,"router_identity",side_effect=r.identity), patch.object(module,"resident_identity",side_effect=r.loaded_identity), patch.object(module,"wait_unloaded",side_effect=r.prove_unloaded), patch.object(module,"power_failure_active",side_effect=lambda:r.power), patch.object(gateway,"power_failure_active",return_value=False), patch.object(sched,"power_failure_active",return_value=False):
             t=httpx.MockTransport(r.transport)
             if app:
                 (p/"key").write_text("f"*32)
-                (p/"models.json").write_text(json.dumps({"schema_version":1,"models":{PUBLIC:{"native_id":Q,"kind":"chat","enabled":True},"wvc": {"native_id":W,"kind":"chat","enabled":True}}}))
-                settings=Settings(_env_file=None,gateway_maintenance=False,gateway_native_key_file=p/"key",gateway_native_models=p/"models.json",gateway_gpu_marker=p/"blocked",gateway_gpu_transition_timeout=.3,gateway_vision_radio_enabled=False,gateway_native_keep_warm_model=Q if enabled else None)
+                (p/"models.json").write_text(json.dumps({"schema_version":1,"models":{PUBLIC:{"native_id":Q,"kind":"chat","enabled":True},"wvc": {"native_id":W,"kind":"chat","enabled":True},"bge-m3:latest":{"native_id":E,"kind":"embedding","enabled":True,"num_ctx":8192}}}))
+                settings=Settings(_env_file=None,gateway_maintenance=False,gateway_native_key_file=p/"key",gateway_native_models=p/"models.json",gateway_gpu_marker=p/"blocked",gateway_gpu_transition_timeout=.3,gateway_vision_radio_enabled=False,gateway_native_keep_warm_model=warm if enabled else None)
                 r.app=gateway.create_gateway_app(settings,upstream_transport=t,platform_provider=object())
                 async with r.app.router.lifespan_context(r.app):
                     r.gpu=r.app.state.resource_leases.residency
@@ -106,7 +114,7 @@ async def fixture(*,app=False,enabled=True):
                 if r.gpu.state!="blocked":r.check_cold()
             else:
                 async with httpx.AsyncClient(transport=t,base_url="http://fixture") as c:
-                    r.gpu=module.GPUResidency(c,p/"blocked",timeout=.3,poll=.001,keep_warm_model=Q if enabled else None)
+                    r.gpu=module.GPUResidency(c,p/"blocked",timeout=.3,poll=.001,keep_warm_model=warm if enabled else None)
                     yield r
 
 class WarmTests(unittest.IsolatedAsyncioTestCase):
@@ -238,5 +246,57 @@ class WarmTests(unittest.IsolatedAsyncioTestCase):
             await r.gpu.load_native(Q);await r.finish()
             restarted=module.GPUResidency(None,r.gpu.marker,keep_warm_model=Q)
             self.assertEqual(restarted.state,"blocked");self.assertFalse(restarted.release_safe())
+
+class BGEWarmTests(unittest.IsolatedAsyncioTestCase):
+    async def test_batches_reuse_and_switch_back_to_chat(self):
+        async with fixture(app=True,warm=Q+","+E) as r:
+            for _ in range(3):
+                res=await r.client.post("/v1/embeddings",json={"model":"bge-m3:latest","input":["one","two"]})
+                self.assertEqual(res.status_code,200)
+                self.assertEqual(len(res.json()["data"]),2)
+                r.check_warm(E)
+                self.assertEqual((await r.app.state.scheduler.snapshot())["active_count"],0)
+            self.assertEqual(r.events.count(("load",E)),1)
+            self.assertNotIn(("unload",E),r.events)
+            res=await r.client.post("/v1/chat/completions",json={"model":PUBLIC,"messages":[{"role":"user","content":"OK"}]})
+            self.assertEqual(res.status_code,200)
+            r.check_warm()
+            self.assertLess(r.events.index(("unload",E)),r.events.index(("load",Q)))
+        self.assertIn(("unload",Q),r.events)
+
+    async def test_invalid_embedding_terminal_unloads(self):
+        async with fixture(app=True,warm=Q+","+E) as r:
+            r.stream_mode="malformed"
+            await r.client.post("/v1/embeddings",json={"model":"bge-m3:latest","input":["one"]})
+            r.check_cold()
+
+    async def test_embedding_http_error_unloads(self):
+        async with fixture(app=True,warm=Q+","+E) as r:
+            r.stream_mode="http-error"
+            res=await r.client.post("/v1/embeddings",json={"model":"bge-m3:latest","input":["one"]})
+            self.assertEqual(res.status_code,500)
+            r.check_cold()
+
+    async def test_embedding_missing_slots_unloads(self):
+        async with fixture(app=True,warm=Q+","+E) as r:
+            r.slot_supported=False
+            res=await r.client.post("/v1/embeddings",json={"model":"bge-m3:latest","input":["one"]})
+            self.assertEqual(res.status_code,200)
+            r.check_cold()
+
+    async def test_embedding_power_failure_unloads(self):
+        async with fixture(warm=Q+","+E) as r:
+            await r.gpu.load_native(E)
+            r.power=True
+            await r.finish()
+            r.check_cold()
+
+    async def test_embedding_vision_handoff(self):
+        async with fixture(warm=Q+","+E) as r:
+            await r.gpu.load_native(E);await r.finish();r.check_warm(E)
+            await r.gpu.enter_vision()
+            self.assertIsNone(r.model)
+            self.assertIn(("unload",E),r.events)
+            await r.gpu.leave_vision();r.check_cold()
 
 if __name__=="__main__":unittest.main(verbosity=2)

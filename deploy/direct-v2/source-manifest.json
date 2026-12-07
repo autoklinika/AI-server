@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "capture_date": "2026-12-07",
-  "base_commit": "23dd598b0c7225e84607ff8cf14f5da2f90591d7",
+  "base_commit": "316b2309442f52f26c8eaedb4036d62dbc526bc3",
   "files": [
     {
       "path": "deploy/direct-v2/egpu/module_guard",
@@ -10,7 +10,7 @@
     },
     {
       "path": "deploy/direct-v2/models.json",
-      "sha256": "57b1b46882b4e88573cd31ce52b26fb933ecce27ca5f7a0a89010eea60cbe959",
+      "sha256": "008c4149132c3494f09779b2624a2c3528392b52a0d753a04f7e6b610197fb81",
       "kind": "captured"
     },
     {
@@ -95,12 +95,17 @@
     },
     {
       "path": "integrations/open-webui/context-gauge/gauge.js",
-      "sha256": "e90e2f5090dd6d77ac81b85e7259d51ddbcb12cd56599a1e70b416b6732fafe2",
+      "sha256": "35a19a3f69d8e8a759cdbbdafb46dbb6aa6fb70e2b814fb2fa6327a4390dd65e",
       "kind": "captured"
     },
     {
       "path": "integrations/open-webui/context-gauge/prepare.py",
-      "sha256": "bfe89516a5137542415595348427bb71c7a11f998434a130cf1bd8ff3616f68c",
+      "sha256": "2f53ea39eb18855dddabe2fbe1ec4ebfbc48f4b9f4053913e1906251dbd88023",
+      "kind": "captured"
+    },
+    {
+      "path": "integrations/open-webui/context-gauge/test-gauge.cjs",
+      "sha256": "7df747b77a994721b46a26a73d29c14e4f5a36dc6ea025af4081b3e6dc5add48",
       "kind": "captured"
     },
     {
@@ -580,7 +585,7 @@
     },
     {
       "path": "src/ai_bridge/gateway/app.py",
-      "sha256": "cdae319bdd2c0e75b2aae227fe7dfac0d7af8fcc55f73d1e579192cb0902609d",
+      "sha256": "d0cdae7d0e54b7ee6772d7f78a8a09f208a09b912d7b0790c14bb67a9ed04a27",
       "kind": "captured"
     },
     {
@@ -620,7 +625,7 @@
     },
     {
       "path": "src/ai_bridge/gateway/residency.py",
-      "sha256": "bbd7fc8b23fbd6ed9e1ef99441ae11e42d070793c80af50f1621cb0190bdd317",
+      "sha256": "a89963329dc3f91a8cb842045b48fa4b2f38869af40958fe38026138d81c41e7",
       "kind": "captured"
     },
     {
@@ -905,7 +910,7 @@
     },
     {
       "path": "tests/test_warm_no_media.py",
-      "sha256": "f0dbd547dd544dae0ccea99d6bc24e1077dd3e4da6c1f4e155d908a9a2f8a093",
+      "sha256": "c15044a14020a8819e025c50447e75f414fc71fc621907e18c4f62fa9826f6b7",
       "kind": "captured"
     },
     {
@@ -914,13 +919,38 @@
       "kind": "captured"
     },
     {
+      "path": "deploy/direct-v2/gateway.env.example",
+      "sha256": "4132380ca4678880ba9bd9b78b2f17341145fff51fd0583097a6b1dfe911c583",
+      "kind": "derived-template"
+    },
+    {
+      "path": "deploy/gateway-accelerators.example.json",
+      "sha256": "4edb8a5c26a1895b9f5cc0f7bc2b23dff55326f9d9739de96fc5b03e68e053bb",
+      "kind": "derived-template"
+    },
+    {
+      "path": "deploy/gateway-registry.example.json",
+      "sha256": "ff39143a818a923939a1e9d2d8c6314b4c858a52c37f2ddbb9444f96b5e43934",
+      "kind": "derived-template"
+    },
+    {
+      "path": "integrations/hermes/direct-v2-config.example.yaml",
+      "sha256": "fa834ba1b78b6561a12ee1932bd7cb5e77c35b32ad5be70d9ef24e09f348e864",
+      "kind": "derived-template"
+    },
+    {
+      "path": "integrations/open-webui/rag-config.example.json",
+      "sha256": "4e84aba737e16464652cc4bf56db6c2268bfc6e9236a808bb1afd209378388fa",
+      "kind": "derived-template"
+    },
+    {
       "path": "deploy/direct-v2/egpu/ai_egpu_boot.py.example",
       "sha256": "78ecdcaee194ade4c429e8701c12c8c9c11a0ff72459f0285e244023232022cf",
       "kind": "template"
     },
     {
       "path": "deploy/direct-v2/models.ini.example",
-      "sha256": "e83a2008440e5c48aaea395fe44004af641b8b328947b04a44761383697e42e8",
+      "sha256": "fd1a24235955605f76c193f4758ffb78fb4bcc8ff446d904983394261674e458",
       "kind": "template"
     },
     {
@@ -1035,7 +1065,7 @@
     },
     {
       "path": "deploy/direct-v2/systemd/user/open-webui.service.d/10-context-gauge.conf.example",
-      "sha256": "dd028cbcf64d88e0e9b3db9aa757b9216eab0ecd97bf5dfa631e4fe7da947a46",
+      "sha256": "ee2185f1b5202015de34a7c7f4b23cf3a99dc55bc9dae3f012c1d3ee6450fc1b",
       "kind": "template"
     },
     {
@@ -1052,26 +1082,6 @@
       "path": "deploy/direct-v2/ups/monitor.py.example",
       "sha256": "570341cc7fdfc048e4e0568c19b498f734492dcc942677cb47cdaadc8d39dbf6",
       "kind": "template"
-    },
-    {
-      "path": "deploy/direct-v2/gateway.env.example",
-      "sha256": "5cfec2266dfd57096104151583b3e40adcd736135f56fb578f642f14bdce04dd",
-      "kind": "derived-template"
-    },
-    {
-      "path": "deploy/gateway-registry.example.json",
-      "sha256": "ff39143a818a923939a1e9d2d8c6314b4c858a52c37f2ddbb9444f96b5e43934",
-      "kind": "derived-template"
-    },
-    {
-      "path": "deploy/gateway-accelerators.example.json",
-      "sha256": "4edb8a5c26a1895b9f5cc0f7bc2b23dff55326f9d9739de96fc5b03e68e053bb",
-      "kind": "derived-template"
-    },
-    {
-      "path": "integrations/hermes/direct-v2-config.example.yaml",
-      "sha256": "fa834ba1b78b6561a12ee1932bd7cb5e77c35b32ad5be70d9ef24e09f348e864",
-      "kind": "derived-template"
     }
   ]
 }

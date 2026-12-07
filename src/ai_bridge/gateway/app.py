@@ -4,6 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 import json
 import logging
+import math
 
 import anyio
 import httpx
@@ -242,10 +243,11 @@ def create_gateway_app(
         models = NativeModels(resolved.gateway_native_models)
         warm = resolved.gateway_native_keep_warm_model
         if warm is not None:
-            if resolved.gateway_max_concurrency != 1 or not any(
-                    m.get("native_id") == warm and m.get("kind") == "chat" and m.get("enabled") is True
-                    for m in models.models.values()):
-                raise RuntimeError("warm residency requires one admitted slot and an enabled chat model")
+            allowed = {m.get("native_id") for m in models.models.values()
+                       if m.get("kind") in {"chat", "embedding"} and m.get("enabled") is True}
+            requested = set(warm.split(","))
+            if resolved.gateway_max_concurrency != 1 or not requested <= allowed or "" in requested:
+                raise RuntimeError("warm residency requires one admitted slot and enabled native models")
         key = resolved.gateway_native_key_file.read_text().strip()
         if len(key) < 32 or any(char.isspace() for char in key):
             raise RuntimeError("native API credential is invalid")
@@ -542,6 +544,25 @@ def create_gateway_app(
                 )
                 if upstream.is_error:
                     state = JobLifecycle.FAILED
+                elif upstream_path == "/v1/embeddings":
+                    # A complete, well-formed native embedding response is terminal.
+                    # Retention additionally requires the existing native idle/identity proof.
+                    try:
+                        inputs = payload.get("input")
+                        expected = (1 if isinstance(inputs, str) or
+                                    (isinstance(inputs, list) and inputs and type(inputs[0]) is int)
+                                    else len(inputs) if isinstance(inputs, list) else 0)
+                        rows = upstream.json()["data"]
+                        if (expected > 0 and isinstance(rows, list) and len(rows) == expected
+                                and all(type(row.get("index")) is int
+                                        and isinstance(row.get("embedding"), list)
+                                        and len(row["embedding"]) == 1024
+                                        and all(type(v) in (int, float) and math.isfinite(v)
+                                                for v in row["embedding"]) for row in rows)
+                                and {row["index"] for row in rows} == set(range(expected))):
+                            terminal()
+                    except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
+                        pass
                 elif upstream_path == "/v1/chat/completions":
                     # Retain only after a syntactically terminal native response.
                     try:

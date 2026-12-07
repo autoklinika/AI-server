@@ -1,2 +1,2 @@
 [Service]
-Environment=FRONTEND_BUILD_DIR=/srv/ai-data/open-webui/context-gauge-v1/frontend
+Environment=FRONTEND_BUILD_DIR=/srv/ai-data/open-webui/context-gauge-v2/frontend

@@ -1,0 +1,13 @@
+{
+  "rag.embedding_batch_size": 8,
+  "rag.embedding_concurrent_requests": 1,
+  "rag.full_context": false,
+  "rag.full_context_char_threshold": 50000,
+  "rag.bypass_embedding_and_retrieval": false,
+  "rag.top_k": 10,
+  "rag.top_k_reranker": 10,
+  "rag.chunk_size": 1024,
+  "rag.chunk_overlap": 100,
+  "rag.embedding_engine": "openai",
+  "rag.embedding_model": "bge-m3:latest"
+}

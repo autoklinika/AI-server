@@ -8,7 +8,8 @@ Lokalna platforma analityczna AI Bridge z jednym centralnym AI Gateway i Resourc
 
 - Jeden AI Gateway (port 11435), jeden RM, jedno aktywne zadanie GPU.
 - Natywny llama.cpp b12974 / 72a780e6a, prywatny router na loopback:11437. Ollama nie jest silnikiem wykonawczym; historyczne nazwy klientów Python i niektórych ścieżek magazynu wag są zachowane dla zgodności.
-- Qwen4 64k na Radeon oraz Qwen4 IQ2_XS 32k na RTX. Rezydencja warm RTX, jawny load/unload i kontrola własności procesów.
+- Qwen4 64k na Radeon oraz Qwen4 IQ2_XS 64k na RTX. Warm Residency dla Qwen4 RTX i BGE-M3, jawny load/unload i kontrola własności procesów. Historyczny identyfikator RTX z końcówką 32k pozostaje zachowany dla zgodności klientów.
+- Open WebUI: indeksowanie dokumentów z paczkami 8 embeddingów i limitem jednego równoległego zapytania; wskaźnik kontekstu RTX 64k.
 - Vision/RADIO przez ten sam RM. Bez ComfyUI i dedykowanego generowania foto/wideo.
 - Hermes v0.23.6, Open WebUI 0.13.5, Magazyn, WVC, PostgreSQL, Qdrant 1.20.3, Stage K i globalna blokada UPS.
 - Multi-GPU pozostaje planem; nie aktywowano współbieżności wielu kart.
@@ -26,11 +27,13 @@ Lokalna platforma analityczna AI Bridge z jednym centralnym AI Gateway i Resourc
 | Backupy | [deploy/stage-k](deploy/stage-k) |
 | Kolejny projekt | [RM Multi-GPU V1 — ROADMAP](docs/rm-multigpu-v1/ROADMAP.md) |
 
+Aktualizacja po odbiorze RAG i RTX 64k: [raport synchronizacji](deploy/direct-v2/RAG-RTX64-ACCEPTANCE.md).
+
 ## Odbiór i ograniczenia
 
 Snapshot produkcyjny nie jest jeszcze pełną, samodzielnie odtwarzalną dystrybucją. Wagi, bazy, prywatna konfiguracja, klucze, usługi zewnętrzne i dane operatora nie trafiają do publicznego repozytorium.
 
-Pełna aktywna bramka DIRECT-V2: **1095 zaliczonych testów, 27 zaliczonych podtestów, 9 pominiętych testów opcjonalnych** (lokalny Python 3.14.4, bez GPU). GitHub Actions uruchamia całe aktualne `tests/`, bez allowlisty. Wynik GitHub Actions jest niezależny od lokalnego wyniku.
+Pełna aktywna bramka DIRECT-V2: **1101 zaliczonych testów, 27 zaliczonych podtestów, 9 pominiętych testów opcjonalnych** (lokalny Python 3.14.4, bez GPU). GitHub Actions uruchamia całe aktualne `tests/`, bez allowlisty. Wynik GitHub Actions jest niezależny od lokalnego wyniku.
 
 Stare skrypty wdrożeniowe i raporty pozostają dokumentacją historyczną. 45 nieaktualnych modułów testowych wycofano z aktywnego drzewa; ich pełna treść jest zachowana w historii Git. Testy nadal obowiązujących kontraktów dostosowano do DIRECT-V2. [Zakres migracji testów i ograniczenia](deploy/direct-v2/TESTING.md). **Nie uruchamiać dawnych instalatorów jako instalatora aktualnej produkcji.**
 
