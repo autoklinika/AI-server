@@ -65,7 +65,8 @@ def success(request, content="ok"):
 
 
 class NativeRuntime:
-    def __init__(self, handler=None):
+    def __init__(self, handler=None, *, port=11437, native_ids=NATIVE_IDS):
+        self.port, self.native_ids = port, native_ids
         self.handler = handler or success
         self.resident = None
         self.calls = []
@@ -87,15 +88,15 @@ class NativeRuntime:
     async def transport(self, request):
         path = request.url.path
         payload = json.loads(request.content) if request.content else {}
-        assert request.url.host == "127.0.0.1" and request.url.port == 11437
+        assert request.url.host == "127.0.0.1" and request.url.port == self.port
         assert request.headers.get("authorization") == "Bearer " + "f" * 32
         self.paths.append(path)
         if path == "/models":
             return httpx.Response(self.health_status, json={"data": [
                 {"id": n, "status": {"value": "loaded" if n == self.resident else "unloaded"}}
-                for n in sorted(NATIVE_IDS)]})
+                for n in sorted(self.native_ids)]})
         if path == "/models/load":
-            assert self.resident is None and payload["model"] in NATIVE_IDS
+            assert self.resident is None and payload["model"] in self.native_ids
             self.resident = payload["model"]
             self.lifecycle.append(("load", self.resident))
             return httpx.Response(200)
@@ -111,14 +112,14 @@ class NativeRuntime:
             assert self.resident == payload["model"] == "DIRECT-BGE"
             return httpx.Response(200, json={"tokens": [0, 12, 2]})
         assert path in {"/v1/chat/completions", "/v1/embeddings"}, path
-        assert self.resident == payload["model"] and self.resident in NATIVE_IDS
+        assert self.resident == payload["model"] and self.resident in self.native_ids
         self.calls.append((path, payload))
         response = self.handler(request)
         return await response if inspect.isawaitable(response) else response
 
 
 def make_app(handler=None, *, root=None, vision_executor=None, platform_provider=None,
-             platform_policy=None, knowledge_runtime_factory=None, **settings):
+             platform_policy=None, knowledge_runtime_factory=None, multi=False, registry_edit=None, **settings):
     owner = TemporaryDirectory(prefix="native-gateway-fixture-") if root is None else None
     root = Path(owner.name) if owner else Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -131,9 +132,43 @@ def make_app(handler=None, *, root=None, vision_executor=None, platform_provider
                 gateway_vision_radio_enabled=False, knowledge_native_bge_accepted=True)
     opts.update(settings)
     runtime = NativeRuntime(handler)
-    app = create_gateway_app(Settings(_env_file=None, **opts), upstream_transport=httpx.MockTransport(runtime.transport),
+    runtimes = {"local-primary": runtime}
+    if multi:
+        from ai_bridge.providers.accelerators import AcceleratorRegistry
+        groups = {"gpu-a": {"DIRECT-QWEN4", "DIRECT-WVC", "DIRECT-OCR-4096", "DIRECT-OCR-LM0"},
+                  "gpu-b": {"DIRECT-QWEN4-RTX-32K", "DIRECT-BGE", "DIRECT-OCR-RTX"}}
+        if multi == 3:
+            groups["gpu-b"].remove("DIRECT-OCR-RTX")
+            groups["gpu-c"] = {"DIRECT-OCR-RTX"}
+        runtimes = {r: NativeRuntime(handler, port=11437 + i, native_ids=ids)
+                    for i, (r, ids) in enumerate(groups.items())}
+        registry_data = dict(accelerators=tuple({
+            "accelerator_id": r, "node_id": "ai-node-01", "kind": "discrete", "backend": "vulkan",
+            "memory_class": "dedicated", "workload_classes": ["llm", "vision"],
+            "device_identity": f"fixture-pci-{i}", "runtime_binding": f"Vulkan{i}",
+            "binding_verified": True, "native_url": f"http://127.0.0.1:{11437 + i}",
+            "native_cgroup": root / f"cgroup-{r}", "recovery_marker": root / f"{r}.blocked",
+            "native_models": tuple(sorted(ids)),
+        } for i, (r, ids) in enumerate(groups.items())), provider_bindings=(
+            {"provider_id": "llama-cpp-local", "accelerator_ids": tuple(groups)},) + (
+            ({"provider_id": "vision-local", "accelerator_ids": ("gpu-a",)},) if vision_executor else ()))
+
+        if registry_edit:
+            registry_edit(registry_data)
+        opts["gateway_accelerator_registry"] = AcceleratorRegistry(**registry_data)
+
+    async def transport(request):
+        target = next(r for r in runtimes.values() if r.port == request.url.port)
+        return await target.transport(request)
+
+    def identity(cgroup, executable, *args):
+        target = runtimes[cgroup.name.removeprefix("cgroup-")] if multi else runtime
+        return target.resident_identity(cgroup, executable, *args) if args else target.router_identity()
+
+    app = create_gateway_app(Settings(_env_file=None, **opts), upstream_transport=httpx.MockTransport(transport),
         vision_executor=vision_executor, platform_provider=platform_provider,
         platform_policy=platform_policy, knowledge_runtime_factory=knowledge_runtime_factory)
+    app.state.test_natives = runtimes
     app.state.test_native = runtime
     app.state.test_root = root
     original = app.router.lifespan_context
@@ -141,9 +176,9 @@ def make_app(handler=None, *, root=None, vision_executor=None, platform_provider
     @asynccontextmanager
     async def lifespan(a):
         # The real wait_unloaded runs against the fixture /models and router identity.
-        with patch.object(residency, "router_identity", runtime.router_identity), \
-             patch.object(native, "router_identity", runtime.router_identity), \
-             patch.object(residency, "resident_identity", runtime.resident_identity), \
+        with patch.object(residency, "router_identity", identity), \
+             patch.object(native, "router_identity", identity), \
+             patch.object(residency, "resident_identity", identity), \
              patch.object(residency, "power_failure_active", return_value=False), \
              patch.object(scheduler, "power_failure_active", return_value=False), \
              patch.object(gateway_module, "power_failure_active", return_value=False):

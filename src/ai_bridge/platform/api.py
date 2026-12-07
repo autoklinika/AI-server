@@ -566,11 +566,15 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
         started = monotonic()
         try:
             async with asyncio.timeout(body.timeout_seconds):
+                if hasattr(provider, "admission_metadata"):
+                    metadata = provider.admission_metadata(metadata)
                 ticket = await scheduler.acquire(
                     priority=priority_for_class(body.priority_class),
                     source="knowledge-rag-v1",
                     metadata=metadata,
                 )
+                if hasattr(provider, "for_ticket"):
+                    provider = provider.for_ticket(ticket)
                 await scheduler.mark_running(
                     ticket.job_id,
                     provider=provider.provider_id,
@@ -1228,17 +1232,21 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
     async def operational_snapshot():
         scheduler = await gateway.state.scheduler.snapshot()
         leases = await gateway.state.resource_leases.snapshot()
-        gpu = gateway.state.resource_leases.residency.snapshot()
+        gpu = gateway.state.resource_leases.residency_snapshot()
         accelerators = accelerator_state_snapshot(
-            gateway.state.accelerator_registry, gpu
+            gateway.state.accelerator_registry, gpu, scheduler=scheduler
         )
         cleanup = ((gpu.get("cleanup_evidence") or {}).get("residency") or {})
         provider = gateway.state.platform_provider
         return {
             "resource_manager": {
                 "admission_blocked": scheduler["admission_blocked"],
+                "degraded": gpu.get("recovery_required", True),
+                "resources": scheduler.get("resources", {}),
                 "active": scheduler["active_count"], "queued": scheduler["queued_count"],
                 "max_concurrency": scheduler["max_concurrency"],
+                "effective_capacity": scheduler["effective_capacity"],
+                "per_gpu_max_concurrency": scheduler["per_gpu_max_concurrency"],
                 "max_queue_size": scheduler["max_queue_size"],
             },
             "resource_leases": {"active": leases["lease_count"]},
@@ -1281,12 +1289,12 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
             {"id": "control-center", "label": "Control Center", "kind": "ui",
              "status": "ready", "activity": len(recent)},
             {"id": "ai-gateway", "label": "AI Gateway", "kind": "platform",
-             "status": "blocked" if rm["admission_blocked"] else "ready",
+             "status": "blocked" if rm["admission_blocked"] else ("degraded" if rm["degraded"] else "ready"),
              "activity": rm["active"] + rm["queued"]},
             {"id": "platform-api", "label": "Platform API", "kind": "platform",
              "status": "ready", "activity": len(recent)},
             {"id": "resource-manager", "label": "Resource Manager", "kind": "service",
-             "status": "blocked" if rm["admission_blocked"] else "ready",
+             "status": "blocked" if rm["admission_blocked"] else ("degraded" if rm["degraded"] else "ready"),
              "activity": rm["active"] + rm["queued"]},
             {"id": "knowledge", "label": "Knowledge Service", "kind": "service",
              "status": "configured", "activity": knowledge_activity},
@@ -1336,8 +1344,8 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
     @api.get("/observability")
     async def observability(request: Request):
         snapshot = await operational_snapshot()
-        return envelope(request, status="ok" if not snapshot["resource_manager"]["admission_blocked"]
-                        else "blocked", requests=metrics.snapshot(), **snapshot)
+        return envelope(request, status=("blocked" if snapshot["resource_manager"]["admission_blocked"] else
+                                "degraded" if snapshot["resource_manager"]["degraded"] else "ok"), requests=metrics.snapshot(), **snapshot)
 
     @api.get("/health")
     async def health(request: Request):
@@ -1347,11 +1355,13 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
                 inference_ready = await gateway.state.platform_provider.ready()
         except Exception:
             inference_ready = False
-        ready = inference_ready and not snapshot["resource_manager"]["admission_blocked"]
+        ready = (inference_ready and not snapshot["resource_manager"]["admission_blocked"]
+                 and not snapshot["resource_manager"]["degraded"])
         return envelope(request, status="ready" if ready else "degraded", liveness=True,
                         readiness=ready, components={
                             "resource_manager": {
-                                "status": "blocked" if snapshot["resource_manager"]["admission_blocked"] else "ready",
+                                "status": ("blocked" if snapshot["resource_manager"]["admission_blocked"] else
+                                           "degraded" if snapshot["resource_manager"]["degraded"] else "ready"),
                                 "active": snapshot["resource_manager"]["active"],
                                 "queued": snapshot["resource_manager"]["queued"],
                             },
@@ -1389,11 +1399,15 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
         start = monotonic()
         try:
             async with asyncio.timeout(body.timeout_seconds):
+                if hasattr(provider, "admission_metadata"):
+                    metadata = provider.admission_metadata(metadata, physical_model)
                 ticket = await scheduler.acquire(
                     priority=priority_for_class(body.priority_class),
                     source=source,
                     metadata=metadata,
                 )
+                if hasattr(provider, "for_ticket"):
+                    provider = provider.for_ticket(ticket, physical_model)
                 await scheduler.mark_running(
                     ticket.job_id,
                     provider=provider.provider_id,

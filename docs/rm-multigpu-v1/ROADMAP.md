@@ -2,7 +2,7 @@
 
 **ROADMAP V1.0 | 2026-12-07**
 
-Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — PASS; P1 — PASS, wariant B zatwierdzony; P2 — pakiet przygotowany**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
+Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — PASS; P1 — PASS, wariant B zatwierdzony; P2 — bramka techniczna PASS, oczekuje scalenia PR**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
 
 ## 1. Cel i granica projektu
 
@@ -140,12 +140,12 @@ Nie uruchamiamy kodu P2 przed rozstrzygnięciem P1. Nie scalaj starych branchy. 
 |---|---|
 | P0 | PASS — [odbiór](P0-ACCEPTANCE.md), operator zatwierdził zakres P1 |
 | P1 | PASS — [odbiór A/B](P1-ACCEPTANCE.md), operator zatwierdził B |
-| P2 | READY — [pakiet implementacyjny](P2-PACKAGE.md), implementacja nieuruchomiona |
+| P2 | TECHNICAL PASS — [implementacja](P2-IMPLEMENTATION.md), [audyt i testy](P2-VALIDATION.md); oczekuje scalenia PR |
 | P3 | NOT STARTED |
 | P4 | NOT STARTED |
 | P5 | NOT STARTED |
 
-Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9610`. Audyt na rzeczywistym serwerze i kontrola lokalnego snapshotu zakończyły się pozytywnie. Szczegóły, ograniczenia i plan rollback: [P0-ACCEPTANCE.md](P0-ACCEPTANCE.md). Próby **P1 — fabryczny runtime** zakończone: A i B PASS, przywrócenie DIRECT-V2 PASS. [Wyniki P1](P1-ACCEPTANCE.md) uzasadniają zatwierdzony przez operatora wariant B — osobny natywny router per GPU przy jednym RM. P1 zamknięty. Następny pakiet: **P2 — minimalna zmiana istniejącego RM** zgodnie z [P2-PACKAGE.md](P2-PACKAGE.md); nie rozpoczynać wdrożenia produkcyjnego przed niezależnym audytem i bramką CPU/mock. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
+Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9610`. Audyt na rzeczywistym serwerze i kontrola lokalnego snapshotu zakończyły się pozytywnie. Szczegóły, ograniczenia i plan rollback: [P0-ACCEPTANCE.md](P0-ACCEPTANCE.md). Próby **P1 — fabryczny runtime** zakończone: A i B PASS, przywrócenie DIRECT-V2 PASS. [Wyniki P1](P1-ACCEPTANCE.md) uzasadniają zatwierdzony przez operatora wariant B — osobny natywny router per GPU przy jednym RM. P1 zamknięty. **P2 — minimalna zmiana istniejącego RM** zgodnie z [P2-PACKAGE.md](P2-PACKAGE.md): implementacja i niezależny odbiór A01–A07 PASS, pełne CPU/mock 1179 passed, 9 skipped, 27 subtests passed. Szczegóły: [P2-VALIDATION.md](P2-VALIDATION.md). Po przeglądzie i scaleniu PR przygotować P3; nie aktywować produkcji bez fizycznego preflight i odbioru P3–P5. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
 
 ### Changelog
 
@@ -160,3 +160,5 @@ Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9
 - V1.0, odbiór techniczny P1 (2026-12-07): oba natywne warianty PASS, 3/3 fizycznych prób równoległych na wariant, niezależna rezydencja i cleanup PASS, przywrócenie DIRECT-V2 PASS. Rekomendacja B — router per GPU; P2 jeszcze nie rozpoczęto.
 
 - V1.0, decyzja operatora (2026-12-07): B zatwierdzony, P1 zamknięty, pakiet P2 przygotowany. Brak zmian kodu wykonawczego i brak wdrożenia Multi-GPU.
+
+- V1.0, odbiór techniczny P2 (2026-12-07): A01–A07 PASS, 1179 testów PASS; architektura B zachowana. Produkcja bez zmian, przegląd/scalenie PR i P3 pozostają odrębne.

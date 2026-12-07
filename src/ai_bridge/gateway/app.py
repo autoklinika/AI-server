@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, AsyncExitStack
+from dataclasses import replace
 import json
 import logging
 import math
+import os
 
 import anyio
 import httpx
@@ -29,7 +31,7 @@ from .residency import GPUResidency, ResidencyError
 from .native import NativeModels
 from .native_contract import (translate, restore_model, legacy_result, stream_response,
                               prepare_embeddings, EmbeddingInputError)
-from .engine_lifecycle import EngineLifecycleError, lifecycle_for
+from .engine_lifecycle import EngineLifecycleError, NativeLifecycle
 from .scheduler import PriorityScheduler, SchedulerQueueFull, SchedulerTicket, power_failure_active
 
 
@@ -225,11 +227,20 @@ def create_gateway_app(
         or local_accelerator_registry(resolved.node_id, vision=vision_executor is not None)
     )
     accelerator_registry.validate_references(registry)
+    if accelerator_registry.multi_resource and resolved.gateway_max_concurrency != 1:
+        raise ValueError("native resources require one slot per GPU")
+    vision_resource = None
+    if accelerator_registry.multi_resource and vision_executor is not None:
+        vision_binding = next((b for b in accelerator_registry.provider_bindings if b.provider_id == "vision-local"), None)
+        if vision_binding is None or len(vision_binding.accelerator_ids) != 1:
+            raise ValueError("Vision requires one explicit native resource binding")
+        vision_resource = vision_binding.accelerator_ids[0]
     upstream_provider = registry.provider("llama-cpp-local")
     scheduler = PriorityScheduler(
         max_concurrency=resolved.gateway_max_concurrency,
         max_queue_size=resolved.gateway_max_queue_size,
         registry=registry,
+        resource_ids=tuple(a.accelerator_id for a in accelerator_registry.active_accelerators) if accelerator_registry.multi_resource else (),
     )
     resource_leases = ResourceLeaseRegistry(
         scheduler,
@@ -240,7 +251,7 @@ def create_gateway_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         nonlocal models
-        models = NativeModels(resolved.gateway_native_models)
+        models = NativeModels(resolved.gateway_native_models, accelerator_registry)
         warm = resolved.gateway_native_keep_warm_model
         if warm is not None:
             allowed = {m.get("native_id") for m in models.models.values()
@@ -257,26 +268,111 @@ def create_gateway_app(
             write=resolved.gateway_upstream_timeout_seconds,
             pool=resolved.gateway_connect_timeout_seconds,
         )
-        async with httpx.AsyncClient(
-            base_url=resolved.gateway_native_url,
-            headers={"Authorization": "Bearer " + key},
-            timeout=timeout,
-            transport=upstream_transport,
-            trust_env=False,
-        ) as client:
-            residency = GPUResidency(client, resolved.gateway_gpu_marker,
-                                     timeout=resolved.gateway_gpu_transition_timeout,
-                                     native_cgroup=resolved.gateway_native_cgroup,
-                                     native_executable=resolved.gateway_native_executable,
-                                     keep_warm_model=warm)
-            resource_leases.residency = residency
-            scheduler.admission_blocked = residency.state == "blocked" or resolved.gateway_maintenance
-            scheduler.release_guard = residency.release_safe
+        async with AsyncExitStack() as stack:
+            resources = accelerator_registry.active_accelerators if accelerator_registry.multi_resource else (None,)
+            if not resources:
+                raise ValueError("no admitted native resources")
+            if accelerator_registry.multi_resource and any(
+                    resolved.gateway_gpu_marker == a.recovery_marker
+                    or resolved.gateway_gpu_marker in a.recovery_marker.parents
+                    or a.recovery_marker in resolved.gateway_gpu_marker.parents
+                    for a in accelerator_registry.accelerators):
+                raise ValueError("global and resource fences must be separate")
+            clients, residencies, lifecycles = {}, {}, {}
+            def failure_fence(failed, exc, marker=None):
+                if (failed is not None and failed.isolation_verified and failed.fence_persisted
+                        and isinstance(exc, (TimeoutError, httpx.HTTPError, asyncio.CancelledError))):
+                    return
+                scheduler.admission_blocked = True
+                # Preserve broader scope in the card fence too. If the global
+                # path fails, a readable local marker must not imply isolation.
+                try:
+                    marker = failed.marker if failed is not None else marker
+                    with marker.open("a") as stream:
+                        stream.write("GLOBAL-UNCERTAIN\n")
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    GPUResidency.persist_fence(marker, "GLOBAL-UNCERTAIN\n")
+                except OSError:
+                    LOGGER.error("Resource recovery scope persistence NOT CONFIRMED")
+                try:
+                    GPUResidency.persist_fence(resolved.gateway_gpu_marker, "GLOBAL ownership uncertain\n")
+                    if failed is not None:
+                        failed.fence_persisted = True
+                except OSError:
+                    if failed is not None:
+                        failed.fence_persisted = False
+                    LOGGER.error("Global recovery fence persistence NOT CONFIRMED")
+            # Disabled declarations do not need a router, but their old unknown
+            # ownership fences still carry global safety obligations.
+            if accelerator_registry.multi_resource:
+                for declared in accelerator_registry.accelerators:
+                    if declared in resources:
+                        continue
+                    try:
+                        token = declared.recovery_marker.read_text()
+                    except FileNotFoundError:
+                        continue
+                    except OSError:
+                        token = ""
+                    if not token.startswith("LOCAL-VERIFIED ") or "GLOBAL-UNCERTAIN" in token:
+                        failure_fence(None, ResidencyError("inactive ownership scope unknown"), declared.recovery_marker)
+            for resource in resources:
+                resource_id = resource.accelerator_id if resource else "local-primary"
+                client = await stack.enter_async_context(httpx.AsyncClient(
+                    base_url=resource.native_url if resource else resolved.gateway_native_url,
+                    headers={"Authorization": "Bearer " + key}, timeout=timeout,
+                    transport=upstream_transport, trust_env=False))
+                residency = GPUResidency(client, resource.recovery_marker if resource else resolved.gateway_gpu_marker,
+                    timeout=resolved.gateway_gpu_transition_timeout,
+                    native_cgroup=resource.native_cgroup if resource else resolved.gateway_native_cgroup,
+                    native_executable=resolved.gateway_native_executable,
+                    keep_warm_model=warm, failure_callback=failure_fence if resource else None,
+                    expected_models=resource.native_models if resource else {
+                        cfg["native_id"] for m in models.models.values()
+                        for cfg in (m, *m.get("profiles", {}).values())})
+                if resource and residency.state == "blocked":
+                    try:
+                        token = residency.marker.read_text()
+                        local = token.startswith("LOCAL-VERIFIED ") and "GLOBAL-UNCERTAIN" not in token
+                    except OSError:
+                        local = False
+                    if not local:
+                        failure_fence(residency, ResidencyError("unknown persisted ownership scope"))
+                clients[resource_id], residencies[resource_id] = client, residency
+                lifecycles[resource_id] = NativeLifecycle()
+            client, residency = next(iter(clients.values())), next(iter(residencies.values()))
+            resource_leases.residency = residencies.get(vision_resource, residency)
+            resource_leases.vision_resource_available = (
+                not accelerator_registry.multi_resource or vision_resource in residencies)
+            if accelerator_registry.multi_resource:
+                if platform_provider is not None:
+                    raise ValueError("unbound Platform provider requires single-resource compatibility mode")
+                resource_leases.residencies = residencies
+                scheduler.resource_available = lambda r: (
+                    accelerator_registry.accelerator(r).enabled
+                    and accelerator_registry.accelerator(r).binding_verified
+                    and residencies[r].state != "blocked")
+                scheduler.resource_guard = lambda ticket: all(residencies[r].release_safe() for r in ticket.resource_ids)
+                try:
+                    resolved.gateway_gpu_marker.stat()
+                except FileNotFoundError:
+                    global_fenced = False
+                except OSError:
+                    global_fenced = True
+                else:
+                    global_fenced = True
+                scheduler.admission_blocked = scheduler.admission_blocked or global_fenced or resolved.gateway_maintenance
+            else:
+                scheduler.admission_blocked = residency.state == "blocked" or resolved.gateway_maintenance
+                scheduler.release_guard = residency.release_safe
             from ai_bridge.platform.provider import GatewayLLMAdapter
             app.state.platform_provider = platform_provider or GatewayLLMAdapter(
                 client, resolved.ollama_model, resolved.node_id, resolved.gateway_health_timeout_seconds,
-                residency=residency, models=models
+                residency=residency, models=models, clients=clients, residencies=residencies
             )
+            app.state.native_lifecycles = lifecycles
+            app.state.upstreams = clients
             app.state.upstream = client
             app.state.scheduler = scheduler
             app.state.resource_leases = resource_leases
@@ -316,18 +412,23 @@ def create_gateway_app(
                     pass
                 # Normal systemd stop must release a deliberately retained model.
                 # A crash or uncertain cleanup retains the existing durable fence.
-                if residency.native_resident is not None and not residency.native_active and residency.state == "llm":
-                    scheduler.admission_blocked = True
+                scheduler.admission_blocked = True
+                snapshot = await scheduler.snapshot()
+                for resource_id, residency in residencies.items():
                     try:
-                        with anyio.fail_after(min(30.0, resolved.gateway_gpu_transition_timeout), shield=True):
-                            snapshot = await scheduler.snapshot()
-                            leases = await resource_leases.snapshot()
-                            if snapshot["active_count"] or snapshot["queued_count"] or leases["lease_count"]:
+                        if residency.state == "blocked":
+                            continue  # Preserve the already recorded failure domain.
+                        if residency.native_active:
+                            raise ResidencyError("shutdown ownership uncertain")
+                        if residency.native_resident is not None:
+                            owned = any(resource_id in t["job"]["resource_ids"] for t in snapshot["active"])
+                            if owned or (not scheduler.resource_ids and snapshot["active_count"]):
                                 raise ResidencyError("shutdown ownership not idle")
-                            await residency.unload_native()
+                            with anyio.fail_after(min(30.0, resolved.gateway_gpu_transition_timeout), shield=True):
+                                await residency.unload_native()
                     except BaseException as exc:
                         residency.cleanup_failed("warm_shutdown", exc)
-                        LOGGER.error("Warm model shutdown blocked type=%s", type(exc).__name__)
+                        LOGGER.error("Native shutdown blocked type=%s", type(exc).__name__)
 
     app = FastAPI(
         title="AI Gateway",
@@ -352,7 +453,8 @@ def create_gateway_app(
 
     @app.middleware("http")
     async def ups_power_failure_gate(request: Request, call_next):
-        if resolved.gateway_maintenance and request.method == "POST":
+        if (resolved.gateway_maintenance and request.method == "POST"
+                and not request.url.path.endswith("/heartbeat")):
             return JSONResponse(status_code=503, content={"error": "maintenance"})
         if (request.method == "POST" and
                 request.url.path in _UPS_REJECT_PATHS and
@@ -381,7 +483,7 @@ def create_gateway_app(
         return JSONResponse(models.inventory(legacy=upstream_path == "/api/tags"))
 
     async def leased_ticket(
-        request: Request, workload: WorkloadBinding,
+        request: Request, workload: WorkloadBinding, resource_ids=(), native_model=None,
     ) -> tuple[str | None, SchedulerTicket | None, bool, Response | None]:
         """Resolve an already-admitted external lease for this upstream request.
 
@@ -396,7 +498,7 @@ def create_gateway_app(
 
         release_after = _truthy_header(request, _RESOURCE_LEASE_RELEASE_HEADER)
         try:
-            ticket = await resource_leases.begin_use(lease_id, workload=workload)
+            ticket = await resource_leases.begin_use(lease_id, workload=workload, resource_ids=resource_ids, native_model=native_model)
         except ResourceLeaseNotFound:
             return (
                 lease_id,
@@ -451,7 +553,12 @@ def create_gateway_app(
         if payload.get("stream") is True and legacy:
             payload["stream_options"] = {"include_usage": True}
         body = json.dumps(payload).encode()
-        lease_id, ticket, release_after, lease_error = await leased_ticket(request, workload)
+        resource_ids = models.resource_ids(payload["model"])
+        if scheduler.resource_available and not all(scheduler.resource_available(r) for r in resource_ids):
+            return JSONResponse(status_code=503, content={"error": "admission_blocked"})
+        metadata = replace(metadata, resource_ids=resource_ids, native_model=payload["model"])
+        lease_id, ticket, release_after, lease_error = await leased_ticket(
+            request, workload, resource_ids, payload["model"])
         if lease_error is not None:
             return lease_error
         if ticket is None:
@@ -460,6 +567,9 @@ def create_gateway_app(
             except SchedulerQueueFull:
                 return await queue_full_response()
 
+        resource_id = resource_ids[0] if resource_ids else "local-primary"
+        residency = resource_leases.residency_for(ticket, resource_id)
+        client = request.app.state.upstreams[resource_id]
         cleanup_started = False
         stream_context = None
         cleanup_stream = None
@@ -492,7 +602,7 @@ def create_gateway_app(
                         if cleanup_stream.error is not None:
                             raise cleanup_stream.error
                     phase = "native_cleanup"
-                    await resource_leases.residency.finish_native(
+                    await residency.finish_native(
                         successful=upstream_terminal and state in (JobLifecycle.COMPLETED, JobLifecycle.CANCELLED))
                     phase = "ownership_release"
                     if lease_id:
@@ -501,8 +611,9 @@ def create_gateway_app(
                     else:
                         await scheduler.release(ticket, state=state)
             except BaseException as exc:
-                scheduler.admission_blocked = True
-                resource_leases.residency.cleanup_failed(phase, exc)
+                if not scheduler.resource_ids or isinstance(exc, ValueError):
+                    scheduler.admission_blocked = True
+                residency.cleanup_failed(phase, exc)
                 LOGGER.error("Native cleanup blocked phase=%s type=%s", phase, type(exc).__name__)
                 raise
 
@@ -514,16 +625,13 @@ def create_gateway_app(
         # Uncertain preparation retains the scheduler ticket and prevents
         # another dispatch. Only supervised recovery may clear DIRTY.
         try:
-            adapter = lifecycle_for(workload.provider)
-            await adapter.prepare(resource_leases.residency)
-            await resource_leases.residency.load_native(payload["model"])
-        except BaseException:
-            scheduler.admission_blocked = True
-            resource_leases.residency.state = "blocked"
-            try:
-                resource_leases.residency._dirty()
-            except OSError:
-                pass  # retained ticket and in-memory fence still block
+            adapter = request.app.state.native_lifecycles[resource_id]
+            await adapter.prepare(residency)
+            await residency.load_native(payload["model"])
+        except BaseException as exc:
+            if not scheduler.resource_ids or isinstance(exc, ValueError):
+                scheduler.admission_blocked = True
+            residency.cleanup_failed("native_prepare", exc)
             raise
 
         state = JobLifecycle.COMPLETED
@@ -655,22 +763,20 @@ def create_gateway_app(
 
     @app.get("/health")
     async def health(request: Request) -> dict[str, object]:
-        client: httpx.AsyncClient = request.app.state.upstream
-        try:
-            upstream = await client.get(
-                "/models",
-                timeout=resolved.gateway_health_timeout_seconds,
-            )
-            native = "ok" if upstream.is_success else f"http_{upstream.status_code}"
-        except httpx.RequestError:
-            native = "unavailable"
+        native = "ok"
+        active_residencies = (resource_leases.residencies.values()
+                              if resource_leases.residencies else (resource_leases.residency,))
+        for gpu in active_residencies:
+            result = await gpu.native_health(resolved.gateway_health_timeout_seconds)
+            if result != "ok":
+                native = result
         snapshot = await scheduler.snapshot()
-        residency = resource_leases.residency.snapshot()
+        residency = resource_leases.residency_snapshot()
         accelerator_state = accelerator_state_snapshot(
-            accelerator_registry, residency
+            accelerator_registry, residency, scheduler=snapshot
         )
         return {
-            "status": "ok" if native == "ok" and not scheduler.admission_blocked else "degraded",
+            "status": "ok" if native == "ok" and not scheduler.admission_blocked and not residency["recovery_required"] else "degraded",
             "gpu_residency": residency,
             "resource_manager": resource_manager_snapshot(snapshot, residency, engines,
                 activity=resource_leases.engine_activity()),
@@ -684,13 +790,16 @@ def create_gateway_app(
     async def status() -> dict[str, object]:
         snapshot = await scheduler.snapshot()
         snapshot["resource_evidence"] = resource_leases.residency.evidence_snapshot()
-        snapshot["gpu_residency"] = resource_leases.residency.snapshot()
+        if resource_leases.residencies:
+            snapshot["resource_evidence"]["resources"] = {
+                r: v.evidence_snapshot() for r, v in resource_leases.residencies.items()}
+        snapshot["gpu_residency"] = resource_leases.residency_snapshot()
         snapshot["resource_manager"] = resource_manager_snapshot(
             snapshot, snapshot["gpu_residency"], engines,
             activity=resource_leases.engine_activity()
         )
         snapshot["accelerators"] = accelerator_state_snapshot(
-            accelerator_registry, resource_leases.residency.snapshot()
+            accelerator_registry, resource_leases.residency_snapshot(), scheduler=snapshot
         )
         snapshot["resource_leases"] = await resource_leases.snapshot()
         snapshot["rtx_embedding_route"] = {"enabled": models.models["bge-m3:latest"]["enabled"],
@@ -715,6 +824,10 @@ def create_gateway_app(
         if not isinstance(body, dict):
             raise HTTPException(status_code=400, detail="JSON object required")
 
+        if set(body) & {"accelerator_id", "resource_id", "resource_ids", "device_identity",
+                        "runtime_binding", "native_url", "native_cgroup", "recovery_marker",
+                        "native_model", "device", "gpu", "url"}:
+            raise HTTPException(status_code=400, detail="client resource selection is not supported")
         source = str(body.get("source") or "external").strip()[:64] or "external"
         class_priority = _class_priority(body, resolved.gateway_priority_interactive)
         try:
@@ -732,15 +845,32 @@ def create_gateway_app(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="invalid workload") from exc
         try:
+            native_model = None
+            resource_ids = ()
+            if "model" in body:
+                cfg = models.resolve(body["model"], embeddings=body.get("workload") == "embeddings",
+                                     profile=body.get("profile"))
+                native_model = cfg["native_id"]
+                resource_ids = models.resource_ids(native_model)
+                if any(w.provider != "llama-cpp-local" for w in workload):
+                    raise ValueError("model outside workload")
+            elif "profile" in body:
+                raise ValueError("profile requires model")
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=400, detail="invalid lease model binding") from None
+        try:
             payload = await resource_leases.create(
                 priority=priority,
                 source=source,
-                metadata=JobMetadata(capability="external-reservation", workload=workload, priority_class=(
+                metadata=JobMetadata(capability="external-reservation", workload=workload,
+                    resource_ids=resource_ids, native_model=native_model, priority_class=(
                     PriorityClass("infrastructure" if body["priority_class"] == "critical" else body["priority_class"])
                     if "priority_class" in body else None)),
             )
         except SchedulerQueueFull:
             return await queue_full_response()
+        except ResourceLeaseNotAllowed:
+            raise HTTPException(status_code=400, detail="workload resource unavailable") from None
         return JSONResponse(status_code=201, content=payload)
 
     @app.post("/resource/leases/{lease_id}/uses")

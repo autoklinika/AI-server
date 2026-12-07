@@ -67,8 +67,8 @@ class Settings(BaseSettings):
     # Optional JSON static inventory. None derives the D.3 baseline from node_id.
     # Gateway validates existing single-node bindings before creating clients.
     gateway_registry: DescriptorRegistry | None = None
-    # Stage N0 static accelerator inventory. It is descriptive only: live
-    # routing remains on the existing shared local resource pool until N1.
+    # Optional approved per-GPU native bindings. Inventory without runtime
+    # bindings preserves the existing single-resource DIRECT-V2 configuration.
     gateway_accelerator_registry: AcceleratorRegistry | None = None
 
     # External Resource Manager leases let FLUX/LTX and other non-HTTP workers

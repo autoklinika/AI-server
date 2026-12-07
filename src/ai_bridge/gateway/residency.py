@@ -22,11 +22,22 @@ class GPUResidency:
     def __init__(self, native: httpx.AsyncClient,
                  marker: Path, *, timeout: float = 90, poll: float = .25,
                  native_cgroup=None, native_executable=None,
-                 keep_warm_model: str | None = None):
+                 keep_warm_model: str | None = None, failure_callback=None, expected_models=None):
+        self.failure_callback = failure_callback
+        self.expected_models = expected_models
+        self.isolation_verified = False
+        self.fence_persisted = None
         self.native = native
         self.marker, self.timeout, self.poll = marker, timeout, poll
         self._model_observations = {"llama-cpp": None}
-        self.state = "blocked" if marker.exists() else "llm"
+        try:
+            marker.stat()
+        except FileNotFoundError:
+            self.state = "llm"
+        except OSError:
+            self.state = "blocked"
+        else:
+            self.state = "blocked"
         self.cleanup_evidence = None
         self.native_cgroup, self.native_executable = native_cgroup, native_executable
         self.native_active = False
@@ -36,8 +47,28 @@ class GPUResidency:
         self.native_resident = None
         self._resident_identity = None
 
+    @staticmethod
+    def persist_fence(marker, token):
+        """Confirm file and directory durability, including an existing fence."""
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            stream = marker.open("x")
+        except FileExistsError:
+            stream = marker.open("r")
+        with stream:
+            if stream.writable():
+                stream.write(token)
+                stream.flush()
+            os.fsync(stream.fileno())
+        fd = os.open(marker.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
     def snapshot(self):
         return {"state": self.state, "recovery_required": self.state == "blocked",
+                "fence_persisted": self.fence_persisted,
                 "cleanup_evidence": self.cleanup_evidence,
                 "native_model": self.native_resident,
                 "native_inference_active": self.native_active,
@@ -79,8 +110,20 @@ class GPUResidency:
             },
         }
 
-    @staticmethod
-    def _observe_models(runtime, payload, observation):
+    async def native_health(self, timeout: float) -> str:
+        """Read-only readiness; validate inventory without changing ownership."""
+        try:
+            response = await self.native.get("/models", timeout=timeout)
+            if not response.is_success:
+                return f"http_{response.status_code}"
+            model_states(response.json(), self.expected_models)
+        except httpx.RequestError:
+            return "unavailable"
+        except (ValueError, KeyError, TypeError):
+            return "invalid_inventory"
+        return "ok"
+
+    def _observe_models(self, runtime, payload, observation):
         # Allowlist scalar facts only: no names, URLs, tokens or raw payloads.
         observation["observed_at"] = datetime.now(timezone.utc).isoformat()
         if not isinstance(payload, dict):
@@ -88,7 +131,7 @@ class GPUResidency:
         if runtime != "llama-cpp":
             return
         try:
-            unloaded = all(value == "unloaded" for value in model_states(payload).values())
+            unloaded = all(value == "unloaded" for value in model_states(payload, self.expected_models).values())
         except (KeyError, TypeError, ValueError):
             return
         observation.update(status="OBSERVED", models_unloaded=unloaded)
@@ -98,15 +141,17 @@ class GPUResidency:
         if self._marker_token is not None:
             if self.marker.read_text() != self._marker_token:
                 raise ResidencyError("residency marker changed")
+            self.persist_fence(self.marker, self._marker_token)
             return
         self.marker.parent.mkdir(parents=True, exist_ok=True)
-        token = "GPU ownership uncertain; DIRECT-V2 " + uuid.uuid4().hex + "\n"
+        scope = "LOCAL-VERIFIED " if self.isolation_verified else ""
+        token = scope + "GPU ownership uncertain; DIRECT-V2 " + uuid.uuid4().hex + "\n"
         with self.marker.open("x") as stream:
             stream.write(token)
             stream.flush()
             os.fsync(stream.fileno())
-        self._marker_token = token
         self._sync_marker_directory()
+        self._marker_token = token
 
     def _sync_marker_directory(self):
         fd = os.open(self.marker.parent, os.O_RDONLY | os.O_DIRECTORY)
@@ -143,19 +188,33 @@ class GPUResidency:
                                  "error_type": type(exc).__name__}
         try:
             self._dirty()
+            self.fence_persisted = True
         except (OSError, ResidencyError):
-            pass  # Never replace an existing marker; in-memory ownership stays held.
+            self.fence_persisted = False
+        if self.failure_callback is not None:
+            self.failure_callback(self, exc)
 
     async def native_idle(self):
-        states = model_states(await self._json(self.native, "/models"))
+        self.isolation_verified = False
+        states = await self._native_states()
         if not all(value == "unloaded" for value in states.values()):
             raise ResidencyError("native residency outside RM execution")
-        return router_identity(self.native_cgroup, self.native_executable)
+        identity = router_identity(self.native_cgroup, self.native_executable)
+        self.isolation_verified = self.expected_models is not None
+        return identity
+
+    async def _native_states(self):
+        try:
+            return model_states(await self._json(self.native, "/models"), self.expected_models)
+        except (ValueError, KeyError, TypeError) as exc:
+            if self.expected_models is None:
+                raise
+            raise ResidencyError("native inventory requires recovery") from exc
 
     async def _verify_resident(self):
         if self._marker_token is None or self.marker.read_text() != self._marker_token:
             raise ResidencyError("resident ownership fence changed")
-        states = model_states(await self._json(self.native, "/models"))
+        states = await self._native_states()
         if self.native_resident is None or states.get(self.native_resident) != "loaded" or any(
                 n != self.native_resident and v != "unloaded" for n, v in states.items()):
             raise ResidencyError("unexpected resident model")
@@ -215,14 +274,14 @@ class GPUResidency:
                         self.cleanup_evidence = None
                         return
                 await self.unload_native()
-            self._dirty()
             self._router_identity = await self.native_idle()
+            self._dirty()
             self.native_active = True
             response = await self.native.post("/models/load", json={"model": model})
             response.raise_for_status()
             async with asyncio.timeout(self.timeout):
                 while True:
-                    states = model_states(await self._json(self.native, "/models"))
+                    states = await self._native_states()
                     if model not in states or any(name != model and state != "unloaded" for name, state in states.items()):
                         raise ResidencyError("unexpected native residency")
                     if states[model] == "loaded":
@@ -234,8 +293,8 @@ class GPUResidency:
                     if states[model] != "loading":
                         raise ResidencyError("native model did not load")
                     await asyncio.sleep(self.poll)
-        except BaseException:
-            self.state = "blocked"
+        except BaseException as exc:
+            self.cleanup_failed("native_transition", exc)
             raise
 
     async def unload_native(self):
@@ -245,21 +304,21 @@ class GPUResidency:
         try:
             if not self.native_active:
                 await self._verify_resident()
-            states = model_states(await self._json(self.native, "/models"))
+            states = await self._native_states()
             for name, state in states.items():
                 if state in {"loaded", "loading"}:
                     response = await self.native.post("/models/unload", json={"model": name})
                     response.raise_for_status()
             await wait_unloaded(self.native, self.native_cgroup, self.native_executable,
-                                self._router_identity, self.timeout, self.poll)
+                                self._router_identity, self.timeout, self.poll, self.expected_models)
             self._clean()
             self.native_active = False
             self.native_resident = None
             self._resident_identity = None
             self.state = "llm"
             self.cleanup_evidence = {"native_models_unloaded": True, "native_children_exited": True}
-        except BaseException:
-            self.state = "blocked"
+        except BaseException as exc:
+            self.cleanup_failed("native_transition", exc)
             raise
 
     async def _json(self, client, path):
@@ -285,13 +344,15 @@ class GPUResidency:
             if self.native_active:
                 raise ResidencyError("native inference still active")
             await self.unload_native()
+            self.isolation_verified = False  # Vision still has a global ownership domain.
             self._dirty()
             self.state = "draining_native"
             async with asyncio.timeout(self.timeout):
                 self._router_identity = await self.native_idle()
+            self.isolation_verified = False
             self.state = "vision"
-        except BaseException:
-            self.state = "blocked"
+        except BaseException as exc:
+            self.cleanup_failed("native_transition", exc)
             raise
 
     async def leave_vision(self):
@@ -305,6 +366,6 @@ class GPUResidency:
                     raise ResidencyError("native router changed during Vision ownership")
             self._clean()
             self.state = "llm"
-        except BaseException:
-            self.state = "blocked"
+        except BaseException as exc:
+            self.cleanup_failed("native_transition", exc)
             raise

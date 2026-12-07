@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "accelerators": [
+    {
+      "accelerator_id": "radeon",
+      "node_id": "ai-node-01",
+      "kind": "integrated",
+      "backend": "vulkan",
+      "memory_class": "unified",
+      "workload_classes": [
+        "llm",
+        "vision"
+      ],
+      "enabled": false,
+      "binding_verified": false,
+      "device_identity": "P3-REPLACE-PCI-IDENTITY-radeon",
+      "runtime_binding": "P3-VERIFY-Vulkan1",
+      "native_url": "http://127.0.0.1:11437",
+      "native_cgroup": "/sys/fs/cgroup/system.slice/ai-llama@radeon.service",
+      "recovery_marker": "/var/lib/ai-platform/rm/radeon.blocked",
+      "native_models": [
+        "DIRECT-QWEN4",
+        "DIRECT-WVC",
+        "DIRECT-OCR-4096",
+        "DIRECT-OCR-LM0"
+      ]
+    },
+    {
+      "accelerator_id": "rtx",
+      "node_id": "ai-node-01",
+      "kind": "discrete",
+      "backend": "vulkan",
+      "memory_class": "dedicated",
+      "workload_classes": [
+        "llm"
+      ],
+      "enabled": false,
+      "binding_verified": false,
+      "device_identity": "P3-REPLACE-PCI-IDENTITY-rtx",
+      "runtime_binding": "P3-VERIFY-Vulkan0",
+      "native_url": "http://127.0.0.1:11438",
+      "native_cgroup": "/sys/fs/cgroup/system.slice/ai-llama@rtx.service",
+      "recovery_marker": "/var/lib/ai-platform/rm/rtx.blocked",
+      "native_models": [
+        "DIRECT-QWEN4-RTX-32K",
+        "DIRECT-BGE",
+        "DIRECT-OCR-RTX"
+      ]
+    }
+  ],
+  "provider_bindings": [
+    {
+      "provider_id": "llama-cpp-local",
+      "accelerator_ids": [
+        "radeon",
+        "rtx"
+      ]
+    },
+    {
+      "provider_id": "vision-local",
+      "accelerator_ids": [
+        "radeon"
+      ]
+    }
+  ]
+}
