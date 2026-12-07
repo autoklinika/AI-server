@@ -2,7 +2,7 @@
 
 **ROADMAP V1.0 | 2026-12-07**
 
-Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — PASS; P1 — przygotowanie prób**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
+Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — PASS; P1 — testy fizyczne PASS, rekomendacja B do akceptacji**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
 
 ## 1. Cel i granica projektu
 
@@ -139,13 +139,13 @@ Nie uruchamiamy kodu P2 przed rozstrzygnięciem P1. Nie scalaj starych branchy. 
 | Etap | Status |
 |---|---|
 | P0 | PASS — [odbiór](P0-ACCEPTANCE.md), operator zatwierdził zakres P1 |
-| P1 | IN PROGRESS — przygotowanie prób, bez wyników fizycznych |
+| P1 | TECHNICAL PASS — [odbiór A/B](P1-ACCEPTANCE.md), rekomendowany router per GPU; decyzja operatora |
 | P2 | NOT STARTED |
 | P3 | NOT STARTED |
 | P4 | NOT STARTED |
 | P5 | NOT STARTED |
 
-Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9610`. Audyt na rzeczywistym serwerze i kontrola lokalnego snapshotu zakończyły się pozytywnie. Szczegóły, ograniczenia i plan rollback: [P0-ACCEPTANCE.md](P0-ACCEPTANCE.md). Następny pakiet: **P1 — fabryczny runtime**. Operator zaakceptował zakres prób; uruchomienia wyłącznie w kontrolowanym oknie serwisowym po preflight. Nie implementować schedulera przed odbiorem P1. Faktyczna walidacja przywrócenia produkcji odbędzie się w oknie P1. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
+Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9610`. Audyt na rzeczywistym serwerze i kontrola lokalnego snapshotu zakończyły się pozytywnie. Szczegóły, ograniczenia i plan rollback: [P0-ACCEPTANCE.md](P0-ACCEPTANCE.md). Próby **P1 — fabryczny runtime** zakończone: A i B PASS, przywrócenie DIRECT-V2 PASS. [Wyniki P1](P1-ACCEPTANCE.md) uzasadniają rekomendację B — osobny natywny router per GPU przy jednym RM. Po akceptacji wyboru architektury przez operatora zamknąć P1 i przygotować pakiet P2. Nie rozpoczynać implementacji schedulera przed tą decyzją. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
 
 ### Changelog
 
@@ -156,3 +156,5 @@ Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9
 - V1.0, odbiór techniczny P0 (2026-12-07): potwierdzono bazę produkcyjną, konfigurację modeli, ścieżki klientów i integralność snapshotu. Przygotowano zakres P1 do akceptacji; nie zmieniono kodu wykonawczego ani nie wybrano architektury runtime.
 
 - V1.0, decyzja operatora (2026-12-07): zatwierdzono zakres P1 i zamknięto P0. Rozpoczęto przygotowanie prób natywnego runtime; wyników fizycznych jeszcze nie ma.
+
+- V1.0, odbiór techniczny P1 (2026-12-07): oba natywne warianty PASS, 3/3 fizycznych prób równoległych na wariant, niezależna rezydencja i cleanup PASS, przywrócenie DIRECT-V2 PASS. Rekomendacja B — router per GPU; P2 jeszcze nie rozpoczęto.
