@@ -2,7 +2,7 @@
 
 **ROADMAP V1.0 | 2026-12-07**
 
-Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — NOT STARTED**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
+Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — odbiór techniczny PASS, zakres P1 do akceptacji**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
 
 ## 1. Cel i granica projektu
 
@@ -138,17 +138,19 @@ Nie uruchamiamy kodu P2 przed rozstrzygnięciem P1. Nie scalaj starych branchy. 
 
 | Etap | Status |
 |---|---|
-| P0 | NOT STARTED |
-| P1 | NOT STARTED |
+| P0 | TECHNICAL PASS — [odbiór](P0-ACCEPTANCE.md); formalne zamknięcie po akceptacji zakresu P1 |
+| P1 | NOT STARTED — zakres przygotowany, oczekuje akceptacji |
 | P2 | NOT STARTED |
 | P3 | NOT STARTED |
 | P4 | NOT STARTED |
 | P5 | NOT STARTED |
 
-Następny pakiet: **P0 — audyt i zamrożenie aktualnej produkcji DIRECT-V2**. Nie zakładać, że `main` odzwierciedla rzeczywiście wdrożony release. Baza źródeł DIRECT-V2 została zsynchronizowana w PR #203; aktualizacja po odbiorze RAG/RTX64 jest opisana w [raporcie](../../deploy/direct-v2/RAG-RTX64-ACCEPTANCE.md). Pełny P0, w tym audyt klientów i plan rollback, pozostaje do wykonania. Najpierw porównać stan Git z rzeczywistym kodem, konfiguracją i manifestami wdrożenia; przypiąć właściwy punkt startowy. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
+Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9610`. Audyt na rzeczywistym serwerze i kontrola lokalnego snapshotu zakończyły się pozytywnie. Szczegóły, ograniczenia i plan rollback: [P0-ACCEPTANCE.md](P0-ACCEPTANCE.md). Następny pakiet: **P1 — fabryczny runtime**, po akceptacji zakresu prób przez operatora. Do tego czasu nie uruchamiać alternatywnych instancji ani nie implementować schedulera. Faktyczna walidacja przywrócenia produkcji odbędzie się w oknie P1. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
 
 ### Changelog
 
 - V1.0 (2026-12-07): nowy projekt oparty wyłącznie na bieżącym DIRECT-V2; statyczne profile per GPU; trzecia karta przewidziana konfiguracyjnie; kontrolowane okna serwisowe zamiast odtwarzania pełnego środowiska laboratoryjnego. Brak zmian kodu wykonawczego.
 
 - V1.0, aktualizacja stanu bazowego (2026-12-07): RTX 64k, BGE Warm Residency i RAG z ograniczoną równoległością. Zakres, architektura docelowa i status etapów P0–P5 bez zmian.
+
+- V1.0, odbiór techniczny P0 (2026-12-07): potwierdzono bazę produkcyjną, konfigurację modeli, ścieżki klientów i integralność snapshotu. Przygotowano zakres P1 do akceptacji; nie zmieniono kodu wykonawczego ani nie wybrano architektury runtime.
