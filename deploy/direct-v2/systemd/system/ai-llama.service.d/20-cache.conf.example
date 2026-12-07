@@ -1,0 +1,4 @@
+[Service]
+CacheDirectory=ai-llama
+CacheDirectoryMode=0700
+Environment=XDG_CACHE_HOME=/var/cache/ai-llama

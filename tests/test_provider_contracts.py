@@ -87,7 +87,7 @@ def test_ollama_adapter_maps_generic_request_and_response_without_domain_leakage
     assert response.content == '{"value":"ok"}'
     assert response.usage.input_tokens == 12
     assert response.usage.output_tokens == 4
-    assert response.execution.provider == "ollama-local"
+    assert response.execution.provider == "llama-cpp-local"
     assert response.execution.model == "qwen3.6:35b"
     assert response.execution.node == "test-node"
     assert response.execution.duration_ns == 2_500_000
@@ -110,7 +110,7 @@ def test_ollama_adapter_health_and_descriptor_contract() -> None:
     assert unavailable.health().status == "unavailable"
 
     descriptor = ready.describe()
-    assert descriptor.provider_id == "ollama-local"
+    assert descriptor.provider_id == "llama-cpp-local"
     assert descriptor.provider_type == "llm"
     assert descriptor.node_id == "test-node"
     assert "structured-generation" in descriptor.capabilities

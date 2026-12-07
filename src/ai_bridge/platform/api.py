@@ -1223,8 +1223,7 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
         return envelope(request, systems=[{"system_id": "wvc", "integration": "compatibility",
                         "control_policy": "advisory_only"},
                         {"system_id": "telegram", "integration": "compatibility"},
-                        {"system_id": "discord", "integration": "compatibility"},
-                        {"system_id": "media", "integration": "compatibility"}])
+                        {"system_id": "discord", "integration": "compatibility"}])
 
     async def operational_snapshot():
         scheduler = await gateway.state.scheduler.snapshot()
@@ -1299,7 +1298,6 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
             {"id": "telegram", "label": "Telegram"},
             {"id": "discord", "label": "Discord"},
             {"id": "wvc", "label": "WVC"},
-            {"id": "media", "label": "Media"},
         ):
             nodes.append({**system, "kind": "integration", "status": "configured", "activity": None})
 
@@ -1317,8 +1315,6 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
             {"source": "discord", "target": "ai-gateway", "kind": "integration",
              "status": "configured", "activity": None},
             {"source": "wvc", "target": "ai-gateway", "kind": "integration",
-             "status": "configured", "activity": None},
-            {"source": "media", "target": "ai-gateway", "kind": "integration",
              "status": "configured", "activity": None},
             {"source": "ai-gateway", "target": "platform-api", "kind": "boundary",
              "status": "ready", "activity": rm["active"] + rm["queued"]},

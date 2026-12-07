@@ -21,6 +21,7 @@ from ai_bridge.providers.contracts import (
     LLMResponse,
 )
 from ai_bridge.settings import Settings
+from native_gateway_fixture import make_app
 
 
 class FakeRuntime:
@@ -52,7 +53,7 @@ class FakeRuntime:
 
 
 class FakeProvider:
-    provider_id = "ollama-local"
+    provider_id = "llama-cpp-local"
     node_id = "ai-node-01"
 
     def __init__(self, content=None):
@@ -155,23 +156,8 @@ async def api_client(tmp_path, provider=None, results=None):
         return runtime
 
     resolved_provider = provider or FakeProvider()
-    settings = Settings(
-        ollama_model="private-model",
-        knowledge_object_store_dir=root,
-    )
-    app = create_gateway_app(
-        settings,
-        upstream_transport=httpx.MockTransport(
-            lambda request: httpx.Response(
-                200,
-                json={"models": [{"name": "private-model"}]}
-                if request.url.path == "/api/tags"
-                else {"done": True, "message": {"content": "unused"}},
-            )
-        ),
-        platform_provider=resolved_provider,
-        knowledge_runtime_factory=factory,
-    )
+    app = make_app(root=tmp_path/"native-fixture", knowledge_object_store_dir=root,
+        platform_provider=resolved_provider, knowledge_runtime_factory=factory)
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app, client=("127.0.0.1", 123)),
@@ -209,7 +195,7 @@ def test_search_is_raw_retrieval_and_ask_is_cited_rag(tmp_path):
             assert answer["citations"][0]["document_id"] == snapshot.document.document_id
             assert answer["execution"]["model"] == "reasoning-main"
             assert set(answer["usage"]) == {"input_tokens", "output_tokens"}
-            assert "ollama-local" not in ask.text and "private-model" not in ask.text
+            assert "llama-cpp-local" not in ask.text and "private-model" not in ask.text
             assert len(provider.calls) == 1
             assert provider.calls[0].capability == "structured-generation"
             assert provider.calls[0].max_output_tokens == 1024

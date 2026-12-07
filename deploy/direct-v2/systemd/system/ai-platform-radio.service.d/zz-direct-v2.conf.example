@@ -1,0 +1,4 @@
+# Existing RADIO executor: preserve its service, worker and ownership protocol.
+[Service]
+ExecStart=
+ExecStart=/usr/bin/python3 -I /opt/ai-platform/direct-v2/deploy/vision-radio/radio_supervisor.py

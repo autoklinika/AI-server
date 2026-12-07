@@ -1,0 +1,5 @@
+# Install for ai-bridge.service and ai-bridge-analysis.service only.
+[Service]
+Environment="PYTHONPATH=/opt/ai-platform/direct-v2/src"
+Environment=AI_BRIDGE_ANALYSIS_USE_GATEWAY=true
+EnvironmentFile=/etc/ai-gateway/direct-v2.env

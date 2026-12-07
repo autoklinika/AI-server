@@ -1,0 +1,8 @@
+[Service]
+WorkingDirectory=/srv/ai-data/magazyn-v1/releases/llama-direct-v2-20261206/apps/magazyn
+Environment=PYTHONPATH=/srv/ai-data/magazyn-v1/releases/llama-direct-v2-20261206/apps/magazyn
+Environment=MAGAZYN_ECU_AI_ENABLED=1
+Environment=MAGAZYN_ECU_AI_MODEL=qwen3-vl:8b-instruct
+Environment=MAGAZYN_DATASHEET_AI_ENABLED=0
+# Replace only after mapping the native RTX selector to this NVIDIA UUID.
+Environment=MAGAZYN_ECU_RTX_DEVICE=GPU-00000000-0000-0000-0000-000000000000

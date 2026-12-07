@@ -189,6 +189,12 @@ def run(tier: str) -> dict[str, object]:
                     timeout=900,
                 )
 
+            # Durable success checkpoint: a subsequent restore/retention
+            # failure must not erase the fact that the backup was verified.
+            write_status(tier + "-backup", {
+                "status": "PASS", "tier": tier, "started_at": started_at,
+                "completed_at": now_iso(), "backup_id": latest_id(str(k2["knowledge_set"])),
+            })
             restore: dict[str, object] = {}
             if tier == "weekly":
                 phase = "restore_knowledge"
@@ -223,6 +229,11 @@ def run(tier: str) -> dict[str, object]:
                     timeout=1800,
                 )
 
+            if tier == "weekly":
+                write_status("weekly-restore", {
+                    "status": "PASS", "tier": tier, "started_at": started_at,
+                    "completed_at": now_iso(), "restore_validation": restore,
+                })
             phase = "retention"
             keep = 30 if tier == "daily" else 12
             retention = run_json(
@@ -233,6 +244,10 @@ def run(tier: str) -> dict[str, object]:
                  "--restore-evidence-keep", "12"],
                 timeout=1800,
             )
+            write_status(tier + "-retention", {
+                "status": "PASS", "tier": tier, "started_at": started_at,
+                "completed_at": now_iso(), "retention": retention,
+            })
             usage = shutil.disk_usage(TARGET_ROOT)
             result = {
                 "status": "PASS",

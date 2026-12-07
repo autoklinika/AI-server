@@ -444,7 +444,7 @@ def test_service_reuses_existing_analysis_without_calling_llm() -> None:
     assert repository.saved is None
 
 
-def test_ollama_structured_chat_uses_schema_non_streaming_and_think_false(monkeypatch) -> None:
+def test_gateway_native_structured_chat_uses_schema_non_streaming_and_think_false(monkeypatch) -> None:
     captured: dict[str, Any] = {}
 
     class FakeResponse:
@@ -456,14 +456,11 @@ def test_ollama_structured_chat_uses_schema_non_streaming_and_think_false(monkey
         def json(self) -> dict[str, Any]:
             return {
                 "model": "qwen3.6:35b",
-                "message": {
+                "choices": [{"message": {
                     "role": "assistant",
                     "content": _report_result().model_dump_json(),
-                },
-                "done": True,
-                "prompt_eval_count": 123,
-                "eval_count": 45,
-                "total_duration": 999,
+                }}],
+                "usage": {"prompt_tokens": 123, "completion_tokens": 45, "total_duration": 999},
             }
 
         @property
@@ -478,7 +475,7 @@ def test_ollama_structured_chat_uses_schema_non_streaming_and_think_false(monkey
 
     monkeypatch.setattr(httpx, "post", fake_post)
 
-    client = OllamaClient(base_url="http://127.0.0.1:11434", timeout_seconds=300.0)
+    client = OllamaClient(base_url="http://127.0.0.1:11435", timeout_seconds=300.0)
     schema = compact_schema_for_ollama(VentilationAnalysisResult.model_json_schema())
     result = client.chat_structured(
         model="qwen3.6:35b",
@@ -488,11 +485,11 @@ def test_ollama_structured_chat_uses_schema_non_streaming_and_think_false(monkey
         temperature=0.0,
     )
 
-    assert captured["url"] == "http://127.0.0.1:11434/api/chat"
+    assert captured["url"] == "http://127.0.0.1:11435/v1/chat/completions"
     assert captured["json"]["stream"] is False
-    assert captured["json"]["think"] is False
-    assert captured["json"]["format"] == schema
-    assert captured["json"]["options"]["temperature"] == 0.0
+    assert captured["json"]["chat_template_kwargs"]["enable_thinking"] is False
+    assert captured["json"]["response_format"] == {"type": "json_schema", "json_schema": {"name": "response", "schema": schema}}
+    assert captured["json"]["temperature"] == 0.0
     assert captured["timeout"] == 300.0
     assert result.model == "qwen3.6:35b"
     assert result.prompt_eval_count == 123

@@ -30,12 +30,9 @@ def external_workload(registry: DescriptorRegistry, name: str = "external") -> t
     llm = ("chat", "reasoning", "text-generation", "structured-generation")
     profiles = {
         "vision-inspection": (("vision-local", ("pcb-inspection",)),),
-        "llm": (("ollama-local", llm),),
-        "embeddings": (("ollama-local", ("embeddings",)),),
-        "media-image": (("ollama-local", llm), ("comfyui-local", ("image-generation", "image-edit"))),
-        "media-video": (("ollama-local", llm), ("comfyui-local", ("video-generation",))),
-        "external": (("ollama-local", (*llm, "embeddings")),
-                     ("comfyui-local", ("image-generation", "image-edit", "video-generation"))),
+        "llm": (("llama-cpp-local", llm),),
+        "embeddings": (("llama-cpp-local", ("embeddings",)),),
+        "external": (("llama-cpp-local", (*llm, "embeddings")),),
     }
     if not isinstance(name, str) or name not in profiles:
         raise ValueError("invalid workload")
@@ -49,7 +46,7 @@ def http_workload(registry: DescriptorRegistry, path: str, *, ventilation: bool 
                     "/api/embeddings": "embeddings", "/v1/embeddings": "embeddings"}
     if path not in capabilities:
         raise ValueError("unsupported scheduled route")
-    return binding(registry, "ollama-local", "reasoning" if ventilation else capabilities[path])
+    return binding(registry, "llama-cpp-local", "reasoning" if ventilation else capabilities[path])
 
 
 # Direct forwarding is limited to inexpensive inventory reads, even if a future

@@ -26,8 +26,8 @@ class Settings(BaseSettings):
     # through AI_BRIDGE_DATABASE_URL without changing application code.
     database_url: str = "sqlite+pysqlite:///./data/ai_bridge.sqlite3"
 
-    # Ollama remains the inference backend. The AI Gateway is a local admission
-    # layer in front of it and must therefore use this direct upstream URL.
+    # Historical setting names retained for model/config compatibility.
+    # Production execution uses gateway_native_url; clients must use Gateway.
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen3.8:27b-p4-64k-gpu-p511"
     # WVC is domain-isolated: only the ventilation path may use this model.
@@ -47,8 +47,15 @@ class Settings(BaseSettings):
     gateway_host: str = "127.0.0.1"
     gateway_port: int = Field(default=11435, ge=1, le=65535)
     gateway_url: str = "http://127.0.0.1:11435"
-    gateway_comfy_url: str = "http://127.0.0.1:8188"
-    gateway_comfy_idle_reserve_bytes: int = Field(default=0, ge=0, le=67108864)
+    gateway_native_url: str = "http://127.0.0.1:11437"
+    gateway_native_key_file: Path = Path("/run/credentials/ai-gateway.service/native-api-key")
+    gateway_native_models: Path = Path("/etc/ai-platform/llama/models.json")
+    gateway_native_cgroup: Path = Path("/sys/fs/cgroup/system.slice/ai-llama.service")
+    gateway_native_executable: Path = Path("/opt/ai-platform/llama-b12974/llama-server")
+    gateway_maintenance: bool = True
+    gateway_native_keep_warm_model: str | None = None
+    # Retired compatibility setting; DIRECT-V2 has one native router.
+    gateway_rtx_embed_url: str = ""
     gateway_gpu_transition_timeout: float = Field(default=90.0, gt=0.0)
     gateway_gpu_marker: Path = Field(default_factory=lambda: Path.home() / ".local/state/ai-platform/gpu-residency.blocked")
     gateway_max_concurrency: int = Field(default=1, ge=1, le=16)
@@ -80,8 +87,7 @@ class Settings(BaseSettings):
     gateway_priority_normal: int = Field(default=100, ge=-1000, le=1000)
     gateway_priority_background: int = Field(default=200, ge=-1000, le=1000)
 
-    # Gateway is the production-default admission path. Setting this to false
-    # is an explicit recovery/debug compatibility mode that bypasses scheduling.
+    # Production clients reject false; retained for configuration compatibility.
     analysis_use_gateway: bool = True
 
     # Knowledge Service physical index defaults. These are internal deployment
@@ -89,6 +95,7 @@ class Settings(BaseSettings):
     knowledge_qdrant_url: str = "http://127.0.0.1:6333"
     knowledge_qdrant_collection: str = "knowledge_dense_bge_m3_1024_v1"
     knowledge_embedding_model: str = "bge-m3"
+    knowledge_native_bge_accepted: bool = False
     knowledge_embedding_dimensions: int = Field(default=1024, ge=1, le=16384)
     knowledge_chunk_max_chars: int = Field(default=2400, ge=256, le=20000)
     knowledge_chunk_profile: str = "md-heading-2400-v1"

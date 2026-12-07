@@ -1,0 +1,23 @@
+[Unit]
+Description=AI Platform - QNAP UPS power-failure guardian
+Documentation=https://github.com/autoklinika/AI-server
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/ai-ups-protect/mode.conf
+ExecStart=/usr/bin/python3 -B -u /usr/local/lib/ai-ups-protect/monitor.py
+Restart=always
+RestartSec=2
+User=root
+Group=root
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+TimeoutStopSec=8s
+
+[Install]
+WantedBy=multi-user.target

@@ -226,7 +226,7 @@ class Supervisor:
         baseline = self.snapshot()
         # Only previously accepted, idle production service contexts may remain.
         allowed = set()
-        for unit in ('comfyui.service', 'ollama.service'):
+        for unit in ('ai-llama.service',):
             pid = int(command('systemctl', 'show', unit, '--property=MainPID', '--value').strip())
             require(pid > 1, 'provider not running')
             allowed.add((pid, birth(pid)))

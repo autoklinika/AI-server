@@ -1,0 +1,27 @@
+[Unit]
+Description=AI Gateway / Resource Manager admission service
+After=network-online.target ai-llama.service ai-platform-radio.service ai-egpu-gen3-ha.service ai-ups-rm-coordinator.service
+Wants=network-online.target ai-ups-rm-coordinator.service
+Requires=ai-llama.service ai-platform-radio.service ai-egpu-gen3-ha.service
+
+[Service]
+Type=simple
+User=ai-platform-operator
+Group=ai-platform-operator
+WorkingDirectory=/opt/ai-platform/current/services/ai-gateway
+EnvironmentFile=/etc/ai-gateway/ai-gateway.env
+EnvironmentFile=/etc/ai-gateway/direct-v2.env
+Environment="PYTHONPATH=/opt/ai-platform/direct-v2/src"
+LoadCredential=native-api-key:/etc/ai-platform/llama/native-api-key
+ExecStart=/opt/ai-platform/current/services/ai-gateway/.venv/bin/python -m ai_bridge.gateway.main
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=40s
+StateDirectory=ai-platform-gpu
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

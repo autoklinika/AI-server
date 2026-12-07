@@ -50,8 +50,7 @@ class EngineRegistry:
 
 
 DEFAULT_ENGINES = EngineRegistry((
-    EngineDescriptor("ollama", "ollama-local", "configured", True),
-    EngineDescriptor("comfyui", "comfyui-local", "configured", True),
+    EngineDescriptor("llama-cpp", "llama-cpp-local", "configured", True),
     EngineDescriptor("vision", "vision-local", "not_installed", False),
 ))
 
@@ -94,7 +93,7 @@ def resource_manager_snapshot(scheduler, residency, registry=DEFAULT_ENGINES, *,
         return view(ResourceState.BLOCKED, "recovery_or_admission_blocked")
     legacy = residency.get("state")
     if not isinstance(legacy, str) or legacy not in {
-        "llm", "media", "draining_ollama", "freeing_comfy"
+        "llm", "vision", "draining_native", "releasing_vision"
     }:
         return view(ResourceState.BLOCKED, "unknown_or_blocked_residency")
     providers = {engine.provider_id: engine for engine in registry.engines}
@@ -135,20 +134,12 @@ def resource_manager_snapshot(scheduler, residency, registry=DEFAULT_ENGINES, *,
     if legacy == "llm":
         if not count:
             return view(ResourceState.IDLE, "no_active_ticket")
-        if "ollama" not in owners:
+        if "llama-cpp" not in owners:
             return view(ResourceState.BLOCKED, "inconsistent_workload")
         return view(ResourceState.RUNNING, "active_ticket",
-                    "ollama" if owners == {"ollama"} else None)
-    if not count or "comfyui" not in owners:
-        return view(ResourceState.BLOCKED, "media_without_active_workload")
-    if legacy == "media":
-        return view(ResourceState.RUNNING, "active_media_lease", "comfyui")
-    if any(name not in engines or not engines[name].execution_available
-           for name in ("ollama", "comfyui")):
-        return view(ResourceState.BLOCKED, "transition_engine_unavailable")
-    owner, target = (("ollama", "comfyui") if legacy == "draining_ollama"
-                     else ("comfyui", "ollama"))
-    return view(ResourceState.SWITCHING, "legacy_transition", owner, target)
+                    "llama-cpp" if owners == {"llama-cpp"} else None)
+    # Vision activity must come from the trusted lease lifecycle.
+    return view(ResourceState.BLOCKED, "vision_without_verified_adapter_activity")
 
 
 def engine_registry_with_vision(available: bool):

@@ -117,11 +117,19 @@ class OllamaEmbeddingResult:
 
 @dataclass(frozen=True)
 class OllamaClient:
+    """Historical Python interface; production wire uses native /v1 via RM."""
     base_url: str
     timeout_seconds: float = 300.0
     availability_timeout_seconds: float = 2.0
     request_source: str | None = None
     request_priority: int | None = None
+
+    def __post_init__(self):
+        from urllib.parse import urlsplit
+        endpoint = urlsplit(self.base_url)
+        if (endpoint.scheme != "http" or endpoint.hostname != "127.0.0.1" or endpoint.port != 11435
+                or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment):
+            raise ValueError("production inference clients must use the existing Gateway on 127.0.0.1:11435")
 
     def _gateway_headers(self) -> dict[str, str] | None:
         headers: dict[str, str] = {}
@@ -134,7 +142,7 @@ class OllamaClient:
     def is_available(self) -> bool:
         try:
             response = httpx.get(
-                f"{self.base_url.rstrip('/')}/api/tags",
+                f"{self.base_url.rstrip('/')}/v1/models",
                 timeout=self.availability_timeout_seconds,
             )
             return response.is_success
@@ -154,18 +162,11 @@ class OllamaClient:
         if max_output_tokens is not None and max_output_tokens <= 0:
             raise ValueError("max_output_tokens must be positive")
         payload = {
-            "model": model,
-            "messages": messages,
-            "stream": False,
-            "format": response_schema,
-            "think": think,
-            "options": {
-                "temperature": temperature,
-                **(
-                    {"num_predict": max_output_tokens}
-                    if max_output_tokens is not None else {}
-                ),
-            },
+            "model": model, "messages": messages, "stream": False,
+            "response_format": {"type": "json_schema", "json_schema": {"name": "response", "schema": response_schema}},
+            "chat_template_kwargs": {"enable_thinking": think},
+            "temperature": temperature,
+            **({"max_tokens": max_output_tokens} if max_output_tokens is not None else {}),
         }
         request_kwargs: dict[str, Any] = {
             "json": payload,
@@ -176,28 +177,27 @@ class OllamaClient:
             request_kwargs["headers"] = gateway_headers
         try:
             response = httpx.post(
-                f"{self.base_url.rstrip('/')}/api/chat",
+                f"{self.base_url.rstrip('/')}/v1/chat/completions",
                 **request_kwargs,
             )
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            detail = exc.response.text[:2000]
             raise RuntimeError(
-                f"Ollama returned HTTP {exc.response.status_code}: {detail}"
+                f"Gateway returned HTTP {exc.response.status_code}"
             ) from exc
         except httpx.HTTPError as exc:
-            raise RuntimeError(f"Ollama unavailable: {exc}") from exc
+            raise RuntimeError("Gateway unavailable") from exc
 
         data = response.json()
-        message = data.get("message")
+        message = data["choices"][0]["message"]
         if not isinstance(message, dict):
-            raise RuntimeError("Ollama response does not contain message object")
+            raise RuntimeError("Native response does not contain message object")
         content = message.get("content")
         if not isinstance(content, str) or not content.strip():
-            raise RuntimeError("Ollama response does not contain structured content")
+            raise RuntimeError("Native response does not contain structured content")
 
         def optional_int(name: str) -> int | None:
-            value = data.get(name)
+            value = data.get("usage", {}).get({"prompt_eval_count": "prompt_tokens", "eval_count": "completion_tokens"}.get(name, name))
             return value if isinstance(value, int) else None
 
         return OllamaChatResult(
@@ -226,8 +226,8 @@ class OllamaClient:
         payload = {
             "model": model,
             "input": list(inputs),
+            # Preserve the old caller contract until its explicit owner decision.
             "truncate": True,
-            "keep_alive": keep_alive,
         }
         request_kwargs: dict[str, Any] = {
             "json": payload,
@@ -239,44 +239,43 @@ class OllamaClient:
 
         try:
             response = httpx.post(
-                f"{self.base_url.rstrip('/')}/api/embed",
+                f"{self.base_url.rstrip('/')}/v1/embeddings",
                 **request_kwargs,
             )
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            detail = exc.response.text[:2000]
             raise RuntimeError(
-                f"Ollama returned HTTP {exc.response.status_code}: {detail}"
+                f"Gateway returned HTTP {exc.response.status_code}"
             ) from exc
         except httpx.HTTPError as exc:
-            raise RuntimeError(f"Ollama unavailable: {exc}") from exc
+            raise RuntimeError("Gateway unavailable") from exc
 
         data = response.json()
-        raw_vectors = data.get("embeddings")
+        raw_vectors = [item["embedding"] for item in sorted(data["data"], key=lambda item: item["index"])]
         if not isinstance(raw_vectors, list) or len(raw_vectors) != len(inputs):
-            raise RuntimeError("Ollama response contains an invalid embedding set")
+            raise RuntimeError("Native response contains an invalid embedding set")
 
         vectors: list[tuple[float, ...]] = []
         dimensions: int | None = None
         for raw_vector in raw_vectors:
             if not isinstance(raw_vector, list) or not raw_vector:
-                raise RuntimeError("Ollama response contains an invalid embedding vector")
+                raise RuntimeError("Native response contains an invalid embedding vector")
             vector: list[float] = []
             for value in raw_vector:
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
-                    raise RuntimeError("Ollama embedding vector contains a non-numeric value")
+                    raise RuntimeError("Native embedding vector contains a non-numeric value")
                 converted = float(value)
                 if not math.isfinite(converted):
-                    raise RuntimeError("Ollama embedding vector contains a non-finite value")
+                    raise RuntimeError("Native embedding vector contains a non-finite value")
                 vector.append(converted)
             if dimensions is None:
                 dimensions = len(vector)
             elif len(vector) != dimensions:
-                raise RuntimeError("Ollama embedding vectors have inconsistent dimensions")
+                raise RuntimeError("Native embedding vectors have inconsistent dimensions")
             vectors.append(tuple(vector))
 
         def optional_int(name: str) -> int | None:
-            value = data.get(name)
+            value = data.get("usage", {}).get({"prompt_eval_count": "prompt_tokens", "eval_count": "completion_tokens"}.get(name, name))
             return value if isinstance(value, int) and not isinstance(value, bool) else None
 
         return OllamaEmbeddingResult(

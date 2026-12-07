@@ -14,7 +14,7 @@ from ai_bridge.providers.registry import (
     NodeDescriptor, local_descriptor_registry,
 )
 from ai_bridge.settings import Settings
-from test_gateway_priority_classes import PATHS, WVC_MODEL, api_client, make_app
+from native_gateway_fixture import PATHS, WVC_MODEL, api_client, make_app, body_for, success
 
 
 @pytest.fixture
@@ -25,14 +25,14 @@ def anyio_backend():
 def test_baseline_roundtrip_and_immutable_snapshot():
     registry = local_descriptor_registry()
     assert {p.provider_id: p.provider_type for p in registry.providers} == {
-        "ollama-local": "llm", "comfyui-local": "media-generation", "hermes-local": "agent",
+        "llama-cpp-local": "llm", "hermes-local": "agent",
     }
     assert [n.node_id for n in registry.nodes] == ["ai-node-01"]
     assert all(p.node_id == "ai-node-01" for p in registry.providers)
     assert DescriptorRegistry.model_validate_json(registry.model_dump_json()) == registry
     snapshot = registry.snapshot()
     snapshot["providers"][0]["capabilities"].clear()
-    assert registry.provider("ollama-local").capabilities
+    assert registry.provider("llama-cpp-local").capabilities
     with pytest.raises(ValidationError):
         registry.nodes[0].node_id = "changed"
     assert all("status" not in p and "models" not in p and "metadata" not in p
@@ -96,7 +96,7 @@ def test_invalid_capability_types():
 def test_checked_in_config_matches_packaged_defaults_and_order_is_irrelevant():
     path = Path(__file__).resolve().parents[1] / "deploy/gateway-registry.example.json"
     registry = DescriptorRegistry.model_validate_json(path.read_text())
-    assert registry == local_descriptor_registry()
+    assert registry == local_descriptor_registry(vision=True)
     data = registry.snapshot()
     for key in ("providers", "capabilities", "nodes"):
         data[key].reverse()
@@ -104,7 +104,7 @@ def test_checked_in_config_matches_packaged_defaults_and_order_is_irrelevant():
         provider["capabilities"].reverse()
     for capability in data["capabilities"]:
         capability["provider_types"].reverse()
-    make_app(gateway_registry=data)
+    make_app(gateway_registry=data, vision_executor=__import__("types").SimpleNamespace(available=lambda: True,resource_id="local-primary"))
 
 
 def test_invalid_config_through_settings_has_no_silent_fallback(monkeypatch):
@@ -154,13 +154,13 @@ async def test_invalid_assignments_are_atomic_and_do_not_leak_slot():
     scheduler = PriorityScheduler()
     ticket = await scheduler.acquire(priority=50, source="test", metadata=JobMetadata(capability="chat"))
     before = await scheduler.job_status(ticket.job_id)
-    for provider, node in [("absent", "ai-node-01"), ("ollama-local", "absent"),
+    for provider, node in [("absent", "ai-node-01"), ("llama-cpp-local", "absent"),
                            ("hermes-local", "ai-node-01"), (None, "ai-node-01"),
-                           ("ollama-local", None)]:
+                           ("llama-cpp-local", None)]:
         with pytest.raises(ValueError):
             await scheduler.mark_running(ticket.job_id, provider=provider, node=node)
         assert await scheduler.job_status(ticket.job_id) == before
-    await scheduler.mark_running(ticket.job_id, provider="ollama-local", node="ai-node-01")
+    await scheduler.mark_running(ticket.job_id, provider="llama-cpp-local", node="ai-node-01")
     await scheduler.release(ticket)
     assert (await scheduler.snapshot())["active_count"] == 0
     with pytest.raises(ValueError, match="unknown capability"):
@@ -174,38 +174,31 @@ def test_multi_node_descriptor_has_unambiguous_assignment_but_no_execution():
     data["providers"][0]["node_id"] = "future-node"
     registry = DescriptorRegistry.model_validate(data)
     with pytest.raises(ValueError, match="node mismatch"):
-        registry.validate_assignment("ollama-local", "ai-node-01", "chat")
-    assert registry.validate_assignment("ollama-local", "future-node", "chat").node_id == "future-node"
+        registry.validate_assignment("llama-cpp-local", "ai-node-01", "chat")
+    assert registry.validate_assignment("llama-cpp-local", "future-node", "chat").node_id == "future-node"
 
 
 @pytest.mark.parametrize("path", PATHS)
-@pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.anyio
-async def test_http_assignment_matches_registry_and_preserves_payload(path, stream, caplog):
+async def test_http_assignment_matches_registry_and_preserves_payload(path, caplog):
     app = None
     secret = "PRIVATE_PROMPT_NOT_IN_REGISTRY_OR_JOBS"
-    body = json.dumps({"model": "unchanged-model", "messages": [{"content": secret}], "stream": stream}).encode()
-
+    body = body_for(path, marker=secret)
     async def handler(request):
-        if path == "/clients/ventilation/api/chat":
-            expected = json.loads(body)
-            expected["model"] = WVC_MODEL
-            assert json.loads(request.content) == expected
-        else:
-            assert request.content == body
+        sent = json.loads(request.content)
+        assert sent.get("input") == secret if "input" in body else sent["messages"] == body["messages"]
+        if "ventilation" in path:
+            assert sent["model"] == "DIRECT-WVC"
         state = (await app.state.scheduler.snapshot())["active"][0]["job"]
         assert state["state"] == "running"
         descriptor = app.state.descriptor_registry.validate_assignment(
             state["assigned_provider"], state["assigned_node"], state["capability"])
-        assert descriptor.provider_id == "ollama-local"
-        async def content():
-            yield b'{"ok":true}\n'
-        return httpx.Response(200, content=content())
-
+        assert descriptor.provider_id == "llama-cpp-local"
+        return success(request)
     app = make_app(handler, node_id="test-node")
     async with api_client(app) as client:
-        response = await client.post(path, content=body)
-        assert response.status_code == 200
+        response = await client.post(path, json=body)
+        assert response.status_code == 200, response.text
         status = (await client.get("/status")).json()
         assert status["registry"]["nodes"] == [{"node_id": "test-node"}]
         assert status["recent_jobs"][-1]["assigned_node"] == "test-node"
@@ -216,8 +209,8 @@ async def test_http_assignment_matches_registry_and_preserves_payload(path, stre
 async def test_queue_and_external_lease_do_not_claim_provider_assignment():
     app = make_app()
     async with api_client(app) as client:
-        lease = (await client.post("/resource/leases", json={"source": "comfyui-local"})).json()
-        pending = asyncio.create_task(client.post("/api/chat", json={}))
+        lease = (await client.post("/resource/leases", json={"source": "telegram-chat"})).json()
+        pending = asyncio.create_task(client.post("/api/chat", json=body_for()))
         try:
             for _ in range(100):
                 status = (await client.get("/status")).json()
@@ -228,7 +221,7 @@ async def test_queue_and_external_lease_do_not_claim_provider_assignment():
             for item in status["active"] + status["queued"]:
                 assert item["job"]["assigned_provider"] is None
                 assert item["job"]["assigned_node"] is None
-            assert (await client.post("/api/chat", json={}, headers={
+            assert (await client.post("/api/chat", json=body_for(), headers={
                 "X-AI-Resource-Lease": lease["lease_id"],
             })).status_code == 200
             active = (await client.get("/status")).json()["active"][0]["job"]

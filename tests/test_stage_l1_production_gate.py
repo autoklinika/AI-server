@@ -97,11 +97,18 @@ def test_stage_l_production_ops_do_not_accept_database_url_as_cli_input():
     assert "source_revision()" in text
 
 
-def test_ci_builds_stage_l_candidate():
+def test_ci_runs_full_active_suite_without_historical_release_builds():
+    import tomllib
+
     workflow = (ROOT / ".github/workflows/ai-gateway-tests.yml").read_text()
-    assert "Validate Stage L release build" in workflow
-    assert "deploy/stage-l/build_release.sh" in workflow
-    assert '"stage-l-${GITHUB_SHA::12}"' in workflow
+    assert "run: python -m pytest -ra --junitxml=pytest-results.xml" in workflow
+    assert "python tools/verify_direct_v2_snapshot.py" in workflow
+    assert "deploy/stage-l/build_release.sh" not in workflow
+    assert "deploy/stage-o/build_release.sh" not in workflow
+    assert "current-tests.txt" not in workflow
+    assert "continue-on-error:" not in workflow
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert config["tool"]["pytest"]["ini_options"]["testpaths"] == ["tests"]
 
 
 def test_default_bridge_composition_exposes_ers_only_in_new_source():

@@ -1,0 +1,25 @@
+[Unit]
+Description=AI Platform native llama.cpp b12974 router
+After=network.target ai-egpu-gen3-ha.service
+Requires=ai-egpu-gen3-ha.service
+
+[Service]
+Type=simple
+User=ai-llama
+Group=ai-llama
+SupplementaryGroups=render video ollama
+WorkingDirectory=/opt/ai-platform/llama-b12974
+LoadCredential=native-api-key:/etc/ai-platform/llama/native-api-key
+# Environment is inherited by native children; CLI API-key options are stripped
+# by b12974's router. This protects both router and dynamically assigned child ports.
+Environment=LLAMA_ARG_API_KEY_FILE=/run/credentials/ai-llama.service/native-api-key
+Environment=LD_LIBRARY_PATH=/opt/ai-platform/llama-b12974
+ExecStart=/opt/ai-platform/llama-b12974/llama-server --host 127.0.0.1 --port 11437 --models-preset /etc/ai-platform/llama/models.ini --models-max 1 --no-models-autoload --sleep-idle-seconds -1 --offline --no-webui
+KillMode=control-group
+TimeoutStopSec=90
+Restart=no
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

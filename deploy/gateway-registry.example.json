@@ -38,24 +38,6 @@
       ]
     },
     {
-      "capability_id": "image-generation",
-      "provider_types": [
-        "media-generation"
-      ]
-    },
-    {
-      "capability_id": "image-edit",
-      "provider_types": [
-        "media-generation"
-      ]
-    },
-    {
-      "capability_id": "video-generation",
-      "provider_types": [
-        "media-generation"
-      ]
-    },
-    {
       "capability_id": "tools",
       "provider_types": [
         "agent"
@@ -75,11 +57,17 @@
     {
       "capability_id": "unknown",
       "provider_types": []
+    },
+    {
+      "capability_id": "pcb-inspection",
+      "provider_types": [
+        "vision"
+      ]
     }
   ],
   "providers": [
     {
-      "provider_id": "ollama-local",
+      "provider_id": "llama-cpp-local",
       "provider_type": "llm",
       "node_id": "ai-node-01",
       "capabilities": [
@@ -92,16 +80,6 @@
       ]
     },
     {
-      "provider_id": "comfyui-local",
-      "provider_type": "media-generation",
-      "node_id": "ai-node-01",
-      "capabilities": [
-        "image-generation",
-        "image-edit",
-        "video-generation"
-      ]
-    },
-    {
       "provider_id": "hermes-local",
       "provider_type": "agent",
       "node_id": "ai-node-01",
@@ -109,6 +87,14 @@
         "reasoning",
         "tools",
         "streaming"
+      ]
+    },
+    {
+      "provider_id": "vision-local",
+      "provider_type": "vision",
+      "node_id": "ai-node-01",
+      "capabilities": [
+        "pcb-inspection"
       ]
     }
   ]

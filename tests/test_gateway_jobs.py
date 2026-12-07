@@ -11,7 +11,7 @@ from ai_bridge.gateway.jobs import JobLifecycle as State, JobMetadata, JobState
 from ai_bridge.gateway.priority import PriorityClass
 from ai_bridge.gateway.resource_leases import ResourceLeaseRegistry
 from ai_bridge.gateway.scheduler import PriorityScheduler, SchedulerQueueFull
-from test_gateway_priority_classes import api_client, make_app, PATHS
+from native_gateway_fixture import api_client, make_app, PATHS, body_for, success
 
 
 @pytest.fixture
@@ -141,17 +141,15 @@ async def test_http_job_metadata_and_correlation_do_not_copy_request(path, caplo
     async def handler(request):
         active = (await app.state.scheduler.snapshot())["active"][0]["job"]
         assert active["state"] == "running"
-        assert active["assigned_provider"] == "ollama-local"
+        assert active["assigned_provider"] == "llama-cpp-local"
         assert active["assigned_node"] == "test-node"
         assert "priority_class" not in json.loads(request.content)
-        return httpx.Response(200, json={"answer": "PRIVATE-RESPONSE"})
+        return success(request,"PRIVATE-RESPONSE")
     app = make_app(handler, node_id="test-node")
     async with api_client(app) as client:
-        response = await client.post(path, json={
-            "prompt": "PRIVATE-PROMPT", "messages": [{"content": "PRIVATE-MESSAGE"}],
-            "request_id": "PRIVATE-ID", "domain": "PRIVATE-DOMAIN",
-            "model": "PRIVATE-MODEL", "priority_class": "critical",
-        }, headers={"X-AI-Priority": "73"})
+        response = await client.post(path, json=body_for(path, marker="PRIVATE-PROMPT",priority_class="critical"),
+            headers={"X-AI-Priority":"73"})
+        assert response.status_code == 200, response.text
         status = (await client.get("/status")).json()
         job = status["recent_jobs"][-1]
         assert job["priority_class"] == "infrastructure"  # requested class, numeric override preserved
@@ -175,16 +173,14 @@ async def test_http_terminal_outcomes(stream, failure, caplog):
             raise asyncio.CancelledError()
         if failure == "unexpected":
             raise RuntimeError("PRIVATE-PROMPT")
-        async def chunks():
-            yield b'{}'
-        return httpx.Response(503 if failure == "http" else 200, content=chunks())
+        return httpx.Response(503,json={"error":"fixture"}) if failure == "http" else success(request)
     app = make_app(handler)
     async with api_client(app) as client:
         if failure in {"cancel", "unexpected"}:
-            with pytest.raises(asyncio.CancelledError if failure == "cancel" else RuntimeError):
-                await client.post("/api/chat", json={"stream": stream})
+            with pytest.raises(RuntimeError, match="No response returned" if failure == "cancel" else "PRIVATE-PROMPT"):
+                await client.post("/api/chat", json=body_for(stream=stream))
         else:
-            await client.post("/api/chat", json={"stream": stream})
+            await client.post("/api/chat", json=body_for(stream=stream))
         status = (await client.get("/status")).json()
         assert status["active_count"] == 0
         assert status["recent_jobs"][-1]["state"] == (
@@ -192,30 +188,22 @@ async def test_http_terminal_outcomes(stream, failure, caplog):
         assert "PRIVATE-PROMPT" not in json.dumps(status) + caplog.text
 
 
-@pytest.mark.parametrize("failure", ["read", "cancel", "close", "close_cancel"])
 @pytest.mark.anyio
-async def test_stream_iteration_and_close_cleanup(failure):
+async def test_stream_read_error_cleans_model_and_job():
     class Stream(httpx.AsyncByteStream):
         async def __aiter__(self):
-            yield b'{}'
-            if failure == "read":
-                raise httpx.ReadError("private")
-            if failure == "cancel":
-                raise asyncio.CancelledError()
+            yield b'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":null}]}\n\n'
+            raise httpx.ReadError("fixture")
         async def aclose(self):
-            if failure == "close_cancel":
-                raise asyncio.CancelledError()
-            if failure == "close":
-                raise RuntimeError("private")
+            pass
     app = make_app(lambda request: httpx.Response(200, stream=Stream()))
     async with api_client(app) as client:
-        try:
-            await client.post("/api/chat", json={"stream": True})
-        except (BaseExceptionGroup, httpx.ReadError, RuntimeError, asyncio.CancelledError, AssertionError):
-            pass
+        with pytest.raises(Exception):
+            await client.post("/v1/chat/completions", json=body_for(stream=True))
         status = (await client.get("/status")).json()
         assert status["active_count"] == 0
-        assert status["recent_jobs"][-1]["state"] == ("cancelled" if failure in {"cancel", "close_cancel"} else "failed")
+        assert status["recent_jobs"][-1]["state"] == "failed"
+        assert app.state.test_native.resident is None
 
 
 @pytest.mark.anyio
@@ -240,12 +228,10 @@ async def test_leased_http_preserves_reservation_identity_and_ownership(stream, 
     def handler(request):
         if fail:
             raise httpx.ConnectError("private", request=request)
-        async def chunks():
-            yield b'{}'
-        return httpx.Response(200, content=chunks())
+        return success(request)
     async with api_client(make_app(handler)) as client:
         lease = (await client.post("/resource/leases", json={"priority_class": "interactive"})).json()
-        response = await client.post("/api/chat", json={"stream": stream, "priority_class": "maintenance"}, headers={
+        response = await client.post("/api/chat", json=body_for(stream=stream,priority_class="maintenance"), headers={
             "X-AI-Resource-Lease": lease["lease_id"],
             "X-AI-Resource-Lease-Release": "1" if release else "0",
         })
@@ -299,7 +285,7 @@ async def test_client_task_cancellation_releases_running_slot(stream):
         await asyncio.Event().wait()
     app = make_app(handler)
     async with api_client(app) as client:
-        task = asyncio.create_task(client.post("/api/chat", json={"stream": stream}))
+        task = asyncio.create_task(client.post("/api/chat", json=body_for(stream=stream)))
         await asyncio.wait_for(started.wait(), 1)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):

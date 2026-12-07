@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "models": {
+    "qwen4:35b-a3b-q4-k-m-64k": {
+      "native_id": "DIRECT-QWEN4",
+      "kind": "chat",
+      "num_ctx": 65536,
+      "num_gpu": 99,
+      "thinking_control": "enable_thinking",
+      "enabled": true,
+      "blocking_decisions": [
+        "Production RM load/inference/unload acceptance",
+        "64k split with mmproj and reasoning acceptance"
+      ]
+    },
+    "qwen3.8:27b-p4-64k-gpu-wvc-v1": {
+      "native_id": "DIRECT-WVC",
+      "kind": "chat",
+      "num_ctx": 65536,
+      "num_gpu": 99,
+      "thinking_control": "enable_thinking",
+      "enabled": true,
+      "blocking_decisions": [
+        "Radeon Vulkan identity",
+        "distinct WVC LoRA/template maintenance acceptance",
+        "b12974 disables context shift with mmproj: owner must accept bounded-context behavior"
+      ]
+    },
+    "qwen3-vl:8b-instruct": {
+      "native_id": "DIRECT-OCR-4096",
+      "kind": "chat",
+      "num_ctx": 4096,
+      "num_gpu": 99,
+      "thinking_control": "nonthinking",
+      "enabled": true,
+      "blocking_decisions": [
+        "Radeon Vulkan identity",
+        "4096 client projector/template acceptance",
+        "b12974 disables context shift with mmproj: owner must accept bounded-context behavior"
+      ],
+      "profiles": {
+        "lm0": {
+          "native_id": "DIRECT-OCR-LM0",
+          "kind": "chat",
+          "num_ctx": 262144,
+          "num_gpu": 99,
+          "thinking_control": "nonthinking",
+          "enabled": true,
+          "blocking_decisions": [
+            "Radeon Vulkan identity",
+            "LM0 projector/template acceptance",
+            "b12974 disables context shift with mmproj: owner must accept bounded-context behavior"
+          ]
+        },
+        "rtx": {
+          "native_id": "DIRECT-OCR-RTX",
+          "kind": "chat",
+          "num_ctx": 4096,
+          "num_gpu": 99,
+          "thinking_control": "nonthinking",
+          "enabled": true,
+          "blocking_decisions": [
+            "RTX Vulkan identity",
+            "No historical RTX OCR runner observed; actual client acceptance required",
+            "b12974 disables context shift with mmproj: owner must accept bounded-context behavior"
+          ]
+        }
+      }
+    },
+    "bge-m3:latest": {
+      "native_id": "DIRECT-BGE",
+      "kind": "embedding",
+      "num_ctx": 8192,
+      "num_gpu": 99,
+      "enabled": true,
+      "blocking_decisions": [
+        "RTX Vulkan identity",
+        "8192 native batch/ubatch memory fit without CPU fallback",
+        "LM0 numerical comparison before production RAG",
+        "Owner choice: accept native prefix policy or explicit oversized-input errors"
+      ],
+      "long_input_policy": "native_prefix_8192_owner_accepted"
+    },
+    "qwen4:35b-a3b-ud-iq2-xs-rtx-32k": {
+      "native_id": "DIRECT-QWEN4-RTX-32K",
+      "kind": "chat",
+      "num_ctx": 32768,
+      "num_gpu": 99,
+      "thinking_control": "enable_thinking",
+      "enabled": true
+    }
+  }
+}

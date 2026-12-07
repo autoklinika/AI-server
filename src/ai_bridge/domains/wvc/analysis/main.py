@@ -69,7 +69,9 @@ def main() -> int:
     database = Database(settings.database_url)
     try:
         repository = VentilationAnalysisRepository(database)
-        use_gateway = settings.analysis_use_gateway
+        if not settings.analysis_use_gateway:
+            raise RuntimeError("direct inference bypass is disabled")
+        use_gateway = True
         inference_url = settings.gateway_url if use_gateway else settings.ollama_url
         if use_gateway:
             # Use the existing WVC contract so v2 records reasoning/wvc rather

@@ -614,77 +614,8 @@ async def discord_technical_turn(event, gateway, request_id):
         )
 
 
-async def media(command, args):
-    origin = _origin.get()
-    if origin is None:
-        return "Polecenie wymaga kontekstu wiadomości Telegram lub Discord."
-    source = origin.event.source
-    route(source)
-    if source.platform.value == "discord":
-        return _MEDIA_DISABLED
-
-    # Telegram media behavior stays unchanged.
-    env = os.environ.copy()
-    for key in tuple(env):
-        if key.startswith("HERMES_SESSION_") or key in (
-            "HERMES_FOTO_INPUT_IMAGE",
-            "HERMES_VIDEO_INPUT_IMAGE",
-            "HERMES_RESOURCE_LEASE_ID",
-        ):
-            env.pop(key)
-    env.update(
-        HERMES_SESSION_PLATFORM=source.platform.value,
-        HERMES_SESSION_CHAT_ID=str(source.chat_id),
-        HERMES_SESSION_THREAD_ID=str(source.thread_id or ""),
-        AI_PLATFORM_REQUEST_ID=origin.request_id,
-    )
-    from gateway.run import _event_media_is_image
-
-    images = [
-        str(path)
-        for i, path in enumerate(origin.event.media_urls or [])
-        if _event_media_is_image(origin.event, i)
-    ]
-    if images:
-        env[
-            "HERMES_FOTO_INPUT_IMAGE"
-            if command == "foto"
-            else "HERMES_VIDEO_INPUT_IMAGE"
-        ] = images[0]
-    binary = (
-        "/usr/local/bin/hermes-foto-dispatch"
-        if command == "foto"
-        else "/usr/local/bin/hermes-video-dispatch"
-    )
-    proc = await asyncio.create_subprocess_exec(
-        binary,
-        args,
-        env=env,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), 30)
-    except BaseException:
-        if proc.returncode is None:
-            proc.kill()
-        await proc.wait()
-        raise
-    if proc.returncode:
-        return f"Nie udało się uruchomić /{command}."
-    return stdout.decode().strip()
 
 
 def register(ctx):
     ctx.register_hook("pre_gateway_dispatch", observe)
     ctx.register_middleware("llm_execution", execute)
-    for command in ("foto", "wideo"):
-        async def handler(args, command=command):
-            return await media(command, args)
-
-        ctx.register_command(
-            command,
-            handler,
-            description="AI Platform media",
-            args_hint="<prompt>",
-        )

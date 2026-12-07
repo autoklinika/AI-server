@@ -22,6 +22,8 @@ from ai_bridge.storage.database import Database
 
 class KnowledgeRuntime(AbstractContextManager["KnowledgeRuntime"]):
     def __init__(self, settings: Settings) -> None:
+        if not settings.knowledge_native_bge_accepted:
+            raise RuntimeError("native BGE LM0 numerical acceptance required before production RAG")
         self.settings = settings
         self.database = Database(settings.database_url)
         self.repository = KnowledgeRepository(self.database)

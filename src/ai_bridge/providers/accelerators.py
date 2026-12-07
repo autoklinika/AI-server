@@ -168,15 +168,11 @@ def local_accelerator_registry(node_id: str = "ai-node-01", *, vision: bool = Fa
             kind="integrated",
             backend="unknown",
             memory_class="unified",
-            workload_classes=("llm", "media-generation") + (("vision",) if vision else ()),
+            workload_classes=("llm",) + (("vision",) if vision else ()),
         ),),
         provider_bindings=(
             ProviderAcceleratorBinding(
-                provider_id="ollama-local",
-                accelerator_ids=("local-primary",),
-            ),
-            ProviderAcceleratorBinding(
-                provider_id="comfyui-local",
+                provider_id="llama-cpp-local",
                 accelerator_ids=("local-primary",),
             ),
         ) + ((ProviderAcceleratorBinding(provider_id="vision-local",

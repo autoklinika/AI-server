@@ -6,6 +6,8 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from itertools import count
 from time import monotonic
+from pathlib import Path
+import os
 from typing import AsyncIterator
 from collections import OrderedDict
 
@@ -53,6 +55,12 @@ class _PendingJob:
     future: asyncio.Future[SchedulerTicket]
 
 
+def power_failure_active() -> bool:
+    """Volatile, independently supervised UPS gate; no GPU marker contamination."""
+    return Path(os.environ.get("AI_UPS_RM_MARKER",
+                               "/run/ai-ups-rm/power_failure")).is_file()
+
+
 class PriorityScheduler:
     """Priority admission scheduler used before local AI work.
 
@@ -84,7 +92,17 @@ class PriorityScheduler:
         self._heap: list[tuple[int, int, int]] = []
         self._pending: dict[int, _PendingJob] = {}
         self._active: dict[int, SchedulerTicket] = {}
-        self.admission_blocked = False
+        self._admission_blocked = False
+        self.release_guard = None
+
+    @property
+    def admission_blocked(self) -> bool:
+        return self._admission_blocked or power_failure_active()
+
+    @admission_blocked.setter
+    def admission_blocked(self, value: bool) -> None:
+        # Keep existing GPU residency/recovery blockers independent of UPS.
+        self._admission_blocked = bool(value)
 
     async def _enqueue(self, *, priority: int, source: str, metadata: JobMetadata | None = None) -> _PendingJob:
         metadata = metadata or JobMetadata()
@@ -104,6 +122,8 @@ class PriorityScheduler:
         )
 
         async with self._lock:
+            if self.admission_blocked:
+                raise SchedulerQueueFull("ups_power_failure")
             self._purge_cancelled_locked()
             self._jobs[pending.job_id] = JobState.create(metadata, priority)
             if len(self._pending) >= self.max_queue_size:
@@ -163,6 +183,9 @@ class PriorityScheduler:
         removed = False
         async with self._lock:
             job_id = int(job_id)
+            if job_id in self._active and self.release_guard is not None and not self.release_guard():
+                self._admission_blocked = True
+                raise RuntimeError("execution cleanup uncertain; retain RM ownership")
             pending = self._pending.get(job_id)
             outcome = state or (JobLifecycle.CANCELLED if pending else JobLifecycle.COMPLETED)
             # Validate before removing ownership; invalid caller transitions must
@@ -302,16 +325,6 @@ class PriorityScheduler:
     def _dispatch_locked(self) -> None:
         self._purge_cancelled_locked()
         while not self.admission_blocked and len(self._active) < self.max_concurrency and self._heap:
-            # Media-capable reservations are exclusive, including their prompt
-            # compilation phase. Preserve priority/FIFO and drain active slots
-            # before handing off; never bypass a waiting exclusive owner.
-            def media(job_id):
-                return any(w.provider == "comfyui-local" for w in self._jobs[job_id].workload)
-            next_id = self._heap[0][2]
-            if next_id in self._pending and self._active and (
-                media(next_id) or any(media(j) for j in self._active)
-            ):
-                break
             _priority, _sequence, job_id = heapq.heappop(self._heap)
             pending = self._pending.pop(job_id, None)
             if pending is None or pending.future.cancelled():
