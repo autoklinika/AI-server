@@ -2,7 +2,7 @@
 
 **ROADMAP V1.0 | 2026-12-07**
 
-Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — PASS; P1 — PASS, wariant B zatwierdzony; P2 — PASS, scalony; P3 — zakres przygotowany**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
+Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — PASS; P1 — PASS, wariant B zatwierdzony; P2 — PASS, scalony; P3.1 — PASS techniczny; P3.2 — READY**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
 
 ## 1. Cel i granica projektu
 
@@ -141,11 +141,11 @@ Nie uruchamiamy kodu P2 przed rozstrzygnięciem P1. Nie scalaj starych branchy. 
 | P0 | PASS — [odbiór](P0-ACCEPTANCE.md), operator zatwierdził zakres P1 |
 | P1 | PASS — [odbiór A/B](P1-ACCEPTANCE.md), operator zatwierdził B |
 | P2 | PASS — [implementacja](P2-IMPLEMENTATION.md), [audyt i testy](P2-VALIDATION.md); [PR #207](https://github.com/autoklinika/AI-server/pull/207) scalony po akceptacji operatora |
-| P3 | READY — [pakiet integracyjny](P3-PACKAGE.md); bez zmian wykonawczych i prób fizycznych |
+| P3 | IN PROGRESS — [P3.1 PASS techniczny](P3.1-IMPLEMENTATION.md); P3.2 READY; P3.3/P3.4 NOT STARTED; [pakiet integracyjny](P3-PACKAGE.md) |
 | P4 | NOT STARTED |
 | P5 | NOT STARTED |
 
-Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9610`. Audyt na rzeczywistym serwerze i kontrola lokalnego snapshotu zakończyły się pozytywnie. Szczegóły, ograniczenia i plan rollback: [P0-ACCEPTANCE.md](P0-ACCEPTANCE.md). Próby **P1 — fabryczny runtime** zakończone: A i B PASS, przywrócenie DIRECT-V2 PASS. [Wyniki P1](P1-ACCEPTANCE.md) uzasadniają zatwierdzony przez operatora wariant B — osobny natywny router per GPU przy jednym RM. P1 zamknięty. **P2 — minimalna zmiana istniejącego RM** zgodnie z [P2-PACKAGE.md](P2-PACKAGE.md): implementacja i niezależny odbiór A01–A07 PASS, pełne CPU/mock 1179 passed, 9 skipped, 27 subtests passed. Szczegóły: [P2-VALIDATION.md](P2-VALIDATION.md). PR #207 scalony po pozytywnym CI i akceptacji operatora, baza kodu P3: `16c5ed03ce16d0b1b38df53f6eb2733a0681a6d9`. Następny pakiet: [P3.1 — konfiguracja wykonawcza i preflight sprzętu](P3-PACKAGE.md). Nie aktywować produkcji bez fizycznego preflight i odbioru P3–P5. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
+Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9610`. Audyt na rzeczywistym serwerze i kontrola lokalnego snapshotu zakończyły się pozytywnie. Szczegóły, ograniczenia i plan rollback: [P0-ACCEPTANCE.md](P0-ACCEPTANCE.md). Próby **P1 — fabryczny runtime** zakończone: A i B PASS, przywrócenie DIRECT-V2 PASS. [Wyniki P1](P1-ACCEPTANCE.md) uzasadniają zatwierdzony przez operatora wariant B — osobny natywny router per GPU przy jednym RM. P1 zamknięty. **P2 — minimalna zmiana istniejącego RM** zgodnie z [P2-PACKAGE.md](P2-PACKAGE.md): implementacja i niezależny odbiór A01–A07 PASS, pełne CPU/mock 1179 passed, 9 skipped, 27 subtests passed. Szczegóły: [P2-VALIDATION.md](P2-VALIDATION.md). PR #207 scalony po pozytywnym CI i akceptacji operatora, baza kodu P3: `16c5ed03ce16d0b1b38df53f6eb2733a0681a6d9`. P3.1: przygotowanie i niezależny odbiór konfiguracji PASS, 1183 passed, 9 skipped, 27 subtests. Następny pakiet: [P3.2 — integracja leasingu istniejących klientów](P3-PACKAGE.md). Nie aktywować produkcji bez fizycznego preflight i odbioru P3–P5. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
 
 ### Changelog
 
@@ -164,3 +164,5 @@ Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9
 - V1.0, odbiór techniczny P2 (2026-12-07): A01–A07 PASS, 1179 testów PASS; architektura B zachowana. Produkcja bez zmian, przegląd/scalenie PR i P3 pozostają odrębne.
 
 - V1.0, decyzja operatora (2026-12-07): P2 zatwierdzony i scalony, CI PASS. Przygotowano pakiet P3, produkcja nadal DIRECT-V2.
+
+- V1.0, odbiór P3.1 (2026-12-07): niezależny audyt i pełne testy PASS, operator zatwierdził. P3.2 READY; aktywacja fizyczna nadal wymaga P3.3/P3.4 i weryfikacji UPS. Produkcja bez zmian.

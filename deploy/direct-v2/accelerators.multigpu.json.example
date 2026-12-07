@@ -17,7 +17,7 @@
       "runtime_binding": "P3-VERIFY-Vulkan1",
       "native_url": "http://127.0.0.1:11437",
       "native_cgroup": "/sys/fs/cgroup/system.slice/ai-llama@radeon.service",
-      "recovery_marker": "/var/lib/ai-platform/rm/radeon.blocked",
+      "recovery_marker": "/var/lib/ai-platform-gpu/radeon.blocked",
       "native_models": [
         "DIRECT-QWEN4",
         "DIRECT-WVC",
@@ -40,7 +40,7 @@
       "runtime_binding": "P3-VERIFY-Vulkan0",
       "native_url": "http://127.0.0.1:11438",
       "native_cgroup": "/sys/fs/cgroup/system.slice/ai-llama@rtx.service",
-      "recovery_marker": "/var/lib/ai-platform/rm/rtx.blocked",
+      "recovery_marker": "/var/lib/ai-platform-gpu/rtx.blocked",
       "native_models": [
         "DIRECT-QWEN4-RTX-32K",
         "DIRECT-BGE",
