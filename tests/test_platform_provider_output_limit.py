@@ -32,7 +32,7 @@ async def test_rtx_profile_uses_its_fixed_context_and_thinking_control():
         response=await client.post("/api/v1/benchmarks/ai",json={
             "model":RTX_MODEL,"capability":"structured-generation","messages":[{"role":"user","content":"fixture"}],
             "response_schema":{"type":"object"},
-            "num_ctx":32768,"num_gpu":REGISTRY["models"][RTX_MODEL]["num_gpu"]})
+            "num_ctx":65536,"num_gpu":REGISTRY["models"][RTX_MODEL]["num_gpu"]})
         assert response.status_code==200,response.text
         sent=app.state.test_native.calls[-1][1]
         assert sent["model"]=="DIRECT-QWEN4-RTX-32K"

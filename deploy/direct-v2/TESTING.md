@@ -94,13 +94,14 @@ Zachowano testy nadal używanych komponentów z historycznymi nazwami plików. W
 
 ## Wynik lokalny
 
-- Python 3.14.4: 1095 passed, 9 skipped, 27 subtests passed; brak niezaliczonych testów.
+- Pierwotna migracja: Python 3.14.4, 1095 passed, 9 skipped, 27 subtests passed.
+- Rewizja RAG/RTX64: Python 3.14.4, 1101 passed, 9 skipped, 27 subtests passed; 6 nowych testów BGE Warm Residency oraz dostosowanie dwóch testów kontekstu RTX. Test JS wskaźnika 64k: PASS. Brak niezaliczonych testów.
 - 9 pominięć: `test_stage_p5_bounded_loader.py`, opcjonalne torch i safetensors. Nie są to testy RM, Gateway ani Vision.
 - Ostrzeżenia: deprecacja Starlette TestClient i konfiguracji Alembic.
 - Pełna kolekcja bez GPU i bez dostępu do produkcyjnego routera; nie wykonano odbioru sprzętowego, cutover ani odtworzenia świeżej instalacji.
 
 ## CI
 
-Jedna aktywna procedura `.github/workflows/ai-gateway-tests.yml`: Python 3.14, zależności dev oraz PyYAML do testu CLI Hermesa, składnia bieżących skryptów, kompilacja kodu, składnia JavaScript i cała aktywna kolekcja `pytest -ra`. Dated snapshot hash gate działa tylko dla gałęzi wydania i jej PR. Nie ma dawnych buildów Stage A–O ani listy wybranych testów. Testy opcjonalne nadal podają jawny powód pominięcia.
+Jedna aktywna procedura `.github/workflows/ai-gateway-tests.yml`: Python 3.14, zależności dev oraz PyYAML do testu CLI Hermesa, składnia bieżących skryptów, kompilacja kodu, składnia JavaScript, test logiki wskaźnika kontekstu i cała aktywna kolekcja `pytest -ra`. Dated snapshot hash gate działa tylko dla gałęzi wydania i jej PR. Nie ma dawnych buildów Stage A–O ani listy wybranych testów. Testy opcjonalne nadal podają jawny powód pominięcia.
 
 To bramka źródłowa. Odbiór fizyczny i sprawdzony rollback wymagają oddzielnego planu; nie wolno utożsamiać zielonego CI z wykonanym wdrożeniem.

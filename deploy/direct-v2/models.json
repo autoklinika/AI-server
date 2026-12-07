@@ -84,7 +84,7 @@
     "qwen4:35b-a3b-ud-iq2-xs-rtx-32k": {
       "native_id": "DIRECT-QWEN4-RTX-32K",
       "kind": "chat",
-      "num_ctx": 32768,
+      "num_ctx": 65536,
       "num_gpu": 99,
       "thinking_control": "enable_thinking",
       "enabled": true

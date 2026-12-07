@@ -32,7 +32,7 @@ Kolejność priorytetów: bezpieczeństwo i stabilność → prostota → brak r
 Stan odniesienia z audytu 2026-12-07 (do ponownego potwierdzenia w P0):
 
 - Natywny llama.cpp router, build b12974, `--models-max 1`, jedna instancja wykonawcza; jeden aktywny slot RM i jedna globalna kontrola rezydencji. Rejestr produkcyjny opisuje wspólny zasób `local-primary`.
-- Qwen4 na RTX ma działającą warm residency. Zachować jej semantykę i dowody bezpiecznego zwolnienia; rezydentny bezczynny model nie jest aktywnym zadaniem.
+- Qwen4 na RTX (64k) oraz BGE-M3 mają działającą warm residency w ramach jednego wspólnego slotu RM. Zachować jej semantykę i dowody bezpiecznego zwolnienia; rezydentny bezczynny model nie jest aktywnym zadaniem.
 - Vision/RADIO używa Radeona, z kontrolowanym lifecycle i istniejącą weryfikacją właściciela GPU.
 - Hermes 0.23.6 korzysta z istniejącego AI Gateway; nie włączamy jego własnego runtime llama.cpp.
 - ComfyUI i dedykowane generowanie zdjęć/wideo są usunięte z produkcji. Nie przywracamy ich.
@@ -45,7 +45,7 @@ Stan odniesienia z audytu 2026-12-07 (do ponownego potwierdzenia w P0):
 | Qwen4 Q4_K_M 64k (m.in. Hermes) | Radeon |
 | Model analizy WVC | Radeon |
 | Qwen3-VL — profil domyślny OCR oraz LM0 | Radeon |
-| Qwen4 IQ2_XS 32k | RTX 5060 Ti |
+| Qwen4 IQ2_XS 64k (historyczny ID 32k) | RTX 5060 Ti |
 | BGE-M3 — embeddingi | RTX 5060 Ti |
 | Qwen3-VL — istniejący profil OCR RTX | RTX 5060 Ti |
 | Vision/RADIO | Radeon |
@@ -145,8 +145,10 @@ Nie uruchamiamy kodu P2 przed rozstrzygnięciem P1. Nie scalaj starych branchy. 
 | P4 | NOT STARTED |
 | P5 | NOT STARTED |
 
-Następny pakiet: **P0 — audyt i zamrożenie aktualnej produkcji DIRECT-V2**. Nie zakładać, że `main` odzwierciedla rzeczywiście wdrożony release. Ten dokument na gałęzi dokumentacyjnej nie jest bazą kodu implementacyjnego. Najpierw porównać stan Git z rzeczywistym kodem, konfiguracją i manifestami wdrożenia; przypiąć właściwy punkt startowy. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
+Następny pakiet: **P0 — audyt i zamrożenie aktualnej produkcji DIRECT-V2**. Nie zakładać, że `main` odzwierciedla rzeczywiście wdrożony release. Baza źródeł DIRECT-V2 została zsynchronizowana w PR #203; aktualizacja po odbiorze RAG/RTX64 jest opisana w [raporcie](../../deploy/direct-v2/RAG-RTX64-ACCEPTANCE.md). Pełny P0, w tym audyt klientów i plan rollback, pozostaje do wykonania. Najpierw porównać stan Git z rzeczywistym kodem, konfiguracją i manifestami wdrożenia; przypiąć właściwy punkt startowy. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
 
 ### Changelog
 
 - V1.0 (2026-12-07): nowy projekt oparty wyłącznie na bieżącym DIRECT-V2; statyczne profile per GPU; trzecia karta przewidziana konfiguracyjnie; kontrolowane okna serwisowe zamiast odtwarzania pełnego środowiska laboratoryjnego. Brak zmian kodu wykonawczego.
+
+- V1.0, aktualizacja stanu bazowego (2026-12-07): RTX 64k, BGE Warm Residency i RAG z ograniczoną równoległością. Zakres, architektura docelowa i status etapów P0–P5 bez zmian.

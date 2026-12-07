@@ -118,7 +118,7 @@ def test_benchmark_ai_path_is_allowlisted_and_does_not_change_normal_model_contr
                 },
                 "temperature": 0,
                 "timeout_seconds": 30,
-                "num_ctx": 32768,
+                "num_ctx": 65536,
                 "num_gpu": REGISTRY["models"][RTX_MODEL]["num_gpu"],
             }
             response = await http.post("/api/v1/benchmarks/ai", json=body)

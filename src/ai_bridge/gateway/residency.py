@@ -32,7 +32,7 @@ class GPUResidency:
         self.native_active = False
         self._marker_token = None
         self._router_identity = None
-        self.keep_warm_model = keep_warm_model
+        self.keep_warm_models = frozenset(keep_warm_model.split(",")) if keep_warm_model else frozenset()
         self.native_resident = None
         self._resident_identity = None
 
@@ -188,8 +188,8 @@ class GPUResidency:
 
     async def finish_native(self, *, successful=False):
         """End inference, not residency, only with native idle/identity proof."""
-        if (successful and self.native_active and self.keep_warm_model is not None
-                and self.native_resident == self.keep_warm_model and not power_failure_active()):
+        if (successful and self.native_active
+                and self.native_resident in self.keep_warm_models and not power_failure_active()):
             try:
                 if await self._slot_idle():
                     self.native_active = False
@@ -227,7 +227,7 @@ class GPUResidency:
                         raise ResidencyError("unexpected native residency")
                     if states[model] == "loaded":
                         self.native_resident = model
-                        if model == self.keep_warm_model:
+                        if model in self.keep_warm_models:
                             self._resident_identity = resident_identity(
                                 self.native_cgroup, self.native_executable, self._router_identity)
                         return

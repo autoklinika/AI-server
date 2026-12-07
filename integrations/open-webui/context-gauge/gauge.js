@@ -1,5 +1,5 @@
 function aiPlatformContextGaugeV1(el,usage,modelId){
- const known=Object.freeze({"qwen4:35b-a3b-ud-iq2-xs-rtx-32k":{"label":"Qwen4 — RTX 32k","limit":32768},"qwen4:35b-a3b-q4-k-m-64k":{"label":"Qwen4 — Radeon 64k","limit":65536}});
+ const known=Object.freeze({"qwen4:35b-a3b-ud-iq2-xs-rtx-32k":{"label":"Qwen4 — RTX 64k","limit":65536},"qwen4:35b-a3b-q4-k-m-64k":{"label":"Qwen4 — Radeon 64k","limit":65536}});
  const cfg=Object.hasOwn(known,modelId)?known[modelId]:null;
  el.hidden=!cfg;
  if(!cfg)return;

@@ -9,19 +9,19 @@ sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
 assert sha(SRC/REL)==PIN,"Original build differs; review before patch"
 reg=json.loads(Path("/etc/ai-platform/llama/models.json").read_text())["models"]
 ids={
- "qwen4:35b-a3b-ud-iq2-xs-rtx-32k":{"label":"Qwen4 — RTX 32k","limit":32768},
+ "qwen4:35b-a3b-ud-iq2-xs-rtx-32k":{"label":"Qwen4 — RTX 64k","limit":65536},
  "qwen4:35b-a3b-q4-k-m-64k":{"label":"Qwen4 — Radeon 64k","limit":65536}
 }
 assert all(reg[k]["num_ctx"]==v["limit"] for k,v in ids.items())
 build=D/"frontend"
 assert not build.exists()
 shutil.copytree(SRC,build)
-newdir=build/"_app/immutable-context-v1"
+newdir=build/"_app/immutable-context-v2"
 shutil.copytree(build/"_app/immutable",newdir)
 index=build/"index.html"
 original_index=index.read_text()
 assert original_index.count("/_app/immutable/")>2
-index.write_text(original_index.replace("/_app/immutable/","/_app/immutable-context-v1/"))
+index.write_text(original_index.replace("/_app/immutable/","/_app/immutable-context-v2/"))
 markup='<div data-aiplatform-context-v1="" class="mx-3 mb-2 px-1 text-xs text-base-600 dark:text-base-400" hidden="" title="Szacowane użycie kontekstu na podstawie statystyk modelu i fabrycznego licznika Open WebUI. Nie uruchamia kompakcji."><div class="flex items-center justify-between gap-2"><span data-ctx-label="" class="font-medium"></span><span data-ctx-pct="" class="tabular-nums"></span></div><div data-ctx-track="" class="bg-base-200 dark:bg-base-700" style="height:6px;border-radius:9999px;overflow:hidden;margin:5px 0" role="progressbar" aria-label="Wykorzystanie kontekstu" aria-valuemin="0" aria-valuemax="100"><div data-ctx-fill="" style="height:100%;width:0%;border-radius:9999px;background:#299866"></div></div><div class="flex items-center justify-between gap-2"><span data-ctx-count="" class="tabular-nums"></span><span data-ctx-free="" class="tabular-nums"></span></div></div>'
 js='''function aiPlatformContextGaugeV1(el,usage,modelId){
  const known=Object.freeze(MODELS);
