@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Root-owned fixed RADIO executor for the EXISTING legacy-exclusive Gateway.
+"""Root-owned fixed RADIO executor; legacy default, inactive per-resource variant.
 
 No queue, scheduling, arbitrary programs or N1 grants. A single owned execution
 is contained by systemd, and only the trusted parent can attest scope closure.
@@ -18,6 +18,7 @@ import re
 import secrets
 import socket
 import socketserver
+import stat
 import struct
 import subprocess
 import time
@@ -29,6 +30,14 @@ RUNTIME = Path('/srv/ai-data/evaluation/vision-pcb-envs/anomalyvfm-radio-rocm714
 BASE_PYTHON = Path('/home/harrypotter/.local/share/uv/python/cpython-3.11.16-linux-x86_64-gnu')
 OBSERVER = Path('/usr/local/libexec/ai-platform/vision-gpu-observer.py')
 PCI = '0000:c6:00.0'
+# Deliberately inactive. Changing this root-owned setting requires P3.4
+# acceptance, including shared RAM and actual RTX AMD/KFD handle measurements.
+PER_RESOURCE = False
+GATEWAY_CONFIG = Path('/etc/ai-gateway/direct-v2.env')
+RENDER_DEVICE = Path('/dev/dri/renderD128')  # existing worker DeviceAllow, NOT identity
+NATIVE_EXE = Path('/opt/ai-platform/llama-b12974/llama-server')
+NATIVE_UNIT = 'ai-llama@radeon.service'
+
 IMAGE_ID = 'visa-pcb2-normal-0000'
 WEIGHT_SHA = '50a219ba436ed656ad3c0405f9e81df8ad00b2e715c98be66d7e2edb62a83a37'
 IMAGE_SHA = 'b3f01fc1c1bd43df2c5a1afa63348097f7ecbcc9ebe2fd43bed6f2d074531a37'
@@ -75,6 +84,162 @@ def trusted_file(path):
     for p in (path, *path.parents):
         info = p.stat()
         require(info.st_uid == 0 and not info.st_mode & 0o022, 'source writable or not root-owned')
+
+
+def configured_scope(*, global_mode=False):
+    """Read only the existing root-owned Gateway registry, never request paths.
+
+    This restricted reader accepts one-line raw JSON (optionally single quoted)
+    and exact true/false mode flags. It does not interpret shell/systemd expansion or overrides.
+    Any other representation must be resolved at the separate operator preflight.
+    """
+    trusted_file(GATEWAY_CONFIG)
+    values = {}
+    keys = {'AI_BRIDGE_GATEWAY_ACCELERATOR_REGISTRY',
+            'AI_BRIDGE_GATEWAY_VISION_RADIO_PER_RESOURCE'}
+    for line in GATEWAY_CONFIG.read_text().splitlines():
+        key, sep, value = line.partition('=')
+        if key in keys:
+            require(key not in values, 'duplicate scope setting')
+            values[key] = value
+    require(values.get('AI_BRIDGE_GATEWAY_VISION_RADIO_PER_RESOURCE', 'false') == ('false' if global_mode else 'true'), 'scope mode mismatch')
+    raw = values.get('AI_BRIDGE_GATEWAY_ACCELERATOR_REGISTRY', '')
+    if raw.startswith("'") and raw.endswith("'"):
+        raw = raw[1:-1]
+    if global_mode and not raw:
+        return None  # Original single-resource deployment, no multi registry.
+    registry = strict_json(raw)
+    if registry is None:
+        # The existing DIRECT-V2 template uses JSON null for the optional registry.
+        require(global_mode, 'local scope requires an explicit registry')
+        return None
+    require(type(registry) is dict, 'invalid accelerator registry')
+    items = registry.get('accelerators')
+    require(type(items) is list and items and all(type(a) is dict for a in items)
+            and type(registry.get('provider_bindings', [])) is list,
+            'invalid accelerator registry structure')
+    if global_mode and not any(
+            any(a.get(key) is not None for key in ('native_url', 'device_identity',
+                'runtime_binding', 'native_cgroup', 'recovery_marker'))
+            or a.get('native_models', []) != [] or a.get('binding_verified', False) is not False
+            for a in items):
+        # A legacy descriptive inventory is allowed, but an incomplete object
+        # must not silently masquerade as an absent runtime registry.
+        require(all(all(type(a.get(key)) is str and a[key] for key in (
+                    'accelerator_id', 'node_id', 'kind', 'backend', 'memory_class'))
+                    and type(a.get('workload_classes')) is list and a['workload_classes']
+                    and all(type(value) is str and value for value in a['workload_classes'])
+                    for a in items), 'incomplete legacy accelerator registry')
+        return None
+    bindings = [b for b in registry['provider_bindings'] if b['provider_id'] == 'vision-local']
+    require(len(bindings) == 1 and bindings[0]['accelerator_ids'] == ['radeon'], 'Vision binding mismatch')
+    matches = [a for a in registry['accelerators'] if a['accelerator_id'] == 'radeon']
+    require(len(matches) == 1, 'ambiguous Vision resource')
+    item = matches[0]
+    require(item['enabled'] is True and item['binding_verified'] is True
+            and 'vision' in item['workload_classes'], 'Vision binding unverified')
+    scope = {key: item[key] for key in (
+        'accelerator_id', 'device_identity', 'runtime_binding', 'native_url', 'native_cgroup')}
+    require(scope['native_cgroup'] == '/sys/fs/cgroup/system.slice/' + NATIVE_UNIT
+            and scope['native_url'] == 'http://127.0.0.1:11437'
+            and re.fullmatch(r'Vulkan[0-9]+', scope['runtime_binding']), 'native binding mismatch')
+    if global_mode:
+        items = registry['accelerators']
+        require(len({a['accelerator_id'] for a in items}) == len(items), 'duplicate resources')
+        natives = []
+        models = []
+        for a in items:
+            require(type(a['enabled']) is bool and type(a['binding_verified']) is bool, 'invalid admission flags')
+            if not (a['enabled'] and a['binding_verified']):
+                continue
+            native = {key: a[key] for key in scope}
+            require(a.get('native_models') and 'llm' in a['workload_classes']
+                    and all(type(v) is str and v for v in native.values())
+                    and re.fullmatch(r'Vulkan[0-9]+', native['runtime_binding'])
+                    and re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', native['native_url']), 'incomplete native binding')
+            names = a['native_models']
+            require(type(names) is list and all(type(n) is str and n for n in names), 'invalid native models')
+            models.extend(names)
+            native['native_models'] = sorted(names)
+            native_unit(native)
+            natives.append(native)
+        require(len(models) == len(set(models)), 'ambiguous native models')
+        require(natives and all(len({n[k] for n in natives}) == len(natives)
+                               for k in scope), 'ambiguous native binding')
+        scope.update(mode='multi-global', native_scopes=sorted(natives, key=lambda a: a['accelerator_id']))
+    return scope
+
+
+def native_unit(scope):
+    # Only trusted registry instances; never a request-supplied path or unit.
+    group = scope['native_cgroup']
+    require(re.fullmatch(r'/sys/fs/cgroup/system\.slice/ai-llama@[a-z0-9][a-z0-9_-]*\.service', group),
+            'invalid native unit binding')
+    return group.rsplit('/', 1)[1]
+
+
+def device_scope(scope):
+    """Static PCI/vendor/device -> current render node, plus GLOBAL KFD domain.
+
+    Renumbering is a refusal: this package never edits the worker sandbox.
+    Return a pinned fingerprint to detect drift throughout the owned session.
+    """
+    identity = scope['device_identity'].split('/')
+    require(len(identity) == 3 and identity[0] == PCI and identity[1] == '0x1002'
+            and re.fullmatch(r'0x[0-9a-f]{4}', identity[2]), 'invalid stable AMD identity')
+    matches = []
+    for node in Path('/sys/class/drm').glob('renderD*'):
+        device = (node / 'device').resolve(strict=True)
+        if device.name == PCI:
+            matches.append((node, device))
+    require(len(matches) == 1, 'missing or ambiguous render mapping')
+    node, device = matches[0]
+    require((device / 'vendor').read_text().strip() == identity[1]
+            and (device / 'device').read_text().strip() == identity[2], 'PCI identity changed')
+    require(Path('/dev/dri') / node.name == RENDER_DEVICE, 'worker DeviceAllow mapping changed')
+    driver = (device / 'driver').resolve(strict=True)
+    require(driver.name == 'amdgpu', 'unexpected AMD driver')
+    version = Path('/sys/module/amdgpu/srcversion').read_text().strip()
+    require(bool(version), 'driver identity unavailable')
+    render, kfd = RENDER_DEVICE.stat(), Path('/dev/kfd').stat()
+    require(stat.S_ISCHR(render.st_mode) and stat.S_ISCHR(kfd.st_mode), 'GPU device unavailable')
+    major, minor = (int(v) for v in (node / 'dev').read_text().strip().split(':'))
+    require(render.st_rdev == os.makedev(major, minor), 'render dev_t mismatch')
+    kmajor, kminor = (int(v) for v in Path('/sys/class/kfd/kfd/dev').read_text().strip().split(':'))
+    require(kfd.st_rdev == os.makedev(kmajor, kminor), 'KFD dev_t mismatch')
+    return (str(device), str(driver), version, render.st_rdev, kfd.st_rdev,
+            device.stat().st_ino, render.st_ino, kfd.st_ino)
+
+
+def idle_router(unit=NATIVE_UNIT):
+    fields = ('Id', 'MainPID', 'InvocationID', 'ControlGroup', 'User', 'Group',
+              'ActiveState', 'SubState', 'Delegate', 'KillMode', 'FragmentPath', 'DropInPaths')
+    raw = command('systemctl', 'show', unit, '--no-pager', *['--property=' + p for p in fields])
+    props = dict(line.split('=', 1) for line in raw.splitlines() if '=' in line)
+    require(set(fields) <= props.keys(), 'incomplete native identity')
+    require(props['Id'] == unit and props['ControlGroup'] == '/system.slice/' + unit
+            and props['User'] == props['Group'] == 'ai-llama'
+            and props['ActiveState'] == 'active' and props['SubState'] == 'running'
+            and props['Delegate'] == 'no' and props['KillMode'] == 'control-group'
+            and re.fullmatch('[0-9a-f]{32}', props['InvocationID']), 'native identity changed')
+    trusted_file(Path(props['FragmentPath']))
+    for path in props['DropInPaths'].split():
+        trusted_file(Path(path))
+    trusted_file(NATIVE_EXE)
+    pid = int(props['MainPID'])
+    require(pid > 1, 'native router absent')
+    started = birth(pid)
+    group = Path('/sys/fs/cgroup') / props['ControlGroup'].lstrip('/')
+    pids = set()
+    for path in (group / 'cgroup.procs', *group.glob('**/cgroup.procs')):
+        pids.update(int(value) for value in path.read_text().split())
+    require(pids == {pid}, 'native children remain')
+    proc = Path('/proc') / str(pid)
+    require(proc.stat().st_uid == pwd.getpwnam('ai-llama').pw_uid
+            and (proc / 'exe').resolve(strict=True) == NATIVE_EXE
+            and (proc / 'cgroup').read_text().strip() == '0::' + props['ControlGroup']
+            and birth(pid) == started, 'native incarnation changed')
+    return pid, started, props['InvocationID']
 
 
 def properties(unit):
@@ -160,6 +325,9 @@ class Supervisor:
         # Reuse the installed read-only collector; do not broaden its socket
         # authorization or modify its intentionally non-approving N1 protocol.
         self.collect_clients = module.snapshot_gpu_clients
+        self.scope = configured_scope() if PER_RESOURCE else configured_scope(global_mode=True)
+        self.config_pinned = True
+        self.device_evidence = device_scope(self.scope) if self.scope else None
         self.active = None
         self.marker = STATE / 'ownership.dirty'
         self.blocked = self.marker.exists() or (STATE / 'ownership.tmp').exists()
@@ -189,11 +357,33 @@ class Supervisor:
         finally:
             os.close(fd)
 
+    def check_scope(self):
+        scope = getattr(self, 'scope', None)
+        require((bool(scope) and scope.get('mode') != 'multi-global') == PER_RESOURCE, 'scope mode changed')
+        if scope is None and getattr(self, 'config_pinned', False):
+            require(configured_scope(global_mode=True) is None, 'root mode changed')
+        if scope is not None:
+            require((configured_scope(global_mode=True) if scope.get('mode') == 'multi-global' else configured_scope()) == scope
+                    and device_scope(scope) == self.device_evidence,
+                    'root scope changed')
+            if self.active is not None:
+                require(self.routers(scope) == self.active['router'], 'native router changed')
+        return scope
+
+    @staticmethod
+    def routers(scope):
+        if scope.get('mode') == 'multi-global':
+            return tuple(idle_router(native_unit(n)) for n in scope['native_scopes'])
+        return idle_router()
+
     def snapshot(self):
-        observed = self.collect_clients()
+        scope = self.check_scope()
+        observed = (self.collect_clients(gpu_paths=(RENDER_DEVICE, Path('/dev/kfd')))
+                    if scope and scope.get('mode') != 'multi-global' else self.collect_clients())
         require(observed is not None, 'root GPU inventory incomplete')
         root = Path('/sys/class/kfd/kfd/proc')
         kfd = frozenset(int(p.name) for p in root.iterdir() if p.name.isdecimal())
+        self.check_scope()
         return frozenset(observed), kfd
 
     def no_driver_errors(self, cursor):
@@ -203,7 +393,15 @@ class Supervisor:
 
     def check_active(self):
         require(self.active is not None and not self.blocked, 'execution unavailable')
+        self.check_scope()
         props = properties(self.active['unit'])
+        if getattr(self, 'scope', None) is not None:
+            raw = command('systemctl', 'show', self.active['unit'], '--property=DevicePolicy', '--property=DeviceAllow')
+            devices = dict(line.split('=', 1) for line in raw.splitlines() if '=' in line)
+            allow = devices.get('DeviceAllow', '').split()
+            require(devices.get('DevicePolicy') == 'closed' and len(allow) == 4
+                    and set(zip(allow[::2], allow[1::2])) == {(str(RENDER_DEVICE), 'rw'), ('/dev/kfd', 'rw')},
+                    'worker device containment changed')
         require(props['InvocationID'] == self.active['properties']['InvocationID']
                 and props['ControlGroup'] == self.active['properties']['ControlGroup']
                 and props['MainPID'] == str(self.active['pid'])
@@ -223,13 +421,20 @@ class Supervisor:
         parse_owner(owner)
         mem = next(line for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemAvailable:'))
         require(int(mem.split()[1]) * 1024 >= 20 * (1 << 30), 'insufficient available host memory')
+        scope = self.check_scope()
+        router = self.routers(scope) if scope else None
         baseline = self.snapshot()
         # Only previously accepted, idle production service contexts may remain.
         allowed = set()
-        for unit in ('ai-llama.service',):
+        for unit in (() if scope else ('ai-llama.service',)):
             pid = int(command('systemctl', 'show', unit, '--property=MainPID', '--value').strip())
             require(pid > 1, 'provider not running')
             allowed.add((pid, birth(pid)))
+        if router is not None:
+            if scope.get('mode') == 'multi-global':
+                allowed.update(r[:2] for r in router)
+            else:
+                allowed.add(router[:2])
         require(baseline[0] <= allowed and baseline[1] <= {p for p, _ in baseline[0]}, 'foreign GPU owner')
         cursor = json.loads(command('journalctl', '-k', '-n', '1', '--no-pager', '-o', 'json').strip())['__CURSOR']
         token = secrets.token_hex(32 // 2)
@@ -242,10 +447,12 @@ class Supervisor:
         data.mkdir(mode=0o750)
         os.chown(data, self.worker_uid, self.worker_gid)
         active = {'owner': owner, 'unit': unit, 'token': token,
-                  'session': {'generation': token, 'worker_id': unit, 'resource_id': 'local-primary'},
+                  'session': {'generation': token, 'worker_id': unit, 'resource_id': scope['accelerator_id'] if scope else 'local-primary'},
+                  'router': router,
                   'cursor': cursor, 'baseline': baseline, 'folder': folder, 'phase': 'prepare'}
         self.persist({'owner': owner, 'unit': unit, 'session': active['session'], 'boot': self.boot})
         self.active = active
+        self.check_scope()
         command(*worker_command(unit, data, token))
         deadline = time.monotonic() + 20
         while not (data / 'ready.json').is_file():
@@ -321,6 +528,7 @@ class Supervisor:
             stream.flush()
             os.fsync(stream.fileno())
         command('systemctl', 'stop', active['unit'])
+        self.check_scope()
         self.marker.unlink()
         self.sync_dir(STATE)
         self.active = None
@@ -330,6 +538,9 @@ class Supervisor:
         require(type(request) is dict, 'JSON object required')
         operation = request.get('op')
         if operation == 'health' and set(request) == {'op'}:
+            scope = self.check_scope()
+            if scope is not None:
+                return {'ok': not self.blocked, 'implementation': ('radio-multi-global-v1' if scope.get('mode') == 'multi-global' else 'radio-per-resource-v1'), 'scope': dict(scope)}
             return {'ok': not self.blocked, 'implementation': 'radio-legacy-exclusive-v1'}
         if operation == 'prepare' and set(request) == {'op', 'owner'}:
             # Busy/invalid callers cannot poison or replace another owner.

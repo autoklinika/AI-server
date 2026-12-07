@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass, replace
 from time import monotonic
 from .admission import WorkloadBinding, external_workload
 from .engine_lifecycle import EngineLifecycleError, lifecycle_for
-from .vision_lifecycle import VisionLifecycleAdapter, VisionOwner, valid_image_id
+from .vision_lifecycle import VisionLifecycleAdapter, VisionOwner, valid_image_id, executor_available
 from .jobs import JobLifecycle, JobMetadata
 from .scheduler import PriorityScheduler, SchedulerTicket
 
@@ -27,13 +27,17 @@ class _Lease:
     ended_use_id: str | None = None
     external_workload: WorkloadBinding | None = None
     lifecycle: object | None = None
+    vision_resource_id: str | None = None
 
 class ResourceLeaseRegistry:
-    def __init__(self,scheduler:PriorityScheduler,*,ttl_seconds:float=45.0, residency=None, vision_executor=None)->None:
+    def __init__(self,scheduler:PriorityScheduler,*,ttl_seconds:float=45.0, residency=None, vision_executor=None,
+                 vision_scope=None, vision_scope_current=None)->None:
         if ttl_seconds<=0: raise ValueError("ttl_seconds must be > 0")
         self.residency = residency
         self.residencies = {}
         self.vision_executor = vision_executor
+        self.vision_scope = dict(vision_scope) if vision_scope is not None else None
+        self.vision_scope_current = vision_scope_current
         self.scheduler=scheduler; self.ttl_seconds=float(ttl_seconds)
         self._lock=asyncio.Lock(); self._leases={}
 
@@ -65,6 +69,17 @@ class ResourceLeaseRegistry:
             if (workload.provider == "vision-local"
                     and not getattr(self, "vision_resource_available", True)):
                 raise ResourceLeaseNotAllowed("Vision resource not admitted")
+        explicit_vision = (len(metadata.workload) == 1
+                        and metadata.workload[0].provider == "vision-local"
+                        and metadata.workload[0].capability == "pcb-inspection")
+        local_vision = explicit_vision and self.vision_scope is not None and self.vision_scope.get("mode") != "multi-global"
+        if explicit_vision and self.vision_scope is not None:
+            await self.check_external_provider("vision-local")
+        if local_vision:
+            resource_id = self.vision_scope["accelerator_id"]
+            if metadata.resource_ids and metadata.resource_ids != (resource_id,):
+                raise ResourceLeaseNotAllowed("Vision reservation scope mismatch")
+            metadata = replace(metadata, resource_ids=(resource_id,))
         # Acquire the registry lock first: cancellation waiting for it must not
         # leave a scheduler reservation without a lease/reaper owner.
         async with self._lock:
@@ -72,6 +87,7 @@ class ResourceLeaseRegistry:
             now = monotonic()
             lease_id = secrets.token_urlsafe(24)
             rec = _Lease(lease_id, reservation.job_id, reservation.priority, reservation.source, now, now)
+            rec.vision_resource_id = resource_id if local_vision else None
             self._leases[lease_id] = rec
         try:
             return await self.describe(lease_id)
@@ -134,6 +150,10 @@ class ResourceLeaseRegistry:
             if asdict(workload) not in status["job"]["workload"]:
                 raise ResourceLeaseNotAllowed("workload outside resource lease")
             self.require_external_provider(workload.provider)
+            if workload.provider == "vision-local" and self.vision_scope is not None and self.vision_scope.get("mode") != "multi-global":
+                if (rec.vision_resource_id != self.vision_scope["accelerator_id"]
+                        or ticket.resource_ids != (rec.vision_resource_id,)):
+                    raise ResourceLeaseNotAllowed("Vision ticket scope mismatch")
             # Pin before I/O, including cancellation/disconnect. Failure must
             # retain ownership even when the worker releases or stops heartbeats.
             rec.external_use_id = secrets.token_urlsafe(24)
@@ -144,21 +164,32 @@ class ResourceLeaseRegistry:
                     lambda: (self._leases.get(lease_id) is rec
                              and rec.external_use_id == owner.use_id
                              and rec.job_id == owner.job_id
-                             and not self.scheduler.admission_blocked))
+                             and not self.scheduler.admission_blocked
+                             and self._vision_scope_valid()),
+                    resource_id=self.vision_scope["accelerator_id"] if self.vision_scope else "local-primary")
             else:
                 adapter = lifecycle_for(workload.provider, external=True)
             rec.lifecycle = adapter
             rec.in_use = 1
+        async def current_owner():
+            current = await self.scheduler.active_ticket(rec.job_id)
+            return (current is ticket and self._leases.get(lease_id) is rec
+                    and rec.external_use_id == owner.use_id
+                    and not self.scheduler.admission_blocked and self._vision_scope_valid()
+                    and (not self.scheduler.resource_available or all(
+                        self.scheduler.resource_available(r) for r in ticket.resource_ids)))
+        if isinstance(adapter, VisionLifecycleAdapter):
+            adapter.current_owner = current_owner
         try:
-            # The current observer covers every GPU: drain every native resident
-            # under the one exclusive ticket before transferring Vision ownership.
-            if isinstance(adapter, VisionLifecycleAdapter):
+            # Legacy observation covers all GPUs; only a pinned local lease
+            # may enter its own residency without draining the other resources.
+            if isinstance(adapter, VisionLifecycleAdapter) and rec.vision_resource_id is None:
                 if self.residencies and set(ticket.resource_ids) != set(self.residencies):
                     raise ResourceLeaseNotAllowed("Vision requires global exclusivity")
                 for residency in self.residencies.values():
                     await residency.unload_native()
                     await residency.native_idle()
-            await adapter.prepare(self.residency)
+            await adapter.prepare(self._vision_residency(rec))
         except BaseException as exc:
             self._block()
             if isinstance(adapter, VisionLifecycleAdapter) and isinstance(exc, Exception):
@@ -171,24 +202,37 @@ class ResourceLeaseRegistry:
         return rec.external_use_id
 
     async def verify_external_use(self, lease_id: str, use_id: str):
-        # This endpoint is an execution authorization, not a read-only status.
+        # Pin the use across root I/O without holding the registry lock. Native
+        # requests and a second reservation must remain independently runnable.
         async with self._lock:
             rec = self._leases.get(lease_id)
             if (rec is None or rec.external_use_id != use_id or rec.in_use
-                    or self.scheduler.admission_blocked
-                    or rec.external_workload is None):
+                    or self.scheduler.admission_blocked or rec.external_workload is None):
                 return None
-            if await self.scheduler.active_ticket(rec.job_id) is None:
+            ticket = await self.scheduler.active_ticket(rec.job_id)
+            if ticket is None:
                 self._block()
                 return None
-            try:
-                verified = rec.lifecycle.verify_active(self.residency)
-            except BaseException:
-                self._block()
-                raise
-            if not verified:
-                self._block()
-            return rec.external_workload if verified else None
+            rec.in_use = 1
+        try:
+            if isinstance(rec.lifecycle, VisionLifecycleAdapter):
+                verified = await rec.lifecycle.verify_current(self._vision_residency(rec))
+            else:
+                verified = rec.lifecycle.verify_active(self._vision_residency(rec))
+            async with self._lock:
+                verified = (verified and self._leases.get(lease_id) is rec
+                            and rec.external_use_id == use_id
+                            and await self.scheduler.active_ticket(rec.job_id) is ticket
+                            and not self.scheduler.admission_blocked)
+                if not verified:
+                    self._block()
+                return rec.external_workload if verified else None
+        except BaseException:
+            self._block()
+            raise
+        finally:
+            rec.in_use = 0
+            rec.last_heartbeat = monotonic()
 
     async def end_external_use(self, lease_id: str, use_id: str) -> bool:
         async with self._lock:
@@ -204,7 +248,7 @@ class ResourceLeaseRegistry:
                 raise ResourceLeaseNotActive("resource lease is no longer active")
             rec.in_use = 1
         try:
-            await rec.lifecycle.release(self.residency)
+            await rec.lifecycle.release(self._vision_residency(rec))
         except BaseException as exc:
             self._block()
             rec.in_use = 0
@@ -231,12 +275,43 @@ class ResourceLeaseRegistry:
             self._block()
             raise
 
+    def _vision_residency(self, rec):
+        return self.residencies[rec.vision_resource_id] if rec.vision_resource_id else self.residency
+
+    def _vision_scope_valid(self):
+        if self.vision_scope is None:
+            return True
+        try:
+            return (self.vision_scope_current() == self.vision_scope
+                    and getattr(self.vision_executor, "scope", None) == self.vision_scope
+                    and self.vision_executor.resource_id == self.vision_scope["accelerator_id"])
+        except (ValueError, KeyError, TypeError, OSError):
+            return False
+
+    async def check_external_provider(self, provider):
+        self.require_external_provider(provider)
+        if provider == "vision-local":
+            # A pinned current Vision use owns the serial root server. Admission
+            # may queue behind it; availability is checked afresh at transfer.
+            busy = any(r.external_use_id and isinstance(r.lifecycle, VisionLifecycleAdapter)
+                       for r in self._leases.values())
+            if not busy and await executor_available(self.vision_executor) is not True:
+                raise ResourceLeaseNotAllowed("Vision executor NOT_ADMITTED")
+            self.require_external_provider(provider)
+
     def require_external_provider(self, provider):
         if provider == "vision-local":
             runtime = self.vision_executor
+            if self.vision_scope is not None:
+                resource_id = self.vision_scope["accelerator_id"]
+                if (not self._vision_scope_valid() or resource_id not in self.residencies
+                        or not getattr(self, "vision_resource_available", False)
+                        or (self.scheduler.resource_available and not self.scheduler.resource_available(resource_id))):
+                    raise ResourceLeaseNotAllowed("Vision local scope NOT_ADMITTED")
+                return
             if (not getattr(self, "vision_resource_available", True)
                     or runtime is None or runtime.resource_id != "local-primary"
-                    or runtime.available() is not True or self.scheduler.max_concurrency != 1):
+                    or self.scheduler.max_concurrency != 1):
                 raise ResourceLeaseNotAllowed("Vision executor NOT_ADMITTED")
             return
         try:
@@ -265,7 +340,7 @@ class ResourceLeaseRegistry:
                 raise ResourceLeaseNotActive("Vision use already executed")
             rec.in_use = 1
         try:
-            return await rec.lifecycle.execute(self.residency, image_id)
+            return await rec.lifecycle.execute(self._vision_residency(rec), image_id)
         except BaseException as exc:
             self._block()
             if isinstance(exc, Exception):
