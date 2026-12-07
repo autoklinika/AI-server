@@ -30,8 +30,8 @@ Lokalna platforma analityczna AI Bridge z jednym centralnym AI Gateway i Resourc
 
 Snapshot produkcyjny nie jest jeszcze pełną, samodzielnie odtwarzalną dystrybucją. Wagi, bazy, prywatna konfiguracja, klucze, usługi zewnętrzne i dane operatora nie trafiają do publicznego repozytorium.
 
-Pierwsza bramka DIRECT-V2: 165 zaliczonych testów CPU/mock oraz 27 podtestów. Pełny historyczny zestaw testów i dawne buildy Stage A–O wymagają uzgodnienia z nowym runtime; nie deklarujemy ich zaliczenia. Zobacz [raport zakresu](deploy/direct-v2/README.md).
+Pełna aktywna bramka DIRECT-V2: **1095 zaliczonych testów, 27 zaliczonych podtestów, 9 pominiętych testów opcjonalnych** (lokalny Python 3.14.4, bez GPU). GitHub Actions uruchamia całe aktualne `tests/`, bez allowlisty. Wynik GitHub Actions jest niezależny od lokalnego wyniku.
 
-Stare skrypty wdrożeniowe, testy Ollama/ComfyUI oraz dawne raporty pozostają dokumentacją historyczną. **Nie uruchamiać ich jako instalatora aktualnej produkcji.** Historyczny punkt odniesienia: [23dd598](https://github.com/autoklinika/AI-server/tree/23dd598b0c7225e84607ff8cf14f5da2f90591d7).
+Stare skrypty wdrożeniowe i raporty pozostają dokumentacją historyczną. 45 nieaktualnych modułów testowych wycofano z aktywnego drzewa; ich pełna treść jest zachowana w historii Git. Testy nadal obowiązujących kontraktów dostosowano do DIRECT-V2. [Zakres migracji testów i ograniczenia](deploy/direct-v2/TESTING.md). **Nie uruchamiać dawnych instalatorów jako instalatora aktualnej produkcji.**
 
 Dalsze prace wychodzą z zaakceptowanego snapshotu bieżącej produkcji. Przed zmianą komponentu sprawdzamy, czy istniejący komponent lub producent już realizuje tę funkcję. Nie tworzymy równoległego RM ani nie przywracamy starych eksperymentów.

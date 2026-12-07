@@ -65,21 +65,19 @@ Punkty docelowe aktywnej instalacji (layout referencyjny):
 
 ## 4. Weryfikacja
 
-Odczytowa weryfikacja snapshotu (bez GPU, bez uruchamiania usług):
+Odczytowa weryfikacja datowanego snapshotu i całej aktywnej bramki:
 
 ```bash
 python tools/verify_direct_v2_snapshot.py
-python -m pip install -e '.[dev]'
-python -m pytest -o addopts='' -q $(cat deploy/direct-v2/current-tests.txt)
+python -m pip install -e '.[dev]' 'PyYAML>=6,<7'
+python -m pytest -ra
 ```
 
-Zakres `current-tests.txt`: istniejące testy aktualnej rezydencji, natywnego HTTP/SSE Hermesa, Vision, kolejki i lease, Stage K, RAG/Knowledge, ERS, CRT, WVC/API. To **pierwsza bramka źródłowa**, nie komplet testów aktualnej produkcji. Wynik lokalny na Python 3.14.4: **165 passed, 27 subtests passed**, trzy znane ostrzeżenia deprecacji. Jeden historyczny test analizy został zaktualizowany do aktualnego kontraktu OpenAI-compatible przez Gateway; kod wykonawczy nie był modyfikowany.
+Weryfikator sum kontrolnych dotyczy dokładnej kopii z 2026-12-07; w CI jest wykonywany na gałęzi wydania oraz jej PR. Przyszłe zmiany kodu mają własny cykl wersjonowania, a nie obowiązek zachowania niezmiennych sum tego snapshotu.
 
-### Historyczna bramka
+Lokalny wynik całego aktywnego zestawu na Python 3.14.4: **1095 passed, 9 skipped, 27 subtests passed**. Dziewięć pominięć dotyczy opcjonalnych testów loadera tensorów wymagających torch i safetensors. Brak błędów kolekcji. Znane ostrzeżenia deprecacji nie są ukrywane. Nowy workflow `ai-gateway-tests.yml` obejmuje pełną kolekcję pytest oraz kontrolę składni aktualnego kodu i skryptów.
 
-Pełny dotychczasowy `pytest --collect-only` zgłaszał cztery błędy importu po wycofaniu ComfyUI. Szersza próba starszych testów po 150 s zakończyła się timeoutem; część testów odwołuje się do starych ustawień i mocków Ollama/ComfyUI. Nie rozstrzygnięto wszystkich tych porażek jako wyłącznie historycznych. **Nie oznaczamy starego CI jako PASS i nie usuwamy jego testów w celu uzyskania zielonego wyniku.**
-
-Dawne instalatory i raporty Stage A–O oraz stare testy pozostawiono w historii i bieżącym drzewie do jawnej klasyfikacji. Przed scaleniem do main należy zaktualizować pełną bramkę CI i wyraźnie oddzielić testy wycofanych funkcji od aktualnych kontraktów. Nie ma jeszcze pełnego odbioru odtworzenia całej platformy z samego repozytorium; prywatne konfiguracje/środowiska pozostają po stronie hosta.
+[TESTING.md](TESTING.md) opisuje jawnie wycofane moduły, dostosowane kontrakty i nieobjęte obszary. Dawne buildy Stage A–O nie są bramką odtworzenia DIRECT-V2. Nie wykonano instalacji z czystego hosta, fizycznych testów GPU ani restartu usług w ramach tej migracji testów.
 
 ## 5. Następny projekt
 

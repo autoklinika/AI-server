@@ -10,8 +10,7 @@ from ai_bridge.gateway.app import create_gateway_app
 from ai_bridge.gateway.engine_state import ResourceState
 from ai_bridge.gateway.vision_lifecycle import VisionCleanup, VisionSession
 from ai_bridge.settings import Settings
-from test_gateway_priority_classes import api_client
-from test_gpu_residency import Providers
+from native_gateway_fixture import api_client, make_app, body_for
 
 
 @pytest.fixture
@@ -72,16 +71,9 @@ class CPUContractExecutor:
 
 
 def make(tmp_path, runtime=None, **settings):
-    providers = Providers()
-    providers.models = []
-    transport = httpx.MockTransport(providers.handle)
-    app = create_gateway_app(
-        Settings(_env_file=None, gateway_gpu_marker=tmp_path / "vision.dirty",
-                 gateway_gpu_transition_timeout=.05, **settings),
-        upstream_transport=transport, residency_transport=transport,
-        vision_executor=runtime,
-    )
-    return app, providers
+    app = make_app(root=tmp_path, gateway_gpu_marker=tmp_path / "vision.dirty",
+                   gateway_gpu_transition_timeout=.15, vision_executor=runtime, **settings)
+    return app, app.state.test_native
 
 
 async def reserve(client):
@@ -119,7 +111,7 @@ async def test_default_unavailable_no_authority_from_descriptor_or_headers(tmp_p
     app, providers = make(tmp_path)
     async with api_client(app) as client:
         status = (await client.get("/status")).json()
-        assert status["resource_manager"]["engines"][2]["execution_available"] is False
+        assert status["resource_manager"]["engines"][1]["execution_available"] is False
         assert (await client.post("/resource/leases", json={"workload": "vision-inspection"})).status_code == 400
         response = await client.post("/resource/leases/no/uses", json={
             "provider": "vision-local", "capability": "pcb-inspection"},
@@ -140,7 +132,7 @@ async def test_optin_inventory_does_not_admit_disabled_executor(tmp_path):
         assert response.status_code == 400
         assert not runtime.calls
         assert not app.state.resource_leases.residency.marker.exists()
-        assert (await client.get("/health")).json()["resource_manager"]["engines"][2]["status"] == "unavailable"
+        assert (await client.get("/health")).json()["resource_manager"]["engines"][1]["status"] == "unavailable"
         await client.delete(path)
 
 
@@ -174,31 +166,19 @@ async def test_real_cpu_child_contract_and_normal_release(tmp_path):
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("engine", ["ollama", "comfyui"])
-async def test_switch_existing_engine_vision_existing_engine(tmp_path, engine):
+async def test_switch_existing_engine_vision_existing_engine(tmp_path):
     runtime = CPUContractExecutor()
-    app, _ = make(tmp_path, runtime)
+    app, backend = make(tmp_path, runtime)
     async with api_client(app) as client:
-        async def previous():
-            if engine == "ollama":
-                assert (await client.post("/api/chat", json={"stream": False})).status_code == 200
-            else:
-                path = "/resource/leases/" + (await client.post("/resource/leases", json={
-                    "workload": "media-image"})).json()["lease_id"]
-                response = await client.post(path + "/uses", json={
-                    "provider": "comfyui-local", "capability": "image-generation"})
-                assert response.status_code == 201
-                use = path + "/uses/" + response.json()["use_id"]
-                await client.delete(path)
-                assert (await client.delete(use)).json()["released"]
-        await previous()
+        assert (await client.post("/api/chat", json=body_for())).status_code == 200
         path = await reserve(client)
         use = await begin(client, path)
         assert (await execute(client, use)).status_code == 200
         await client.delete(path)
         assert (await client.delete(use)).json()["released"]
-        await previous()
+        assert (await client.post("/api/chat", json=body_for())).status_code == 200
         assert (await client.get("/health")).json()["resource_manager"]["state"] == "IDLE"
+        assert backend.lifecycle == [("load", "DIRECT-QWEN4"), ("unload", "DIRECT-QWEN4")]*2
 
 
 @pytest.mark.anyio

@@ -18,7 +18,7 @@ REQUEST = LLMRequest(request_id="req-1", capability="structured-generation",
              "context_hash": "private", "request_id": "wrong"})
 RESPONSE = dict(schema_version=1, request_id="req-1", state="completed", content='{"statement":"Maybe"}',
     finish_reason="stop", usage=dict(input_tokens=12, output_tokens=7),
-    execution=dict(provider="ollama-local", model="reasoning-main", node="node-1",
+    execution=dict(provider="llama-cpp-local", model="reasoning-main", node="node-1",
                    queue_wait_ms=2.5, duration_ms=123.25))
 
 
@@ -46,7 +46,7 @@ def test_wire_and_public_response(token):
     result = adapter.generate(REQUEST)
     assert result.content == RESPONSE["content"] and result.request_id == "req-1"
     assert (result.usage.input_tokens, result.usage.output_tokens) == (12, 7)
-    assert result.execution.provider == "ollama-local"
+    assert result.execution.provider == "llama-cpp-local"
     assert result.execution.model == "reasoning-main" and result.execution.node == "node-1"
     assert result.execution.duration_ns == 123250000 and result.execution.queue_wait_ms == 2.5
     assert result.provider_metadata == {} and result.tool_calls == ()

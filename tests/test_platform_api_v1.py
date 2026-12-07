@@ -12,6 +12,7 @@ from ai_bridge.domains.ers.storage.repository import ErsCaseRepository
 from ai_bridge.gateway.app import create_gateway_app
 from ai_bridge.providers.contracts import LLMResponse
 from ai_bridge.settings import Settings
+from native_gateway_fixture import make_app, api_client, body_for, success, MODEL, RTX_MODEL, REGISTRY
 from ai_bridge.storage.base import Base
 from ai_bridge.storage.database import Database
 from ai_bridge.storage.object_store import FileObjectStore
@@ -19,18 +20,9 @@ from ai_bridge.storage.object_store import FileObjectStore
 
 @asynccontextmanager
 async def client(handler=None, provider=None, peer="127.0.0.1", **settings):
-    def default(request):
-        if request.url.path == "/api/tags":
-            return httpx.Response(200, json={"models": [{"name": "private-model"}]})
-        return httpx.Response(200, json={"done": True, "message": {"content": "ok"},
-                                         "prompt_eval_count": 4, "eval_count": 1})
-    app = create_gateway_app(Settings(ollama_model="private-model", **settings),
-                             upstream_transport=httpx.MockTransport(handler or default),
-                             platform_provider=provider)
-    async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app, client=(peer, 123)),
-                                     base_url="http://platform") as http:
-            yield http, app
+    app=make_app(handler,platform_provider=provider,**settings)
+    async with api_client(app,peer) as http:
+        yield http,app
 
 
 def payload(**extra):
@@ -42,9 +34,9 @@ def test_v1_contract_and_provider_wire_boundary():
         seen = []
         def upstream(request):
             seen.append(json.loads(request.content))
-            assert "authorization" not in request.headers
-            return httpx.Response(200, json={"done": True, "message": {"content": "answer"},
-                                             "backend_private": "secret"})
+            assert request.headers["authorization"] == "Bearer " + "f"*32
+            response=success(request,"answer")
+            return httpx.Response(200,json={**response.json(),"backend_private":"secret"})
         async with client(upstream) as (http, app):
             r = await http.post('/api/v1/ai', json=payload(context={"request_id": "req_test", "domain": "wvc"}))
             assert r.status_code == 200, r.text
@@ -52,8 +44,8 @@ def test_v1_contract_and_provider_wire_boundary():
             assert data['schema_version'] == 1
             assert data['request_id'] == r.headers['x-request-id'] == 'req_test'
             assert data['execution']['model'] == 'reasoning-main'
-            assert 'private-model' not in r.text and 'backend_private' not in r.text
-            assert seen[0]['model'] == 'private-model'
+            assert 'DIRECT-QWEN4' not in r.text and 'backend_private' not in r.text
+            assert seen[0]['model'] == 'DIRECT-QWEN4'
             assert seen[0]['messages'][0]['role'] == 'system'
             assert 'Odpowiadaj użytkownikowi po polsku' in seen[0]['messages'][0]['content']
             assert seen[0]['messages'][1] == {'role': 'user', 'content': 'private-prompt'}
@@ -62,7 +54,7 @@ def test_v1_contract_and_provider_wire_boundary():
             assert job['state'] == 'completed'
             assert job['request_id'] == data['request_id']
             assert job['domain'] == 'wvc'
-            assert job['assigned_provider'] == 'ollama-local'
+            assert job['assigned_provider'] == 'llama-cpp-local'
             assert 'private-prompt' not in (await http.get('/api/v1/jobs')).text
             assert (await app.state.scheduler.snapshot())['active_count'] == 0
             traces = (await http.get('/api/v1/traces')).json()
@@ -107,21 +99,16 @@ def test_benchmark_ai_path_is_allowlisted_and_does_not_change_normal_model_contr
 
         def upstream(request):
             seen.append(json.loads(request.content))
-            return httpx.Response(200, json={
-                "done": True,
-                "message": {"content": '{"answer":"ok","cited_source_ids":[],"insufficient_context":false}'},
-                "prompt_eval_count": 4,
-                "eval_count": 8,
-            })
+            return success(request,'{"answer":"ok","cited_source_ids":[],"insufficient_context":false}')
 
         async with client(
             upstream,
-            benchmark_model_allowlist="candidate-model:tag",
+            benchmark_model_allowlist=RTX_MODEL,
         ) as (http, app):
             body = {
                 "schema_version": 1,
                 "capability": "structured-generation",
-                "model": "candidate-model:tag",
+                "model": RTX_MODEL,
                 "context": {"request_id": "req_bench_model", "domain": "ecu-repair"},
                 "priority_class": "background",
                 "messages": [{"role": "user", "content": "private-benchmark-prompt"}],
@@ -132,16 +119,15 @@ def test_benchmark_ai_path_is_allowlisted_and_does_not_change_normal_model_contr
                 "temperature": 0,
                 "timeout_seconds": 30,
                 "num_ctx": 32768,
-                "num_gpu": 77,
+                "num_gpu": REGISTRY["models"][RTX_MODEL]["num_gpu"],
             }
             response = await http.post("/api/v1/benchmarks/ai", json=body)
             assert response.status_code == 200, response.text
             result = response.json()
-            assert result["execution"]["model"] == "candidate-model:tag"
-            assert seen[0]["model"] == "candidate-model:tag"
-            assert seen[0]["options"]["num_ctx"] == 32768
-            assert seen[0]["options"]["num_gpu"] == 77
-            assert seen[0]["options"]["num_predict"] == 1024
+            assert result["execution"]["model"] == RTX_MODEL
+            assert seen[0]["model"] == "DIRECT-QWEN4-RTX-32K"
+            assert "num_ctx" not in seen[0] and "num_gpu" not in seen[0]
+            assert seen[0]["max_tokens"] == 1024
             job = (await app.state.scheduler.snapshot())["recent_jobs"][-1]
             assert job["priority_class"] == "background"
 
@@ -157,9 +143,9 @@ def test_benchmark_ai_path_is_allowlisted_and_does_not_change_normal_model_contr
             normal = await http.post("/api/v1/ai", json=payload())
             assert normal.status_code == 200
             assert normal.json()["execution"]["model"] == "reasoning-main"
-            assert seen[-1]["model"] == "private-model"
-            assert "num_ctx" not in seen[-1]["options"]
-            assert "num_gpu" not in seen[-1]["options"]
+            assert seen[-1]["model"] == "DIRECT-QWEN4"
+            assert "num_ctx" not in seen[-1]
+            assert "num_gpu" not in seen[-1]
 
     asyncio.run(run())
 
@@ -173,7 +159,7 @@ def test_error_auth_and_health_contracts():
             assert (await http.get('/api/v1/health')).status_code == 401
             r = await http.get('/api/v1/health', headers={'authorization': 'Bearer ' + token})
             assert r.json()['readiness'] is True
-            assert 'private-model' not in r.text and token not in r.text
+            assert 'DIRECT-QWEN4' not in r.text and token not in r.text
         async with client() as (http, _):
             for path in ('/api/v1/missing', '/api/v1/jobs/missing'):
                 r = await http.get(path)
@@ -192,6 +178,7 @@ def test_error_auth_and_health_contracts():
             r = await http.post('/api/v1/ai', json=payload())
             assert r.status_code == 503 and 'secret' not in r.text
             assert (await app.state.scheduler.snapshot())['recent_jobs'][-1]['state'] == 'failed'
+            app.state.test_native.health_status=500
             r = await http.get('/api/v1/health')
             assert r.json()['readiness'] is False and 'secret' not in r.text
     asyncio.run(run())
@@ -205,10 +192,10 @@ def test_shared_admission_timeout_queue_full_and_cancellation():
             calls.append(request.url.path)
             started.set()
             await release.wait()
-            return httpx.Response(200, json={"done": True, "message": {"content":"ok"}})
+            return success(request)
         async with client(upstream, gateway_max_queue_size=1) as (http, app):
             # A legacy caller owns the only slot: v1 must wait in the same queue.
-            legacy = asyncio.create_task(http.post('/api/chat', json={'model':'legacy'}))
+            legacy = asyncio.create_task(http.post('/api/chat', json=body_for()))
             await started.wait()
             waiting = asyncio.create_task(http.post('/api/v1/ai', json=payload(timeout_seconds=2.0)))
             for _ in range(1000):
@@ -221,7 +208,7 @@ def test_shared_admission_timeout_queue_full_and_cancellation():
             assert full.status_code == 429
             expired = await waiting
             assert expired.status_code == 504
-            assert calls == ['/api/chat']
+            assert calls == ['/v1/chat/completions']
             release.set()
             await legacy
             release.clear()
@@ -240,7 +227,7 @@ def test_shared_admission_timeout_queue_full_and_cancellation():
 def test_provider_can_be_replaced_without_client_changes():
     class Alternate:
         # Logical registry binding remains stable while the executor changes.
-        provider_id = 'ollama-local'
+        provider_id = 'llama-cpp-local'
         node_id = Settings().node_id
         async def generate(self, request):
             return LLMResponse(request_id=request.request_id, content='alternate executor')
@@ -260,7 +247,7 @@ def test_auth_and_legacy_control_headers_do_not_cross_v1_boundary():
         token = 'service-token-for-test-only'
         async def upstream(request):
             seen.append(dict(request.headers))
-            return httpx.Response(200, json={'done':True, 'message':{'content':'ok'}})
+            return success(request)
         async with client(upstream, platform_api_token=token) as (http, app):
             r = await http.post('/api/v1/ai', json=payload(priority_class='normal'), headers={
                 'authorization':'Bearer '+token, 'x-ai-priority':'-1000',
@@ -268,8 +255,9 @@ def test_auth_and_legacy_control_headers_do_not_cross_v1_boundary():
             assert r.status_code == 200
             job = (await app.state.scheduler.snapshot())['recent_jobs'][-1]
             assert job['priority_class'] == 'normal'
+            assert seen[0]["authorization"] == "Bearer " + "f"*32
             assert all(name not in seen[0] for name in
-                       ('authorization', 'x-ai-priority', 'x-ai-resource-lease', 'x-ai-source'))
+                       ('x-ai-priority', 'x-ai-resource-lease', 'x-ai-source'))
     asyncio.run(run())
 
 
@@ -314,10 +302,10 @@ def test_observability_snapshot_is_bounded_metadata_only():
             assert data['accelerators']['primary_accelerator_id'] == 'local-primary'
             assert data['accelerators']['devices'][0]['residency']['state'] == data['gpu_residency']['state']
             assert data['execution'] == {
-                'provider': 'ollama-local', 'node': app.state.platform_provider.node_id,
+                'provider': 'llama-cpp-local', 'node': app.state.platform_provider.node_id,
                 'logical_model': 'reasoning-main'}
             assert data['jobs']['states']['completed'] >= 1
-            assert data['jobs']['providers']['ollama-local'] >= 1
+            assert data['jobs']['providers']['llama-cpp-local'] >= 1
             assert data['jobs']['queue_wait']['count'] >= 1
             assert data['jobs']['execution']['count'] >= 1
             assert data['requests']['errors']['capability_unavailable'] == 1
@@ -326,7 +314,7 @@ def test_observability_snapshot_is_bounded_metadata_only():
             assert data['process']['rss_bytes'] > 0
             serialized = r.text
             assert 'private-prompt' not in serialized
-            assert 'private-model' not in serialized
+            assert 'DIRECT-QWEN4' not in serialized
             assert token not in serialized
             health = (await http.get('/api/v1/health', headers=headers)).json()
             assert health['components']['resource_leases']['active'] == 0
@@ -416,7 +404,8 @@ def test_system_map_is_metadata_only_and_uses_live_platform_state():
             data = result.json()
             ids = {node['id'] for node in data['nodes']}
             assert {'control-center', 'ai-gateway', 'platform-api', 'resource-manager',
-                    'knowledge', 'reasoning-main', 'telegram', 'discord', 'wvc', 'media'} <= ids
+                    'knowledge', 'reasoning-main', 'telegram', 'discord', 'wvc'} <= ids
+            assert 'media' not in ids
             assert data['activity']['recent_trace_count'] >= 1
             assert data['activity']['execution_requests'] >= 1
             assert any(edge['source'] == 'resource-manager' and edge['target'] == 'reasoning-main'

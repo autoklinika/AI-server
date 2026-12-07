@@ -221,7 +221,8 @@ def candidate_contract():
         "general Hermes agent",
         "Foto, wideo i pozostałe załączniki są wyłączone",
         'if _safe_command(event) == "voice"',
-        'source.platform.value == "discord"',
+        'platform != "discord"',
+        'platform == "discord"',
     ):
         require(marker in source, f"candidate policy marker missing: {marker}")
     run([sys.executable, "-m", "py_compile", CANDIDATE / "__init__.py"])
