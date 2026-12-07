@@ -2,7 +2,7 @@
 set -euo pipefail
 
 NAME="ai-qdrant"
-IMAGE="qdrant/qdrant@sha256:12364fe851b9f17356fc88189fc06d1b521262e04659ec7345975b00c9246a10"
+IMAGE="qdrant/qdrant@sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a56bc70b321f3649"
 DATA_DIR="${QDRANT_DATA_DIR:-/srv/ai-data/qdrant/storage}"
 REST_URL="http://127.0.0.1:6333"
 

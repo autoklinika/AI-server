@@ -1,0 +1,42 @@
+# Merge these settings into the operator's own Hermes profile; never replace the whole profile.
+model:
+  default: qwen4:35b-a3b-q4-k-m-64k
+  provider: custom
+  base_url: http://127.0.0.1:11435/clients/hermes/v1
+  api_mode: chat_completions
+  context_length: 65536
+local_runtime:
+  enabled: false
+fallback_providers: []
+compression:
+  enabled: true
+  threshold: 0.5
+  in_place: true
+  prepare_ahead: false
+  idle_compact_after_seconds: 0
+auxiliary:
+  compression:
+    provider: main
+    model: ""
+    base_url: null
+    fallback_chain: []
+agent:
+  disabled_toolsets: [image_gen, video_gen]
+tool_loop_guardrails:
+  warnings_enabled: true
+  non_interactive_hard_stop_enabled: true
+platform_toolsets:
+  telegram: [terminal, file, web]
+  discord: [terminal, file, web]
+plugins:
+  enabled: [ai-platform-messaging]
+  isolation: in_process
+  auto_apply: false
+security:
+  allow_lazy_installs: false
+skills:
+  disabled: [foto, wideo, local-image-generation, comfyui, manim-video, ascii-video]
+sessions:
+  auto_prune: false
+updates:
+  pre_update_backup: true

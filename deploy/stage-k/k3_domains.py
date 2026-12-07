@@ -65,8 +65,6 @@ PLATFORM_CONFIG_PATHS = (
     "/etc/systemd/system/ai-gateway.service.d/96-gpu-residency.conf",
     "/etc/systemd/system/ai-bridge-analysis.service",
     "/etc/systemd/system/ai-bridge-analysis.timer",
-    "/etc/systemd/system/comfyui.service",
-    "/etc/systemd/system/comfyui.service.d/zz-localhost-only.conf",
     "/etc/systemd/system/ollama-preload.service",
     "/etc/systemd/system/ollama.service",
     "/etc/systemd/system/ollama.service.d/override.conf",

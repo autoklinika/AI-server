@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Minisforum UPS fail-safe client (QNAP NUT 2.7.4). Uses only Python stdlib."""
+import argparse
+import json
+import logging
+import os
+import socket
+import subprocess
+import sys
+import time
+
+HOST = "ups.example.invalid"  # replace with approved local UPS address
+PORT = 3493
+UPS = "qnapups"
+POLL_SEC = 2
+GRACE_SEC = 8
+LOG = logging.getLogger("ai-ups-protect")
+
+
+def nut_status():
+    result = {}
+    with socket.create_connection((HOST, PORT), timeout=2) as sock:
+        sock.settimeout(2)
+        for var in ("ups.status", "battery.charge"):
+            sock.sendall(("GET VAR %s %s\n" % (UPS, var)).encode("ascii"))
+            response = b""
+            while not response.endswith(b"\n") and len(response) < 1024:
+                chunk = sock.recv(256)
+                if not chunk:
+                    raise ConnectionError("QNAP NUT closed connection")
+                response += chunk
+            text = response.decode("utf-8", "replace").strip()
+            prefix = "VAR %s %s " % (UPS, var)
+            if not text.startswith(prefix):
+                raise ValueError("NUT unexpected response: " + text[:150])
+            value = text[len(prefix):]
+            if len(value) < 2 or value[0] != '"' or value[-1] != '"':
+                raise ValueError("NUT invalid value: " + text[:150])
+            result[var] = value[1:-1]
+    tokens = set(result["ups.status"].split())
+    if not tokens.intersection({"OL", "OB"}):
+        raise ValueError("UPS is missing OL/OB flag: " + result["ups.status"])
+    if {"OL", "OB"}.issubset(tokens):
+        raise ValueError("UPS contradictory flags: " + result["ups.status"])
+    try:
+        charge = int(result["battery.charge"])
+        if not (0 <= charge <= 100):
+            raise ValueError()
+    except ValueError as exc:
+        raise ValueError("UPS battery.charge invalid") from exc
+    return {"flags": tokens, "charge": charge}
+
+
+class Decision:
+    def __init__(self):
+        self.ob_since = None
+        self.action_requested = False
+        self.last_event = None
+
+    def step(self, now, sample=None, error=False):
+        if error:
+            # The network alone MUST NOT trigger a poweroff.
+            if self.ob_since is not None and now - self.ob_since >= GRACE_SEC:
+                return "SHUTDOWN_OB_THEN_NUT_LOST"
+            return "NUT_UNAVAILABLE"
+        flags = sample["flags"]
+        if "OL" in flags:
+            was_ob = self.ob_since is not None
+            self.ob_since = None
+            self.action_requested = False
+            return "AC_RESTORED" if was_ob else "ON_LINE"
+        if "OB" in flags:
+            if self.ob_since is None:
+                self.ob_since = now
+            if "LB" in flags or sample["charge"] <= 10:
+                return "SHUTDOWN_LOW_BATTERY"
+            if now - self.ob_since >= GRACE_SEC:
+                return "SHUTDOWN_PERSISTENT_OB"
+            return "ON_BATTERY"
+        return "UPS_INVALID"
+
+
+def action(mode, why):
+    if mode != "armed":
+        LOG.warning("OBSERVE_ONLY would request poweroff: %s", why)
+        return
+    LOG.critical("POWER_OFF requested: %s", why)
+    # systemd stops services and flushes filesystems before powering off.
+    cp = subprocess.run(["/usr/bin/systemctl", "poweroff", "--no-wall"],
+                        capture_output=True, text=True, timeout=8)
+    if cp.returncode:
+        LOG.critical("systemctl poweroff FAILED (%s): %s",
+                     cp.returncode, cp.stderr.strip())
+        raise RuntimeError("systemctl poweroff failed")
+
+
+def selftest():
+    def s(flags, charge=100):
+        return {"flags": set(flags.split()), "charge": charge}
+    def check(events, want):
+        d = Decision()
+        got = [d.step(now, obj, err) for now, obj, err in events]
+        assert got == want, "expected %s got %s" % (want, got)
+    check([(0,s("OL"),False),(2,s("OB"),False),(6,s("OB"),False),
+           (7,s("OL"),False)], ["ON_LINE","ON_BATTERY","ON_BATTERY","AC_RESTORED"])
+    check([(0,s("OB"),False),(4,s("OB"),False),(9,s("OB"),False)],
+          ["ON_BATTERY","ON_BATTERY","SHUTDOWN_PERSISTENT_OB"])
+    check([(0,None,True),(20,None,True)], ["NUT_UNAVAILABLE","NUT_UNAVAILABLE"])
+    check([(0,s("OB"),False),(3,None,True),(9,None,True)],
+          ["ON_BATTERY","NUT_UNAVAILABLE","SHUTDOWN_OB_THEN_NUT_LOST"])
+    check([(0,s("OB"),False),(1,s("OB LB",9),False)],
+          ["ON_BATTERY","SHUTDOWN_LOW_BATTERY"])
+    print("UPS_MONITOR_SELFTEST_PASS")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--probe", action="store_true")
+    parser.add_argument("--selftest", action="store_true")
+    parser.add_argument("--mode", choices=("observe", "armed"),
+                        default=os.environ.get("UPS_MODE", "observe"))
+    args = parser.parse_args()
+    if args.selftest:
+        selftest()
+        return
+    if args.probe:
+        print(json.dumps({"host":HOST, "ups":UPS,
+                          "status": sorted(nut_status()["flags"])}))
+        return
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+                        stream=sys.stdout)
+    LOG.info("AI UPS guardian started: host=%s UPS=%s mode=%s grace=%ss",
+             HOST, UPS, args.mode, GRACE_SEC)
+    decision = Decision()
+    while True:
+        try:
+            result = nut_status()
+            event = decision.step(time.monotonic(), result)
+        except Exception as exc:
+            event = decision.step(time.monotonic(), error=True)
+            if decision.last_event != event:
+                LOG.warning("NUT read error (no blind poweroff): %s", exc)
+        if event != decision.last_event:
+            LOG.warning("UPS event=%s", event) if event != "ON_LINE" else LOG.info("UPS event=%s", event)
+        decision.last_event = event
+        if event.startswith("SHUTDOWN_") and not decision.action_requested:
+            decision.action_requested = True
+            try:
+                action(args.mode, event)
+            except Exception:
+                LOG.exception("Unable to request poweroff; will retry")
+                decision.action_requested = False
+        time.sleep(POLL_SEC)
+
+
+if __name__ == "__main__":
+    main()

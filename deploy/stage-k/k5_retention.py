@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 
@@ -128,12 +129,23 @@ def prune_adapters(root: Path, tier: str, keep: int) -> list[str]:
     return expired
 
 
-def _prune_restore_evidence_root(root: Path, keep_weekly: int) -> list[str]:
+def _unwritable_dirs(path: Path) -> list[Path]:
+    """Inspect before deletion; never partially erase a known blocked tree."""
+    blocked = []
+    def onerror(exc: OSError) -> None:
+        raise exc
+    for current, dirs, files in os.walk(path, onerror=onerror, followlinks=False):
+        if (dirs or files) and not os.access(current, os.W_OK | os.X_OK):
+            blocked.append(Path(current))
+    return blocked
+
+
+def _prune_restore_evidence_root(root: Path, keep_weekly: int) -> tuple[list[str], list[str]]:
     if not root.is_dir():
-        return []
+        return [], []
     candidates: list[Path] = []
     for item in root.iterdir():
-        if not item.is_dir() or not (item / "PASS").is_file():
+        if item.is_symlink() or not item.is_dir() or not (item / "PASS").is_file():
             continue
         source = item / "source-backup.txt"
         if not source.is_file():
@@ -141,36 +153,64 @@ def _prune_restore_evidence_root(root: Path, keep_weekly: int) -> list[str]:
         if "/weekly/" in source.read_text(errors="replace"):
             candidates.append(item)
     candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
-    expired = candidates[keep_weekly:]
-    for item in expired:
+    removed, quarantined = [], []
+    for item in candidates[keep_weekly:]:
+        blocked = _unwritable_dirs(item)
+        if blocked:
+            # Only known legacy Qdrant root-owned test artifacts qualify.
+            # Preserve the entire evidence directory, including PASS/manifest.
+            storage = item / "qdrant-storage"
+            require(root.name == "restore-validation" and storage.is_dir()
+                    and not storage.is_symlink()
+                    and all(p.is_relative_to(storage) and p.stat().st_uid == 0
+                            for p in blocked),
+                    f"unexpected evidence permissions: {item}")
+            quarantine = root.parent / "retention-quarantine"
+            quarantine.mkdir(mode=0o700, exist_ok=True)
+            require(not quarantine.is_symlink() and quarantine.stat().st_uid == os.getuid()
+                    and quarantine.stat().st_dev == item.stat().st_dev,
+                    "invalid evidence quarantine")
+            destination = quarantine / item.name
+            require(not destination.exists() and not destination.is_symlink(),
+                    f"quarantine already exists: {destination}")
+            item.rename(destination)
+            quarantined.append(str(destination))
+            continue
         shutil.rmtree(item)
-    return [item.name for item in expired]
+        removed.append(item.name)
+    return removed, quarantined
 
 
-def prune_restore_evidence(keep_weekly: int) -> list[str]:
+def prune_restore_evidence(keep_weekly: int) -> tuple[list[str], list[str]]:
     roots = (
         Path("/srv/ai-data/backups/stage-k/restore-validation"),
         Path("/srv/ai-data/backups/stage-k/adapter-restore-validation"),
     )
-    removed: list[str] = []
+    removed, quarantined = [], []
     for root in roots:
-        removed.extend(_prune_restore_evidence_root(root, keep_weekly))
-    return removed
+        deleted, archived = _prune_restore_evidence_root(root, keep_weekly)
+        removed.extend(deleted)
+        quarantined.extend(archived)
+    return removed, quarantined
 
 
 def apply(root: Path, tier: str, keep: int, evidence_keep: int) -> dict[str, object]:
     require(root.name == "AI_Platform", "target root must be AI_Platform")
     require(tier in {"daily", "weekly"}, "retention only applies to automatic tiers")
+    k2 = prune_k2(root, tier, keep)
+    k3 = prune_k3(root, tier, keep)
+    adapters = prune_adapters(root, tier, keep)
+    removed, quarantined = prune_restore_evidence(evidence_keep) if tier == "weekly" else ([], [])
     return {
         "status": "PASS",
         "tier": tier,
         "keep": keep,
-        "removed_k2": prune_k2(root, tier, keep),
-        "removed_k3": prune_k3(root, tier, keep),
-        "removed_adapters": prune_adapters(root, tier, keep),
-        "removed_restore_evidence": (
-            prune_restore_evidence(evidence_keep) if tier == "weekly" else []
-        ),
+        "removed_k2": k2,
+        "removed_k3": k3,
+        "removed_adapters": adapters,
+        "removed_restore_evidence": removed,
+        "quarantined_restore_evidence": quarantined,
+        "physical_cleanup": "DEFERRED" if quarantined else "PASS",
         "canonical_pool_gc": "disabled",
         "manual_sets_touched": False,
         "secrets_sets_touched": False,

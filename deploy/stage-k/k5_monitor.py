@@ -122,33 +122,50 @@ def check() -> dict[str, object]:
 
     daily = load_json(STATUS_ROOT / "daily.json")
     weekly = load_json(STATUS_ROOT / "weekly.json")
+    verified_daily = load_json(STATUS_ROOT / "daily-backup.json")
+    verified_weekly = load_json(STATUS_ROOT / "weekly-backup.json")
+    verified_restore = load_json(STATUS_ROOT / "weekly-restore.json")
     pass_statuses = [
-        item for item in (daily, weekly)
+        item for item in (daily, weekly, verified_daily, verified_weekly)
         if item and item.get("status") == "PASS"
     ]
-    freshest_age: float | None = None
-    if pass_statuses:
-        ages = [
-            age_hours(item.get("completed_at"))
-            for item in pass_statuses
-        ]
-        ages = [value for value in ages if value is not None]
-        if ages:
-            freshest_age = min(ages)
+    ages = [age_hours(item.get("completed_at")) for item in pass_statuses]
+    ages = [value for value in ages if value is not None and value >= 0]
+    freshest_age = min(ages) if ages else None
+    backup_ok = freshest_age is not None and freshest_age <= MAX_BACKUP_AGE_HOURS
     if freshest_age is None:
         issues.append("no successful automatic backup status")
-    elif freshest_age > MAX_BACKUP_AGE_HOURS:
+    elif not backup_ok:
         issues.append(f"automatic backup stale: {freshest_age:.1f}h")
 
-    weekly_age: float | None = None
-    if not weekly or weekly.get("status") != "PASS":
+    restore_ages = [
+        age_hours(item.get("completed_at"))
+        for item in (weekly, verified_restore)
+        if item and item.get("status") == "PASS"
+    ]
+    restore_ages = [value for value in restore_ages if value is not None and value >= 0]
+    weekly_age = min(restore_ages) if restore_ages else None
+    restore_ok = weekly_age is not None and weekly_age <= MAX_WEEKLY_AGE_HOURS
+    if weekly_age is None:
         issues.append("weekly restore validation has no PASS")
-    else:
-        weekly_age = age_hours(weekly.get("completed_at"))
-        if weekly_age is None:
-            issues.append("weekly completion timestamp invalid")
-        elif weekly_age > MAX_WEEKLY_AGE_HOURS:
-            issues.append(f"weekly restore validation stale: {weekly_age:.1f}h")
+    elif not restore_ok:
+        issues.append(f"weekly restore validation stale: {weekly_age:.1f}h")
+
+    retention_failed = False
+    for name, cycle in (("daily", daily), ("weekly", weekly)):
+        if cycle and cycle.get("status") == "FAIL":
+            phase = cycle.get("phase", "unknown")
+            issues.append(f"{name} cycle failed: {phase}")
+            retention_failed |= phase == "retention"
+    quarantine = Path("/srv/ai-data/backups/stage-k/retention-quarantine")
+    pending_cleanup = sorted(p.name for p in quarantine.iterdir()) if quarantine.is_dir() else []
+    warnings = []
+    if pending_cleanup:
+        warnings.append("legacy Qdrant restore evidence quarantined; admin cleanup pending")
+    retention_state = "FAIL" if retention_failed else (
+        "DEFERRED_CLEANUP" if pending_cleanup else
+        "PASS" if weekly and weekly.get("status") == "PASS" else "UNKNOWN"
+    )
 
     free_bytes: int | None = None
     if mounted:
@@ -163,6 +180,11 @@ def check() -> dict[str, object]:
         "status": "PASS" if not issues else "FAIL",
         "checked_at": now().isoformat(),
         "issues": issues,
+        "warnings": warnings,
+        "phases": {"backup": "PASS" if backup_ok else "FAIL",
+                   "restore": "PASS" if restore_ok else "FAIL",
+                   "retention": retention_state},
+        "quarantined_restore_evidence": pending_cleanup,
         "mount": mount_detail,
         "freshest_backup_age_hours": (
             round(freshest_age, 3) if freshest_age is not None else None
@@ -190,7 +212,7 @@ def check() -> dict[str, object]:
             "Backup/DR monitor wykrył problem: " + "; ".join(issues[:3]),
         )
     elif not issues and previous.get("issue_digest"):
-        notify("COMPLETE", "Backup/DR monitor wrócił do stanu PASS.")
+        notify("COMPLETE", "Backup/DR monitor wrócił do stanu PASS." + (" Retencja: archiwum legacy Qdrant oczekuje na sprzątanie administratora." if pending_cleanup else ""))
 
     atomic_text(
         state_path,

@@ -1,83 +1,37 @@
-# AI Server
+# AI Platform — DIRECT-V2
 
-Lokalny Serwer AI dla wspólnej infrastruktury analitycznej **AI Bridge**.
-
-Pierwszym obsługiwanym systemem jest Workshop Ventilation Controller. W przyszłości ta sama platforma może obsługiwać również inne adaptery domenowe, np. CRT.
-
-## Nadrzędna zasada
+Lokalna platforma analityczna AI Bridge z jednym centralnym AI Gateway i Resource Managerem. Aktualna baza kodu jest odtwarzana z działającej produkcji, a nie z dawnych eksperymentalnych branchy.
 
 > **CM5 steruje systemem. Python przygotowuje dane. Qwen interpretuje dane. AI doradza, ale nigdy nie steruje wentylacją.**
 
-AI Server jest warstwą analityczną i integracyjną. Nie jest elementem wymaganym do bezpiecznego sterowania wentylacją.
+## Stan referencyjny — 2026-12-07
 
-## Stan produkcji — 20.10.2026
+- Jeden AI Gateway (port 11435), jeden RM, jedno aktywne zadanie GPU.
+- Natywny llama.cpp b12974 / 72a780e6a, prywatny router na loopback:11437. Ollama nie jest silnikiem wykonawczym; historyczne nazwy klientów Python i niektórych ścieżek magazynu wag są zachowane dla zgodności.
+- Qwen4 64k na Radeon oraz Qwen4 IQ2_XS 32k na RTX. Rezydencja warm RTX, jawny load/unload i kontrola własności procesów.
+- Vision/RADIO przez ten sam RM. Bez ComfyUI i dedykowanego generowania foto/wideo.
+- Hermes v0.23.6, Open WebUI 0.13.5, Magazyn, WVC, PostgreSQL, Qdrant 1.20.3, Stage K i globalna blokada UPS.
+- Multi-GPU pozostaje planem; nie aktywowano współbieżności wielu kart.
 
-- Jeden produkcyjny Gateway, jeden Resource Manager i jedna kolejka; cztery stany zasobu.
-- Qwen `qwen3.8:27b-p4-64k-gpu-p511`, ComfyUI oraz Vision RADIO współpracują przez istniejący RM.
-- Autostart i kolejność gotowości: **ComfyUI → Gateway/RM → Hermes**, odebrane po restarcie.
-- Pełny rzeczywisty cykl Ollama → RADIO → ComfyUI → Ollama po restarcie: **PASS, 56,198 s**; końcowo RM IDLE, modele wyładowane, bez wykrytych błędów GPU.
-- Telegram, Discord, PostgreSQL 18, Control Center i API: działają w odebranym zakresie.
-- Stage K: kopia i weryfikacja z 20.10 o 14:21 CEST PASS; bieżąca kontrola po restarcie PASS. Ponowienia backupu co 5 minut, maksymalnie trzy próby; daily o 02:30.
-- RADIO obsługuje na razie przypięty obraz kalibracyjny. Przyjmowanie zdjęć stanowiska jest osobnym etapem.
-- Globalne `GPU_REUSE_SAFE=NOT_VERIFIED` i N1=`NOT_ADMITTED` pozostają jawne; jeden cykl nie jest testem długotrwałej stabilności.
+## Właściwe punkty wejścia
 
-[Stan repozytorium i mapa PR-ów](docs/REPOSITORY_STATUS_2026-10-20_PL.md) · [Odbiór po restarcie](docs/reports/COMFYUI_POST_REBOOT_ACCEPTANCE_2026-10-20_PL.md) · [Stage K](docs/reports/STAGE_K_BACKUP_RECOVERY_2026-10-20_PL.md)
+| Obszar | Lokalizacja |
+|---|---|
+| Kod AI Bridge / Gateway / RM | [src/ai_bridge](src/ai_bridge) |
+| Wydanie DIRECT-V2, profile, szablony systemd i weryfikacja | [deploy/direct-v2/README.md](deploy/direct-v2/README.md) |
+| Zapis pochodzenia i sum kontrolnych | [deploy/direct-v2/source-manifest.json](deploy/direct-v2/source-manifest.json) |
+| Hermes, Open WebUI i integracja Magazynu | [integrations](integrations) |
+| Vision/RADIO | [deploy/vision-radio](deploy/vision-radio) |
+| Qdrant | [deploy/stage-j/docker-compose.qdrant.yml](deploy/stage-j/docker-compose.qdrant.yml) |
+| Backupy | [deploy/stage-k](deploy/stage-k) |
+| Kolejny projekt | [RM Multi-GPU V1 — ROADMAP](docs/rm-multigpu-v1/ROADMAP.md) |
 
-Historyczna konfiguracja sprzętu i benchmark z sierpnia są zachowane w [raporcie hosta](docs/reports/AI_SERVER_HOST_CONFIGURATION_AND_GPU_VALIDATION_2026-08-08_PL.md).
+## Odbiór i ograniczenia
 
-## Zdalna administracja
+Snapshot produkcyjny nie jest jeszcze pełną, samodzielnie odtwarzalną dystrybucją. Wagi, bazy, prywatna konfiguracja, klucze, usługi zewnętrzne i dane operatora nie trafiają do publicznego repozytorium.
 
-Z Windows 11:
+Pierwsza bramka DIRECT-V2: 165 zaliczonych testów CPU/mock oraz 27 podtestów. Pełny historyczny zestaw testów i dawne buildy Stage A–O wymagają uzgodnienia z nowym runtime; nie deklarujemy ich zaliczenia. Zobacz [raport zakresu](deploy/direct-v2/README.md).
 
-```powershell
-ssh harrypotter@192.168.1.55
-```
+Stare skrypty wdrożeniowe, testy Ollama/ComfyUI oraz dawne raporty pozostają dokumentacją historyczną. **Nie uruchamiać ich jako instalatora aktualnej produkcji.** Historyczny punkt odniesienia: [23dd598](https://github.com/autoklinika/AI-server/tree/23dd598b0c7225e84607ff8cf14f5da2f90591d7).
 
-Cockpit:
-
-```text
-https://192.168.1.55:9090
-```
-
-RDP/xrdp nie są częścią docelowej konfiguracji hosta.
-
-## Dokumentacja
-
-### Architektura docelowa po audycie 2026-09-19
-
-- [AI Platform — Architecture Index](docs/architecture/README.md)
-- [AI Platform — Target Architecture v1](docs/architecture/AI_PLATFORM_TARGET_ARCHITECTURE_V1_PL.md)
-- [AI Platform — Component Contracts v1](docs/architecture/AI_PLATFORM_COMPONENT_CONTRACTS_V1_PL.md)
-- [AI Platform — Migration Plan v1](docs/architecture/AI_PLATFORM_MIGRATION_PLAN_V1_PL.md)
-- [AI Server Architecture & Runtime Audit v1.2](docs/audit/AI_SERVER_ARCHITECTURE_RUNTIME_AUDIT_2026-09-19_PL.md)
-
-
-- [Hermes: Discord voice — konfiguracja, diagnoza i odtworzenie 12.09.2026](docs/HERMES_DISCORD_VOICE_2026-09-12_PL.md)
-
-### Architektura
-
-- [ADR-002 – Strategia analizy danych przez AI](docs/ADR-002_AI_ANALYSIS_STRATEGY_PL.md)
-- [ADR-003 – AI Bridge jako wspólna platforma pośrednicząca](docs/ADR-003_AI_BRIDGE_PLATFORM_ARCHITECTURE_PL.md)
-- [ADR-004 – Przechowywanie i retencja danych telemetrycznych](docs/ADR-004_TELEMETRY_STORAGE_AND_RETENTION_PL.md)
-
-### Kontrakty integracyjne
-
-- [Ventilation Telemetry API v1](docs/VENTILATION_TELEMETRY_API_V1_PL.md)
-- [Ventilation Telemetry Data Model v1](docs/VENTILATION_TELEMETRY_DATA_MODEL_V1_PL.md)
-
-### Raporty
-
-- [Raport inicjalizacji projektu](docs/AI_SERVER_PROJECT_INITIALIZATION_REPORT_PL.md)
-- [Konfiguracja hosta, zdalny dostęp i walidacja GPU – 08.08.2026](docs/reports/AI_SERVER_HOST_CONFIGURATION_AND_GPU_VALIDATION_2026-08-08_PL.md)
-
-## Zasady dalszych prac
-
-Kod produkcyjnego Gateway w tej gałęzi odpowiada 239 plikom manifestu odebranego overlay `vision-radio-5d9d267489609ccb`. Stage O na hoście nadal wskazuje `stage-o-28e3ea214660`; porządkowanie repozytorium nie przełącza usług.
-
-Eksperymenty N1–N5, SHARED/Multi-GPU i stare warianty Vision są zachowane w historycznych gałęziach i zamkniętych PR-ach. Nie należą do bieżącej implementacji produkcyjnej. Nowe funkcje wymagają osobnych zmian i właściwego odbioru.
-
-`main` pozostaje chroniony: zmiany trafiają przez PR i zielony `platform-ci`. Historyczne raporty Stage D–O zachowują status i datę z czasu ich sporządzenia; bieżące potwierdzenia wskazano powyżej.
-
-## Bezpieczeństwo
-
-Repozytorium nie może zawierać haseł, tokenów, kluczy ani innych sekretów. Dane uwierzytelniające do SSH, Cockpit i systemu operacyjnego pozostają wyłącznie na hoście/użytkowniku.
+Dalsze prace wychodzą z zaakceptowanego snapshotu bieżącej produkcji. Przed zmianą komponentu sprawdzamy, czy istniejący komponent lub producent już realizuje tę funkcję. Nie tworzymy równoległego RM ani nie przywracamy starych eksperymentów.

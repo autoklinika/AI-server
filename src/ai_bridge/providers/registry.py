@@ -129,9 +129,6 @@ def local_descriptor_registry(node_id: str = "ai-node-01", *, vision: bool = Fal
         CapabilityDescriptor(capability_id="text-generation", provider_types=("llm",)),
         CapabilityDescriptor(capability_id="structured-generation", provider_types=("llm",)),
         CapabilityDescriptor(capability_id="embeddings", provider_types=("llm",)),
-        CapabilityDescriptor(capability_id="image-generation", provider_types=("media-generation",)),
-        CapabilityDescriptor(capability_id="image-edit", provider_types=("media-generation",)),
-        CapabilityDescriptor(capability_id="video-generation", provider_types=("media-generation",)),
         CapabilityDescriptor(capability_id="tools", provider_types=("agent",)),
         CapabilityDescriptor(capability_id="streaming", provider_types=("llm", "agent")),
         CapabilityDescriptor(capability_id="external-reservation", provider_types=()),
@@ -147,7 +144,7 @@ def local_descriptor_registry(node_id: str = "ai-node-01", *, vision: bool = Fal
             capabilities=tuple(c.capability_id for c in capabilities
                                if provider_type in c.provider_types),
         ) for provider_id, provider_type in (
-            ("ollama-local", "llm"), ("comfyui-local", "media-generation"),
+            ("llama-cpp-local", "llm"),
             ("hermes-local", "agent"),
         ) + ((("vision-local", "vision"),) if vision else ())),
     )

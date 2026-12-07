@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 import json
 import logging
 
+import anyio
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -24,9 +25,11 @@ from .resource_leases import (
     ResourceLeaseRegistry,
 )
 from .residency import GPUResidency, ResidencyError
+from .native import NativeModels
+from .native_contract import (translate, restore_model, legacy_result, stream_response,
+                              prepare_embeddings, EmbeddingInputError)
 from .engine_lifecycle import EngineLifecycleError, lifecycle_for
-from .comfy_process import resume_stopped_managed_comfy
-from .scheduler import PriorityScheduler, SchedulerQueueFull, SchedulerTicket
+from .scheduler import PriorityScheduler, SchedulerQueueFull, SchedulerTicket, power_failure_active
 
 
 LOGGER = logging.getLogger(__name__)
@@ -34,13 +37,56 @@ _PRIORITY_HEADER = "x-ai-priority"
 _SOURCE_HEADER = "x-ai-source"
 _RESOURCE_LEASE_HEADER = "x-ai-resource-lease"
 _RESOURCE_LEASE_RELEASE_HEADER = "x-ai-resource-lease-release"
-_REQUEST_HEADER_ALLOWLIST = {"accept", "authorization", "content-type"}
+_REQUEST_HEADER_ALLOWLIST = {"accept", "content-type"}
 _RESPONSE_HEADER_ALLOWLIST = {
     "cache-control",
     "content-encoding",
     "content-type",
     "x-request-id",
 }
+
+
+class _FinalizingStreamingResponse(StreamingResponse):
+    """Keep cleanup owned by the response, even if iteration never starts."""
+
+    def __init__(self, *args, finish, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.finish = finish
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Starlette has joined its disconnect/stream task group here. The
+            # iterator may be suspended at yield or have never been entered.
+            await self.finish()
+
+
+class _CleanupStream(httpx.AsyncByteStream):
+    """httpx also closes at raw EOF, before the response's finalizer runs."""
+
+    def __init__(self, stream, timeout):
+        self.stream, self.timeout = stream, timeout
+        self.deadline = None
+        self.error = None
+
+    def __aiter__(self):
+        return self.stream.__aiter__()
+
+    def remaining(self):
+        if self.deadline is None:
+            self.deadline = anyio.current_time() + self.timeout
+        return max(0, self.deadline - anyio.current_time())
+
+    async def aclose(self):
+        try:
+            with anyio.fail_after(self.remaining(), shield=True):
+                await self.stream.aclose()
+        except BaseException as exc:
+            # httpx sets is_closed BEFORE awaiting stream.aclose(). A later
+            # context exit can be a no-op even though the close was interrupted.
+            self.error = exc
+            raise
 
 
 def _parse_priority(request: Request, default: int) -> int:
@@ -150,13 +196,17 @@ def create_gateway_app(
     settings: Settings | None = None,
     *,
     upstream_transport: httpx.AsyncBaseTransport | None = None,
-    residency_transport: httpx.AsyncBaseTransport | None = None,
     platform_provider=None,
     platform_policy=None,
     knowledge_runtime_factory=None,
     vision_executor=None,
 ) -> FastAPI:
     resolved = settings or get_settings()
+    if resolved.gateway_max_concurrency != 1:
+        raise RuntimeError("native router requires the existing exclusive single-slot RM")
+    if resolved.gateway_native_url != "http://127.0.0.1:11437":
+        raise RuntimeError("native backend must use private loopback port 11437")
+    models = None  # Read deployment configuration only during service startup.
     if vision_executor is None and resolved.gateway_vision_radio_enabled:
         if resolved.gateway_max_concurrency != 1:
             raise RuntimeError("RADIO requires the existing exclusive single-slot RM")
@@ -174,7 +224,7 @@ def create_gateway_app(
         or local_accelerator_registry(resolved.node_id, vision=vision_executor is not None)
     )
     accelerator_registry.validate_references(registry)
-    upstream_provider = registry.provider("ollama-local")
+    upstream_provider = registry.provider("llama-cpp-local")
     scheduler = PriorityScheduler(
         max_concurrency=resolved.gateway_max_concurrency,
         max_queue_size=resolved.gateway_max_queue_size,
@@ -188,6 +238,17 @@ def create_gateway_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        nonlocal models
+        models = NativeModels(resolved.gateway_native_models)
+        warm = resolved.gateway_native_keep_warm_model
+        if warm is not None:
+            if resolved.gateway_max_concurrency != 1 or not any(
+                    m.get("native_id") == warm and m.get("kind") == "chat" and m.get("enabled") is True
+                    for m in models.models.values()):
+                raise RuntimeError("warm residency requires one admitted slot and an enabled chat model")
+        key = resolved.gateway_native_key_file.read_text().strip()
+        if len(key) < 32 or any(char.isspace() for char in key):
+            raise RuntimeError("native API credential is invalid")
         timeout = httpx.Timeout(
             connect=resolved.gateway_connect_timeout_seconds,
             read=resolved.gateway_upstream_timeout_seconds,
@@ -195,23 +256,24 @@ def create_gateway_app(
             pool=resolved.gateway_connect_timeout_seconds,
         )
         async with httpx.AsyncClient(
-            base_url=resolved.ollama_url.rstrip("/"),
+            base_url=resolved.gateway_native_url,
+            headers={"Authorization": "Bearer " + key},
             timeout=timeout,
             transport=upstream_transport,
             trust_env=False,
-        ) as client, httpx.AsyncClient(
-            base_url=resolved.gateway_comfy_url.rstrip("/"), timeout=10,
-            transport=residency_transport, trust_env=False,
-        ) as comfy:
-            residency = GPUResidency(client, comfy, resolved.gateway_gpu_marker,
+        ) as client:
+            residency = GPUResidency(client, resolved.gateway_gpu_marker,
                                      timeout=resolved.gateway_gpu_transition_timeout,
-                                     idle_reserve_bytes=resolved.gateway_comfy_idle_reserve_bytes,
-                                     resume_comfy=(resume_stopped_managed_comfy if residency_transport is None else None))
+                                     native_cgroup=resolved.gateway_native_cgroup,
+                                     native_executable=resolved.gateway_native_executable,
+                                     keep_warm_model=warm)
             resource_leases.residency = residency
-            scheduler.admission_blocked = residency.state == "blocked"
+            scheduler.admission_blocked = residency.state == "blocked" or resolved.gateway_maintenance
+            scheduler.release_guard = residency.release_safe
             from ai_bridge.platform.provider import GatewayLLMAdapter
             app.state.platform_provider = platform_provider or GatewayLLMAdapter(
-                client, resolved.ollama_model, resolved.node_id, resolved.gateway_health_timeout_seconds
+                client, resolved.ollama_model, resolved.node_id, resolved.gateway_health_timeout_seconds,
+                residency=residency, models=models
             )
             app.state.upstream = client
             app.state.scheduler = scheduler
@@ -250,6 +312,20 @@ def create_gateway_app(
                     await reaper_task
                 except asyncio.CancelledError:
                     pass
+                # Normal systemd stop must release a deliberately retained model.
+                # A crash or uncertain cleanup retains the existing durable fence.
+                if residency.native_resident is not None and not residency.native_active and residency.state == "llm":
+                    scheduler.admission_blocked = True
+                    try:
+                        with anyio.fail_after(min(30.0, resolved.gateway_gpu_transition_timeout), shield=True):
+                            snapshot = await scheduler.snapshot()
+                            leases = await resource_leases.snapshot()
+                            if snapshot["active_count"] or snapshot["queued_count"] or leases["lease_count"]:
+                                raise ResidencyError("shutdown ownership not idle")
+                            await residency.unload_native()
+                    except BaseException as exc:
+                        residency.cleanup_failed("warm_shutdown", exc)
+                        LOGGER.error("Warm model shutdown blocked type=%s", type(exc).__name__)
 
     app = FastAPI(
         title="AI Gateway",
@@ -259,6 +335,30 @@ def create_gateway_app(
         ),
         lifespan=lifespan,
     )
+
+    # Reject new GPU/LLM admissions while UPS is unverified/on battery.
+    # Keep reads, status, heartbeats and lease releases available.
+    _UPS_REJECT_PATHS = {
+        "/resource/leases", "/api/chat", "/api/generate",
+        "/api/embed", "/api/embeddings", "/v1/chat/completions",
+        "/v1/embeddings", "/clients/ventilation/api/chat",
+        "/clients/ventilation/v1/chat/completions",
+        "/clients/hermes/v1/chat/completions",
+        "/clients/hermes/v1/embeddings",
+        "/clients/magazyn-rtx/v1/chat/completions",
+    }
+
+    @app.middleware("http")
+    async def ups_power_failure_gate(request: Request, call_next):
+        if resolved.gateway_maintenance and request.method == "POST":
+            return JSONResponse(status_code=503, content={"error": "maintenance"})
+        if (request.method == "POST" and
+                request.url.path in _UPS_REJECT_PATHS and
+                power_failure_active()):
+            return JSONResponse(status_code=503,
+                                headers={"Retry-After": "15"},
+                                content={"error": "ups_power_failure"})
+        return await call_next(request)
 
     async def queue_full_response() -> JSONResponse:
         snapshot = await scheduler.snapshot()
@@ -275,26 +375,8 @@ def create_gateway_app(
     async def proxy_direct(request: Request, upstream_path: str) -> Response:
         if (request.method, upstream_path) not in DIRECT_READS:
             raise HTTPException(status_code=400, detail="admission required")
-        client: httpx.AsyncClient = request.app.state.upstream
-        try:
-            upstream = await client.request(
-                request.method,
-                upstream_path,
-                content=await request.body(),
-                headers=_forward_request_headers(request),
-            )
-        except httpx.RequestError as exc:
-            LOGGER.warning(
-                "AI Gateway upstream unavailable path=%s error=%s",
-                upstream_path,
-                type(exc).__name__,
-            )
-            return JSONResponse(status_code=502, content={"error": "ollama_unavailable"})
-        return Response(
-            content=upstream.content,
-            status_code=upstream.status_code,
-            headers=_forward_response_headers(upstream),
-        )
+        # Do not expose native management/status args or private canonical IDs.
+        return JSONResponse(models.inventory(legacy=upstream_path == "/api/tags"))
 
     async def leased_ticket(
         request: Request, workload: WorkloadBinding,
@@ -341,7 +423,10 @@ def create_gateway_app(
         *,
         default_priority: int,
         default_source: str,
+        native_profile: str | None = None,
     ) -> Response:
+        if scheduler.admission_blocked:
+            return JSONResponse(status_code=503, content={"error": "admission_blocked"})
         body = await request.body()
         body, class_priority, semantic = _consume_priority_class(body, default_priority)
         if default_source == "ventilation":
@@ -356,6 +441,14 @@ def create_gateway_app(
             workload=(workload,),
         )
         client: httpx.AsyncClient = request.app.state.upstream
+        original_path = upstream_path
+        try:
+            upstream_path, payload, public_model, legacy = translate(upstream_path, json.loads(body), models, profile=native_profile)
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(status_code=400, detail="unsupported model or request controls; see native model decisions") from None
+        if payload.get("stream") is True and legacy:
+            payload["stream_options"] = {"include_usage": True}
+        body = json.dumps(payload).encode()
         lease_id, ticket, release_after, lease_error = await leased_ticket(request, workload)
         if lease_error is not None:
             return lease_error
@@ -365,17 +458,55 @@ def create_gateway_app(
             except SchedulerQueueFull:
                 return await queue_full_response()
 
+        cleanup_started = False
+        stream_context = None
+        cleanup_stream = None
+        stream_open = False
+        body_iterator = None
+        upstream_terminal = False
+
+        def terminal():
+            nonlocal upstream_terminal
+            upstream_terminal = True
+
         async def finish(state: JobLifecycle) -> None:
-            await lifecycle_for(workload.provider).release(resource_leases.residency)
-            if lease_id:
-                # The lease describes the reservation, not each provider call.
-                await resource_leases.end_use(lease_id, release=release_after)
-            else:
-                await scheduler.release(ticket, state=state)
+            nonlocal cleanup_started
+            if cleanup_started:
+                return
+            cleanup_started = True
+            phase = "iterator_close"
+            try:
+                # AnyIO disconnect uses level cancellation: asyncio.shield
+                # alone would leave the caller cancelled and cleanup detached.
+                # One deadline covers close, verified unload and RM release.
+                timeout = (cleanup_stream.remaining() if cleanup_stream is not None
+                           else resolved.gateway_gpu_transition_timeout)
+                with anyio.fail_after(timeout, shield=True):
+                    if body_iterator is not None:
+                        await body_iterator.aclose()
+                    phase = "upstream_close"
+                    if stream_open:
+                        await stream_context.__aexit__(None, None, None)
+                        if cleanup_stream.error is not None:
+                            raise cleanup_stream.error
+                    phase = "native_cleanup"
+                    await resource_leases.residency.finish_native(
+                        successful=upstream_terminal and state in (JobLifecycle.COMPLETED, JobLifecycle.CANCELLED))
+                    phase = "ownership_release"
+                    if lease_id:
+                        # The lease describes the reservation, not each provider call.
+                        await resource_leases.end_use(lease_id, release=release_after)
+                    else:
+                        await scheduler.release(ticket, state=state)
+            except BaseException as exc:
+                scheduler.admission_blocked = True
+                resource_leases.residency.cleanup_failed(phase, exc)
+                LOGGER.error("Native cleanup blocked phase=%s type=%s", phase, type(exc).__name__)
+                raise
 
         def unavailable() -> Response:
             LOGGER.warning("AI Gateway upstream unavailable path=%s", upstream_path)
-            return JSONResponse(status_code=502, content={"error": "ollama_unavailable"},
+            return JSONResponse(status_code=502, content={"error": "native_unavailable"},
                                 headers=_diagnostic_headers(ticket))
 
         # Uncertain preparation retains the scheduler ticket and prevents
@@ -383,6 +514,7 @@ def create_gateway_app(
         try:
             adapter = lifecycle_for(workload.provider)
             await adapter.prepare(resource_leases.residency)
+            await resource_leases.residency.load_native(payload["model"])
         except BaseException:
             scheduler.admission_blocked = True
             resource_leases.residency.state = "blocked"
@@ -398,12 +530,33 @@ def create_gateway_app(
                 if not lease_id:
                     await scheduler.mark_running(ticket.job_id, provider=upstream_provider.provider_id,
                                                  node=upstream_provider.node_id)
+                if upstream_path == "/v1/embeddings":
+                    # Native tokenization must hold the same admitted BGE model
+                    # and the same cleanup guard as inference, including errors.
+                    payload = await prepare_embeddings(
+                        client, payload, models.resolve(public_model, embeddings=True))
+                    body = json.dumps(payload).encode()
                 upstream = await client.request(
                     request.method, upstream_path, content=body,
                     headers=_forward_request_headers(request),
                 )
                 if upstream.is_error:
                     state = JobLifecycle.FAILED
+                elif upstream_path == "/v1/chat/completions":
+                    # Retain only after a syntactically terminal native response.
+                    try:
+                        choices = upstream.json()["choices"]
+                        if len(choices) == 1 and isinstance(choices[0]["message"], dict) and choices[0].get("finish_reason"):
+                            terminal()
+                    except (ValueError, KeyError, TypeError, IndexError):
+                        pass
+            except EmbeddingInputError as exc:
+                state = JobLifecycle.FAILED
+                return JSONResponse(status_code=400, content={"error": str(exc)},
+                                    headers=_diagnostic_headers(ticket))
+            except httpx.HTTPStatusError:
+                state = JobLifecycle.FAILED
+                return unavailable()
             except asyncio.CancelledError:
                 state = JobLifecycle.CANCELLED
                 raise
@@ -417,7 +570,12 @@ def create_gateway_app(
                 await finish(state)
             headers = _forward_response_headers(upstream)
             headers.update(_diagnostic_headers(ticket))
-            return Response(content=upstream.content, status_code=upstream.status_code, headers=headers)
+            if upstream.is_error:
+                return JSONResponse({"error": "native_request_failed"}, status_code=upstream.status_code, headers=_diagnostic_headers(ticket))
+            data = upstream.json()
+            data = (legacy_result(data, public_model, embedding=upstream_path == "/v1/embeddings",
+                                  singular=original_path == "/api/embeddings") if legacy else restore_model(data, public_model))
+            return JSONResponse(data, headers=_diagnostic_headers(ticket))
 
         stream_context = client.stream(
             request.method, upstream_path, content=body,
@@ -428,6 +586,9 @@ def create_gateway_app(
                 await scheduler.mark_running(ticket.job_id, provider=upstream_provider.provider_id,
                                              node=upstream_provider.node_id)
             upstream = await stream_context.__aenter__()
+            stream_open = True
+            cleanup_stream = _CleanupStream(upstream.stream, resolved.gateway_gpu_transition_timeout)
+            upstream.stream = cleanup_stream
         except asyncio.CancelledError:
             await finish(JobLifecycle.CANCELLED)
             raise
@@ -438,10 +599,17 @@ def create_gateway_app(
             await finish(JobLifecycle.FAILED)
             raise
 
+        if upstream.is_error:
+            await finish(JobLifecycle.FAILED)
+            return JSONResponse({"error": "native_request_failed"}, status_code=upstream.status_code,
+                                headers=_diagnostic_headers(ticket))
+
+        outcome = JobLifecycle.CANCELLED
+
         async def iterator():
-            outcome = JobLifecycle.FAILED if upstream.is_error else JobLifecycle.COMPLETED
+            nonlocal outcome
             try:
-                async for chunk in upstream.aiter_raw():
+                async for chunk in stream_response(upstream, public_model, legacy, on_terminal=terminal):
                     yield chunk
             except (asyncio.CancelledError, GeneratorExit):
                 outcome = JobLifecycle.CANCELLED
@@ -449,46 +617,45 @@ def create_gateway_app(
             except BaseException:
                 outcome = JobLifecycle.FAILED
                 raise
-            finally:
-                try:
-                    await stream_context.__aexit__(None, None, None)
-                except asyncio.CancelledError:
-                    outcome = JobLifecycle.CANCELLED
-                    raise
-                except BaseException:
-                    if outcome == JobLifecycle.COMPLETED:
-                        outcome = JobLifecycle.FAILED
-                    raise
-                finally:
-                    await finish(outcome)
+            else:
+                outcome = JobLifecycle.COMPLETED
 
-        headers = _forward_response_headers(upstream)
-        headers.update(_diagnostic_headers(ticket))
-        return StreamingResponse(iterator(), status_code=upstream.status_code, headers=headers)
+        try:
+            headers = _forward_response_headers(upstream)
+            headers.update(_diagnostic_headers(ticket))
+            headers.pop("content-encoding", None)
+            headers["content-type"] = "application/x-ndjson" if legacy else "text/event-stream"
+            body_iterator = iterator()
+            return _FinalizingStreamingResponse(body_iterator, status_code=upstream.status_code,
+                                               headers=headers, finish=lambda: finish(outcome))
+        except BaseException:
+            await finish(JobLifecycle.FAILED)
+            raise
 
     @app.get("/health")
     async def health(request: Request) -> dict[str, object]:
         client: httpx.AsyncClient = request.app.state.upstream
         try:
             upstream = await client.get(
-                "/api/tags",
+                "/models",
                 timeout=resolved.gateway_health_timeout_seconds,
             )
-            ollama = "ok" if upstream.is_success else f"http_{upstream.status_code}"
+            native = "ok" if upstream.is_success else f"http_{upstream.status_code}"
         except httpx.RequestError:
-            ollama = "unavailable"
+            native = "unavailable"
         snapshot = await scheduler.snapshot()
         residency = resource_leases.residency.snapshot()
         accelerator_state = accelerator_state_snapshot(
             accelerator_registry, residency
         )
         return {
-            "status": "ok" if ollama == "ok" and not scheduler.admission_blocked else "degraded",
+            "status": "ok" if native == "ok" and not scheduler.admission_blocked else "degraded",
             "gpu_residency": residency,
             "resource_manager": resource_manager_snapshot(snapshot, residency, engines,
                 activity=resource_leases.engine_activity()),
             "accelerators": accelerator_state,
-            "ollama": ollama,
+            "llama_cpp": native,
+            "maintenance": resolved.gateway_maintenance,
             "scheduler": snapshot,
         }
 
@@ -505,6 +672,8 @@ def create_gateway_app(
             accelerator_registry, resource_leases.residency.snapshot()
         )
         snapshot["resource_leases"] = await resource_leases.snapshot()
+        snapshot["rtx_embedding_route"] = {"enabled": models.models["bge-m3:latest"]["enabled"],
+                                           "model": "bge-m3", "runtime": "llama-cpp"}
         snapshot["registry"] = registry.snapshot()
         return snapshot
 
@@ -645,6 +814,27 @@ def create_gateway_app(
             default_priority=resolved.gateway_priority_normal,
             default_source="ollama-native",
         )
+
+    @app.get("/clients/ventilation/v1/models")
+    async def ventilation_models(request: Request) -> Response:
+        return await proxy_direct(request, "/v1/models")
+
+    @app.post("/clients/ventilation/v1/chat/completions")
+    async def ventilation_native_chat(request: Request) -> Response:
+        return await proxy_scheduled(request, "/v1/chat/completions",
+                                     default_priority=resolved.gateway_priority_ventilation,
+                                     default_source="ventilation")
+
+    @app.post("/clients/magazyn-rtx/v1/chat/completions")
+    async def magazyn_rtx_chat(request: Request) -> Response:
+        # Same public OCR alias, explicitly bound to its RTX/4096 preset.
+        # This UI already owns a reservation; never acquire a second ticket.
+        if not (request.headers.get(_RESOURCE_LEASE_HEADER) or "").strip():
+            raise HTTPException(status_code=400, detail="RTX OCR requires an existing RM lease")
+        return await proxy_scheduled(request, "/v1/chat/completions",
+                                     default_priority=resolved.gateway_priority_normal,
+                                     default_source="magazyn-ecu-rtx-on-demand",
+                                     native_profile="rtx")
 
     @app.post("/clients/ventilation/api/chat")
     async def ventilation_ollama_chat(request: Request) -> Response:

@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Non-authoritative UPS -> RM admission gate. Never issues shutdown commands.
+
+The existing ai-ups-protect.service remains the sole poweroff authority.
+Missing/invalid NUT readings hold new RM work; do not touch running tasks.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+from pathlib import Path
+import socket
+import tempfile
+import time
+
+HOST = "ups.example.invalid"  # replace with approved local UPS address
+PORT = 3493
+UPS = "qnapups"
+MARKER = Path(os.environ.get("AI_UPS_RM_MARKER", "/run/ai-ups-rm/power_failure"))
+POLL_SECONDS = 2
+LOG = logging.getLogger("ai-ups-rm")
+
+
+def nut_snapshot():
+    data = {}
+    with socket.create_connection((HOST, PORT), timeout=2) as sock:
+        sock.settimeout(2)
+        for key in ("ups.status", "battery.charge"):
+            sock.sendall(("GET VAR %s %s\n" % (UPS, key)).encode("ascii"))
+            line = bytearray()
+            while not line.endswith(b"\n") and len(line) < 1024:
+                part = sock.recv(256)
+                if not part:
+                    raise ConnectionError("NUT closed connection")
+                line.extend(part)
+            response = line.decode("utf-8", "replace").strip()
+            prefix = "VAR %s %s " % (UPS, key)
+            if not response.startswith(prefix):
+                raise ValueError("invalid NUT response")
+            value = response[len(prefix):]
+            if len(value) < 2 or value[0] != '"' or value[-1] != '"':
+                raise ValueError("invalid NUT quoting")
+            data[key] = value[1:-1]
+    flags = set(data["ups.status"].split())
+    if ("OL" in flags) == ("OB" in flags):
+        raise ValueError("ambiguous UPS line/battery flags")
+    charge = int(data["battery.charge"])
+    if not 0 <= charge <= 100:
+        raise ValueError("invalid battery charge")
+    return {"flags": flags, "charge": charge}
+
+
+def classify(sample=None, error=False):
+    if error or sample is None:
+        return "UPS_UNAVAILABLE"
+    flags = sample["flags"]
+    if "OB" in flags and "OL" not in flags:
+        return "POWER_FAILURE"
+    if "OL" in flags and "OB" not in flags:
+        return "ON_LINE"
+    return "UPS_UNAVAILABLE"
+
+
+def set_gate(marker: Path, state: str):
+    if state == "ON_LINE":
+        marker.unlink(missing_ok=True)
+    else:
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        if not marker.is_file():
+            # No secrets, just a status; readable by RM running as non-root.
+            with marker.open("x", encoding="ascii") as out:
+                out.write(state + "\n")
+            marker.chmod(0o644)
+    return marker.is_file()
+
+
+def selftest():
+    with tempfile.TemporaryDirectory(prefix="ups-rm-selftest-") as work:
+        marker = Path(work) / "power_failure"
+        scenarios = [
+            ("missing_NUT", classify(error=True), True),
+            ("on_battery", classify({"flags": {"OB"}, "charge": 90}), True),
+            ("back_on_line", classify({"flags": {"OL", "CHRG"}, "charge": 95}), False),
+            ("short_outage", classify({"flags": {"OB"}, "charge": 94}), True),
+            ("restored", classify({"flags": {"OL"}, "charge": 95}), False),
+        ]
+        for label, event, expected in scenarios:
+            got = set_gate(marker, event)
+            assert got is expected, (label, got, expected)
+            print("PASS", label, event)
+    print("UPS_RM_COORDINATOR_SELFTEST_PASS; ZERO_PRODUCTION_CHANGES")
+
+
+def monitor():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # Fail closed until we have a verified ON_LINE observation.
+    set_gate(MARKER, "UPS_UNAVAILABLE")
+    previous = None
+    while True:
+        try:
+            snapshot = nut_snapshot()
+            event = classify(snapshot)
+        except Exception as exc:
+            event = "UPS_UNAVAILABLE"
+            if event != previous:
+                LOG.warning("NUT invalid/unreachable: %s", type(exc).__name__)
+        gated = set_gate(MARKER, event)
+        if event != previous:
+            LOG.warning("UPS_RM_EVENT=%s admission_blocked=%s", event, gated)
+        previous = event
+        time.sleep(POLL_SECONDS)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--selftest", action="store_true")
+    parser.add_argument("--probe", action="store_true")
+    args = parser.parse_args()
+    if args.selftest:
+        selftest()
+    elif args.probe:
+        snapshot = nut_snapshot()
+        print(json.dumps({"ups": UPS, "host": HOST, "flags": sorted(snapshot["flags"]),
+                          "charge": snapshot["charge"]}))
+    else:
+        monitor()
+
+
+if __name__ == "__main__":
+    main()

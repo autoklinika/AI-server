@@ -4,6 +4,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import uuid
+
+from .native import model_states, router_identity, resident_identity, wait_unloaded
+from .scheduler import power_failure_active
 from pathlib import Path
 
 import httpx
@@ -15,21 +19,29 @@ class ResidencyError(RuntimeError):
 
 
 class GPUResidency:
-    def __init__(self, ollama: httpx.AsyncClient, comfy: httpx.AsyncClient,
-                 marker: Path, *, timeout: float = 90, poll: float = .25, idle_reserve_bytes: int = 0,
-                 require_comfy_extension: bool = True, resume_comfy=None):
-        self.ollama, self.comfy = ollama, comfy
+    def __init__(self, native: httpx.AsyncClient,
+                 marker: Path, *, timeout: float = 90, poll: float = .25,
+                 native_cgroup=None, native_executable=None,
+                 keep_warm_model: str | None = None):
+        self.native = native
         self.marker, self.timeout, self.poll = marker, timeout, poll
-        self._model_observations = {"ollama": None, "comfyui": None}
-        self.idle_reserve_bytes = idle_reserve_bytes
-        self.require_comfy_extension = require_comfy_extension
-        self.resume_comfy = resume_comfy
+        self._model_observations = {"llama-cpp": None}
         self.state = "blocked" if marker.exists() else "llm"
         self.cleanup_evidence = None
+        self.native_cgroup, self.native_executable = native_cgroup, native_executable
+        self.native_active = False
+        self._marker_token = None
+        self._router_identity = None
+        self.keep_warm_model = keep_warm_model
+        self.native_resident = None
+        self._resident_identity = None
 
     def snapshot(self):
         return {"state": self.state, "recovery_required": self.state == "blocked",
-                "cleanup_evidence": self.cleanup_evidence}
+                "cleanup_evidence": self.cleanup_evidence,
+                "native_model": self.native_resident,
+                "native_inference_active": self.native_active,
+                "native_warm": self.state == "llm" and self.native_resident is not None and not self.native_active}
 
     def evidence_snapshot(self):
         """Diagnostic facts only; never consumed by admission or release.
@@ -55,8 +67,7 @@ class GPUResidency:
                     }),
                 }
                 for runtime, source in (
-                    ("ollama", "ollama:/api/ps"),
-                    ("comfyui", "comfyui:/ai-platform/residency"),
+                    ("llama-cpp", "llama-cpp:/models"),
                 )
                 for observation in (self._model_observations[runtime],)
             },
@@ -74,35 +85,185 @@ class GPUResidency:
         observation["observed_at"] = datetime.now(timezone.utc).isoformat()
         if not isinstance(payload, dict):
             return
-        if runtime == "ollama":
-            models = payload.get("models")
-            if not isinstance(models, list) or any(
-                not isinstance(model, dict) or not isinstance(model.get("name"), str)
-                or not model["name"] for model in models
-            ):
-                return
-            unloaded = not models
-        else:
-            if (type(payload.get("schema_version")) is not int
-                    or payload["schema_version"] != 1
-                    or any(type(payload.get(key)) is not int or payload[key] < 0
-                           for key in ("loaded_models", "queue_running", "queue_pending"))
-                    or type(payload.get("cleanup_pending")) is not bool):
-                return
-            unloaded = payload["loaded_models"] == 0
-            observation["cleanup_pending"] = payload["cleanup_pending"]
+        if runtime != "llama-cpp":
+            return
+        try:
+            unloaded = all(value == "unloaded" for value in model_states(payload).values())
+        except (KeyError, TypeError, ValueError):
+            return
         observation.update(status="OBSERVED", models_unloaded=unloaded)
 
     def _dirty(self):
+        # Never overwrite an earlier fence (including the exact P06 marker).
+        if self._marker_token is not None:
+            if self.marker.read_text() != self._marker_token:
+                raise ResidencyError("residency marker changed")
+            return
         self.marker.parent.mkdir(parents=True, exist_ok=True)
-        with self.marker.open("w") as stream:
-            stream.write("GPU ownership uncertain; verify workers stopped and both providers free before recovery.\n")
+        token = "GPU ownership uncertain; DIRECT-V2 " + uuid.uuid4().hex + "\n"
+        with self.marker.open("x") as stream:
+            stream.write(token)
             stream.flush()
             os.fsync(stream.fileno())
+        self._marker_token = token
+        self._sync_marker_directory()
+
+    def _sync_marker_directory(self):
+        fd = os.open(self.marker.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def _clean(self):
+        if self._marker_token is None or self.marker.read_text() != self._marker_token:
+            raise ResidencyError("residency recovery requires supervisor")
+        self.marker.unlink()
+        self._sync_marker_directory()
+        self._marker_token = None
+
+    def release_safe(self):
+        if self.state == "blocked" or self.native_active:
+            return False
+        if self.native_resident is not None:
+            # A warm resident is known ownership, not a free GPU. The same
+            # crash fence must persist until verified physical unload.
+            try:
+                if self._marker_token is None or self.marker.read_text() != self._marker_token:
+                    raise ResidencyError("warm ownership fence changed")
+            except (OSError, ResidencyError) as exc:
+                self.cleanup_failed("warm_release_guard", exc)
+                return False
+        return True
+
+    def cleanup_failed(self, phase, exc):
+        """Synchronous failure fence; never preserve an older success as proof."""
+        self.state = "blocked"
+        self.cleanup_evidence = {"status": "UNVERIFIED", "phase": phase,
+                                 "error_type": type(exc).__name__}
+        try:
+            self._dirty()
+        except (OSError, ResidencyError):
+            pass  # Never replace an existing marker; in-memory ownership stays held.
+
+    async def native_idle(self):
+        states = model_states(await self._json(self.native, "/models"))
+        if not all(value == "unloaded" for value in states.values()):
+            raise ResidencyError("native residency outside RM execution")
+        return router_identity(self.native_cgroup, self.native_executable)
+
+    async def _verify_resident(self):
+        if self._marker_token is None or self.marker.read_text() != self._marker_token:
+            raise ResidencyError("resident ownership fence changed")
+        states = model_states(await self._json(self.native, "/models"))
+        if self.native_resident is None or states.get(self.native_resident) != "loaded" or any(
+                n != self.native_resident and v != "unloaded" for n, v in states.items()):
+            raise ResidencyError("unexpected resident model")
+        identity = resident_identity(self.native_cgroup, self.native_executable, self._router_identity)
+        if identity != self._resident_identity:
+            raise ResidencyError("resident child generation changed")
+
+    async def _slot_idle(self):
+        # Native monitoring only, never a second task or slot manager.
+        # Missing/unsupported slot evidence falls back to verified native unload.
+        await self._verify_resident()
+        deadline = asyncio.get_running_loop().time() + min(3.0, self.timeout / 2)
+        while True:
+            try:
+                response = await self.native.get("/slots", params={"model": self.native_resident},
+                                                 timeout=min(2.0, self.timeout / 2))
+                response.raise_for_status()
+                slots = response.json()
+            except (httpx.HTTPError, ValueError):
+                return False
+            if (not isinstance(slots, list) or len(slots) != 1
+                    or not isinstance(slots[0], dict) or type(slots[0].get("is_processing")) is not bool):
+                return False
+            if slots[0]["is_processing"] is False:
+                await self._verify_resident()
+                return True
+            if asyncio.get_running_loop().time() >= deadline:
+                return False
+            await asyncio.sleep(self.poll)
+
+    async def finish_native(self, *, successful=False):
+        """End inference, not residency, only with native idle/identity proof."""
+        if (successful and self.native_active and self.keep_warm_model is not None
+                and self.native_resident == self.keep_warm_model and not power_failure_active()):
+            try:
+                if await self._slot_idle():
+                    self.native_active = False
+                    self.cleanup_evidence = {"native_models_unloaded": False,
+                        "native_children_exited": False, "native_slot_idle": True,
+                        "native_model_resident": self.native_resident}
+                    return
+            except BaseException as exc:
+                self.cleanup_failed("native_warm_verify", exc)
+                raise
+        await self.unload_native()
+
+    async def load_native(self, model):
+        if self.state != "llm" or self.native_active:
+            raise ResidencyError("native load requires exclusive LLM admission")
+        self.cleanup_evidence = None
+        try:
+            if self.native_resident is not None:
+                await self._verify_resident()
+                if self.native_resident == model and not power_failure_active():
+                    if await self._slot_idle():
+                        self.native_active = True
+                        self.cleanup_evidence = None
+                        return
+                await self.unload_native()
+            self._dirty()
+            self._router_identity = await self.native_idle()
+            self.native_active = True
+            response = await self.native.post("/models/load", json={"model": model})
+            response.raise_for_status()
+            async with asyncio.timeout(self.timeout):
+                while True:
+                    states = model_states(await self._json(self.native, "/models"))
+                    if model not in states or any(name != model and state != "unloaded" for name, state in states.items()):
+                        raise ResidencyError("unexpected native residency")
+                    if states[model] == "loaded":
+                        self.native_resident = model
+                        if model == self.keep_warm_model:
+                            self._resident_identity = resident_identity(
+                                self.native_cgroup, self.native_executable, self._router_identity)
+                        return
+                    if states[model] != "loading":
+                        raise ResidencyError("native model did not load")
+                    await asyncio.sleep(self.poll)
+        except BaseException:
+            self.state = "blocked"
+            raise
+
+    async def unload_native(self):
+        if not self.native_active and self.native_resident is None:
+            return
+        self.cleanup_evidence = None
+        try:
+            if not self.native_active:
+                await self._verify_resident()
+            states = model_states(await self._json(self.native, "/models"))
+            for name, state in states.items():
+                if state in {"loaded", "loading"}:
+                    response = await self.native.post("/models/unload", json={"model": name})
+                    response.raise_for_status()
+            await wait_unloaded(self.native, self.native_cgroup, self.native_executable,
+                                self._router_identity, self.timeout, self.poll)
+            self._clean()
+            self.native_active = False
+            self.native_resident = None
+            self._resident_identity = None
+            self.state = "llm"
+            self.cleanup_evidence = {"native_models_unloaded": True, "native_children_exited": True}
+        except BaseException:
+            self.state = "blocked"
+            raise
 
     async def _json(self, client, path):
-        runtime = ("ollama" if client is self.ollama and path == "/api/ps" else
-                   "comfyui" if client is self.comfy and path == "/ai-platform/residency" else None)
+        runtime = "llama-cpp" if client is self.native and path == "/models" else None
         if runtime is not None:
             # Invalidate before awaiting: failures/cancellation cannot retain a
             # previous positive observation. Concurrent older reads cannot win.
@@ -116,97 +277,34 @@ class GPUResidency:
             self._observe_models(runtime, payload, observation)
         return payload
 
-    async def _idle(self):
-        queue = await self._json(self.comfy, "/queue")
-        if queue["queue_running"] != [] or queue["queue_pending"] != []:
-            raise ResidencyError("ComfyUI is not idle")
-
-    async def _comfy_models_idle(self):
-        if not self.require_comfy_extension:
-            return True  # Only quiesced legacy rollback after ComfyUI restart.
-        evidence = await self._json(self.comfy, "/ai-platform/residency")
-        self.cleanup_evidence = {**(self.cleanup_evidence or {}), "residency": evidence}
-        if evidence.get("schema_version") != 1:
-            raise ResidencyError("unsupported ComfyUI residency evidence")
-        return (type(evidence.get("loaded_models")) is int
-            and evidence["loaded_models"] == 0
-            and evidence.get("cleanup_pending") is False
-            and evidence.get("queue_running") == 0
-            and evidence.get("queue_pending") == 0)
-
-    async def enter_media(self):
+    async def enter_vision(self):
+        """Transfer the existing exclusive lease to the independently verified RADIO executor."""
         if self.state != "llm":
             raise ResidencyError("GPU residency requires recovery")
         try:
-            if self.resume_comfy is not None:
-                await self.resume_comfy()
+            if self.native_active:
+                raise ResidencyError("native inference still active")
+            await self.unload_native()
             self._dirty()
-            self.state = "draining_ollama"
+            self.state = "draining_native"
             async with asyncio.timeout(self.timeout):
-                await self._idle()
-                while True:
-                    models = (await self._json(self.ollama, "/api/ps"))["models"]
-                    if not isinstance(models, list):
-                        raise ResidencyError("invalid Ollama inventory")
-                    if not models:
-                        break
-                    for model in models:
-                        response = await self.ollama.post("/api/generate", json={
-                            "model": model["name"], "keep_alive": 0, "stream": False})
-                        response.raise_for_status()
-                    await asyncio.sleep(self.poll)
-                if not await self._comfy_models_idle():
-                    raise ResidencyError("unexpected ComfyUI residency before media")
-            self.state = "media"
+                self._router_identity = await self.native_idle()
+            self.state = "vision"
         except BaseException:
             self.state = "blocked"
             raise
 
-    async def leave_media(self):
-        if self.state != "media":
+    async def leave_vision(self):
+        """Called only after VisionLifecycleAdapter validates the trusted cleanup."""
+        if self.state != "vision":
             raise ResidencyError("GPU residency requires recovery")
         try:
-            if self.resume_comfy is not None:
-                await self.resume_comfy()
-            self.state = "freeing_comfy"
-            # Leave a read-only settling window between idempotent wakeups.
-            # Re-posting on every poll can re-arm flags while the worker is
-            # resetting caches/collecting, hiding its eventual clean state.
-            loop = asyncio.get_running_loop()
-            settle = min(2.0, self.timeout / 3)
-            deadline = loop.time() + self.timeout
+            self.state = "releasing_vision"
             async with asyncio.timeout(self.timeout):
-                await self._idle()
-                response = await self.comfy.post("/free", json={"unload_models": True, "free_memory": True})
-                response.raise_for_status()
-                next_wakeup = loop.time() + settle
-                # /free only schedules cleanup. Verify allocator release, not
-                # just the HTTP acknowledgement or an empty prompt queue.
-                while True:
-                    await self._idle()
-                    devices = (await self._json(self.comfy, "/system_stats"))["devices"]
-                    if not isinstance(devices, list) or not devices:
-                        raise ResidencyError("missing ComfyUI memory evidence")
-                    self.cleanup_evidence = {"reserved_bytes": [d.get("torch_vram_total") for d in devices],
-                                             "idle_reserve_bytes": self.idle_reserve_bytes}
-                    unloaded = await self._comfy_models_idle()
-                    if unloaded and all(type(d["torch_vram_total"]) is int and 0 <= d["torch_vram_total"] <= self.idle_reserve_bytes for d in devices):
-                        break
-                    # A lost condition notification still needs a wakeup, but
-                    # always observe again before sending it. The final window
-                    # only observes: late clean evidence must meet the original
-                    # deadline and every existing predicate, never a grace reset.
-                    if loop.time() >= next_wakeup and loop.time() < deadline - settle:
-                        response = await self.comfy.post("/free", json={"unload_models": True, "free_memory": True})
-                        response.raise_for_status()
-                        next_wakeup = loop.time() + settle
-                    await asyncio.sleep(self.poll)
-                await self._idle()
-                if (await self._json(self.ollama, "/api/ps"))["models"] != []:
-                    raise ResidencyError("Ollama reloaded outside Resource Manager")
-            self.marker.unlink()
+                if await self.native_idle() != self._router_identity:
+                    raise ResidencyError("native router changed during Vision ownership")
+            self._clean()
             self.state = "llm"
         except BaseException:
             self.state = "blocked"
-            logging.getLogger(__name__).error("ComfyUI cleanup blocked: %s", self.cleanup_evidence)
             raise

@@ -90,7 +90,7 @@ class VisionLifecycleAdapter:
         # Legacy runtime draining is not evidence of GPU_REUSE_SAFE. The trusted
         # executor must independently deny launch without its required authority.
         async with asyncio.timeout(self.timeout):
-            await residency.enter_media()
+            await residency.enter_vision()
             self._require_owner()
             session = await self.executor.prepare(self.owner)
             if type(session) is not VisionSession or not session.valid():
@@ -103,7 +103,7 @@ class VisionLifecycleAdapter:
     def verify_active(self, residency):
         self._require_owner()
         return (self.session is not None and residency is not None
-                and residency.state == "media"
+                and residency.state == "vision"
                 and self.executor.verify(self.owner, self.session) is True)
 
     async def execute(self, residency, image_id: str):
@@ -138,7 +138,7 @@ class VisionLifecycleAdapter:
                         evidence.execution_closed, evidence.release_authorized))):
                 raise EngineLifecycleError("Vision cleanup not authorized")
             self._require_owner()
-            await residency.leave_media()
+            await residency.leave_vision()
         self.released = True
 
 

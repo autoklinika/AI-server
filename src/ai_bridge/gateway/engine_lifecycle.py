@@ -19,43 +19,27 @@ class EngineLifecycle(Protocol):
     async def release(self, residency: GPUResidency | None) -> None: ...
 
 
-class OllamaLifecycle:
+class NativeLifecycle:
     __slots__ = ()
 
     async def prepare(self, residency):
         if not self.verify_active(residency):
-            raise EngineLifecycleError("Ollama requires legacy LLM residency")
+            raise EngineLifecycleError("llama.cpp requires LLM residency")
 
     def verify_active(self, residency):
         # None preserves standalone lease-registry users without residency.
         return residency is None or residency.state == "llm"
 
     async def release(self, residency):
-        # Scheduled HTTP owns dispatch and completion; no unload or safety claim.
-        pass
-
-
-class ComfyUILifecycle:
-    __slots__ = ()
-
-    async def prepare(self, residency):
         if residency is not None:
-            await residency.enter_media()
-
-    def verify_active(self, residency):
-        return residency is None or residency.state == "media"
-
-    async def release(self, residency):
-        if residency is not None:
-            await residency.leave_media()
+            await residency.unload_native()
 
 
 _ADAPTERS = MappingProxyType({
-    "ollama-local": OllamaLifecycle(),
-    "comfyui-local": ComfyUILifecycle(),
+    "llama-cpp-local": NativeLifecycle(),
 })
 # External execution is a separate, explicit permission, not adapter discovery.
-_EXTERNAL_PROVIDERS = frozenset({"comfyui-local"})
+_EXTERNAL_PROVIDERS = frozenset()
 
 
 def lifecycle_for(provider: str, *, external: bool = False) -> EngineLifecycle:

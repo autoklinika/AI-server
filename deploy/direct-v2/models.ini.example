@@ -1,0 +1,160 @@
+; DIRECT-V2 maintenance configuration. Resolve devices before enabling models.json.
+[*]
+load-on-startup = false
+offline = true
+parallel = 1
+sleep-idle-seconds = -1
+fit = off
+cache-ram = 0
+ctx-checkpoints = 0
+cache-prompt = false
+
+[DIRECT-BGE]
+model = /srv/ai-data/platform/rtx-small/ollama-models/blobs/sha256-daec91ffb5dd0c27411bd71f29932917c49cf529a641d0168496c3a501e3062c
+device = Vulkan0
+split-mode = none
+gpu-layers = 99
+ctx-size = 8192
+batch-size = 8192
+ubatch-size = 8192
+flash-attn = auto
+embeddings = true
+pooling = cls
+embd-normalize = 2
+mmproj-auto = false
+
+[DIRECT-QWEN4]
+cache-prompt = true
+stop-timeout = 60
+model = /srv/ai-data/platform/models/qwen4-35b-a3b-q4-k-m/Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf
+mmproj = /srv/ai-data/platform/models/qwen4-35b-a3b-q4-k-m/mmproj-Qwen4-35B-A3B-Q8_0.gguf
+device = Vulkan1
+mmproj-device = Vulkan1
+mmproj-offload = true
+split-mode = none
+gpu-layers = 99
+ctx-size = 65536
+cache-type-k = f16
+cache-type-v = f16
+threads = 8
+batch-size = 512
+ubatch-size = 256
+lazy-mode = auto
+reasoning = auto
+flash-attn = auto
+no-context-shift = true
+jinja = true
+
+[DIRECT-WVC]
+model = /usr/share/ollama/.ollama/models/blobs/sha256-f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d
+mmproj = /usr/share/ollama/.ollama/models/blobs/sha256-ac3714bfdddeca31351f2752bf1a63f266f4df87c0b68c895e44945ca704448e
+lora = /usr/share/ollama/.ollama/models/blobs/sha256-f84f16a32d6e0c32ea34a4362fca4d49679e8109ebd287c916255624a121d9c9
+device = Vulkan1
+mmproj-device = Vulkan1
+mmproj-offload = true
+split-mode = none
+gpu-layers = 99
+ctx-size = 65536
+batch-size = 512
+ubatch-size = 512
+spec-type = draft-mtp
+spec-draft-n-max = 4
+spec-draft-backend-sampling = true
+flash-attn = auto
+; Finite native multimodal context; historical --context-shift cannot be honored.
+no-context-shift = true
+keep = 4
+temp = 1
+top-k = 20
+top-p = 0.95
+min-p = 0
+repeat-penalty = 1
+presence-penalty = 0
+jinja = true
+; Embedded GGUF Jinja retained. Ollama renderer/stop/think equivalence NOT_VERIFIED.
+; Integrated MTP uses the existing weight; no separate draft model.
+
+
+[DIRECT-OCR-4096]
+model = /usr/share/ollama/.ollama/models/blobs/sha256-a0c1f7c1356ebc4135b6d12f726c18487669f1a7099156323d0f7b4ca91aca99
+mmproj = /usr/share/ollama/.ollama/models/blobs/sha256-85aa79666ee786bcc4fe69ac343db5ad468b71ad6272c12bfd8dfb29a8bdf18a
+device = Vulkan1
+mmproj-device = Vulkan1
+mmproj-offload = true
+split-mode = none
+gpu-layers = 99
+ctx-size = 4096
+batch-size = 512
+ubatch-size = 512
+image-min-tokens = 1024
+flash-attn = auto
+; Finite native multimodal context; historical --context-shift cannot be honored.
+no-context-shift = true
+keep = 4
+temp = 1
+top-k = 20
+top-p = 0.95
+jinja = true
+
+[DIRECT-OCR-LM0]
+model = /usr/share/ollama/.ollama/models/blobs/sha256-a0c1f7c1356ebc4135b6d12f726c18487669f1a7099156323d0f7b4ca91aca99
+mmproj = /usr/share/ollama/.ollama/models/blobs/sha256-85aa79666ee786bcc4fe69ac343db5ad468b71ad6272c12bfd8dfb29a8bdf18a
+device = Vulkan1
+mmproj-device = Vulkan1
+mmproj-offload = true
+split-mode = none
+gpu-layers = 99
+ctx-size = 262144
+batch-size = 512
+ubatch-size = 512
+image-min-tokens = 1024
+flash-attn = auto
+; Finite native multimodal context; historical --context-shift cannot be honored.
+no-context-shift = true
+keep = 4
+temp = 1
+top-k = 20
+top-p = 0.95
+jinja = true
+
+[DIRECT-OCR-RTX]
+model = /srv/ai-data/platform/rtx-small/ollama-models/blobs/sha256-a0c1f7c1356ebc4135b6d12f726c18487669f1a7099156323d0f7b4ca91aca99
+mmproj = /srv/ai-data/platform/rtx-small/ollama-models/blobs/sha256-85aa79666ee786bcc4fe69ac343db5ad468b71ad6272c12bfd8dfb29a8bdf18a
+device = Vulkan0
+mmproj-device = Vulkan0
+mmproj-offload = true
+split-mode = none
+gpu-layers = 99
+ctx-size = 4096
+batch-size = 512
+ubatch-size = 512
+image-min-tokens = 1024
+flash-attn = auto
+; Finite native multimodal context; historical --context-shift cannot be honored.
+no-context-shift = true
+keep = 4
+temp = 1
+top-k = 20
+top-p = 0.95
+jinja = true
+
+[DIRECT-QWEN4-RTX-32K]
+model = /srv/ai-data/platform/models/qwen4-35b-a3b-ud-iq2-xs/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf
+device = Vulkan0
+split-mode = none
+gpu-layers = 99
+ctx-size = 32768
+cache-type-k = f16
+cache-type-v = f16
+threads = 8
+batch-size = 512
+ubatch-size = 256
+lazy-mode = auto
+reasoning = off
+flash-attn = auto
+no-context-shift = true
+mmproj-auto = false
+spec-type = none
+jinja = true
+stop-timeout = 60
+log-verbosity = 4

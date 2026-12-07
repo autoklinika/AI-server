@@ -1,0 +1,30 @@
+[Unit]
+Description=Hermes Agent Gateway - Messaging Platform Integration
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart="/srv/ai-data/platform/hermes-update-v0236-20261207/release/.hermes/bin/hermes" "gateway" "run"
+WorkingDirectory=/srv/ai-data/hermes
+Environment="PATH=/srv/ai-data/platform/hermes-update-v0236-20261207/release/node_modules/.bin:/srv/ai-data/hermes/node/bin:/srv/ai-data/hermes/tools/node-26.12.1-linux-x64/bin:/srv/ai-data/hermes/tools/npm-12.2.2-linux-x64/bin:/home/ai-platform-operator/.local/bin:/home/ai-platform-operator/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+Environment="HERMES_HOME=/srv/ai-data/hermes"
+Environment="HERMES_SUPERVISED_CHILD=1"
+Restart=always
+RestartSec=5
+RestartForceExitStatus=75
+SuccessExitStatus=75
+RestartPreventExitStatus=78
+KillMode=mixed
+KillSignal=SIGTERM
+ExecReload=/bin/kill -USR1 $MAINPID
+ExecStop=-"/srv/ai-data/platform/hermes-update-v0236-20261207/release/.hermes/bin/hermes" "--run-module" "gateway.systemd_stop_mark"
+ExecStopPost=-"/srv/ai-data/platform/hermes-update-v0236-20261207/release/.hermes/bin/hermes" "--run-module" "gateway.cgroup_cleanup"
+TimeoutStopSec=70
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

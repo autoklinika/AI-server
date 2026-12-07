@@ -111,10 +111,28 @@ class StageKAdapterBackupTests(unittest.TestCase):
         self.assertIn('"adapter_backup_id"', text)
 
     def test_retention_covers_adapter_snapshots(self):
-        text = (STAGE_K / "k5_retention.py").read_text()
-        self.assertIn("def prune_adapters(", text)
-        self.assertIn('"removed_adapters": prune_adapters', text)
-        self.assertIn("adapter-restore-validation", text)
+        import k5_retention as retention
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "AI_Platform"
+            for tier, backup_id in (
+                ("daily", "20261101T120000Z"),
+                ("daily", "20261102T120000Z"),
+                ("manual", "20261001T120000Z"),
+            ):
+                manifest = root / "Adapters" / "manifests" / tier / backup_id
+                snapshot = root / "Adapters" / "snapshots" / tier / backup_id
+                manifest.mkdir(parents=True)
+                snapshot.mkdir(parents=True)
+                (manifest / "manifest.json").write_text(json.dumps({
+                    "status": "COMPLETE", "backup_id": backup_id,
+                }))
+                (manifest / "COMPLETE").write_text(backup_id)
+                (snapshot / "weights.gguf").write_bytes(b"fixture")
+            result = retention.apply(root, "daily", 1, 12)
+            self.assertEqual(result["removed_adapters"], ["20261101T120000Z"])
+            self.assertFalse((root / "Adapters/snapshots/daily/20261101T120000Z").exists())
+            self.assertTrue((root / "Adapters/snapshots/daily/20261102T120000Z").is_dir())
+            self.assertTrue((root / "Adapters/snapshots/manual/20261001T120000Z").is_dir())
 
 
 if __name__ == "__main__":

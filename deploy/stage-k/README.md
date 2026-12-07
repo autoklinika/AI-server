@@ -102,7 +102,7 @@ K3 data/config = PASS. K3 encrypted secrets backup = PASS. Rzeczywisty external-
 
 Automatyczny backup jest rozdzielony na dwa poziomy:
 - `daily`: poniedziałek–sobota o 02:30; backup + pełna weryfikacja integralności;
-- `weekly`: niedziela o 02:30; backup + pełna weryfikacja + izolowany restore Knowledge, ERS/Hermes/Platform config oraz aktywnych adapterów LLM.
+- `weekly`: niedziela o 03:30 w aktywnej konfiguracji hosta (lokalny drop-in DST-safe); backup + pełna weryfikacja + izolowany restore Knowledge, ERS/Hermes/Platform config oraz aktywnych adapterów LLM.
 
 ### Backup aktywnych adapterów LLM
 
@@ -127,6 +127,13 @@ modyfikowania produkcji.
 Retencja: 30 daily + 12 weekly również dla adapterów. Zestawy `manual` i encrypted secrets nie są usuwane automatycznie. Canonical object pool pozostaje append-only; automatyczny GC jest celowo wyłączony, żeby retencja nie mogła usunąć obiektu potrzebnego do recovery.
 
 `k5_run.py` zapisuje stan do `/srv/ai-data/platform/backup-status/stage-k/{daily,weekly}.json`. `k5_monitor.py` działa co godzinę, kontroluje mount/marker GlobalNAS, świeżość backupu, świeżość weekly restore i wolne miejsce. Telegram alarm jest wysyłany tylko przy zmianie stanu na FAIL oraz jednokrotnie po recovery.
+
+Checkpointy `{daily,weekly}-backup.json` zapisują PASS dopiero po weryfikacji wszystkich domen, a `weekly-restore.json` po wszystkich izolowanych testach odtworzenia. `{daily,weekly}-retention.json` rejestrują wynik retencji. Awaria późniejszej fazy nie kasuje prawdziwego dowodu wcześniejszego PASS; monitor pokazuje oddzielne fazy i błąd ostatniego cyklu.
+
+Qdrant odtworzeniowy działa z UID/GID użytkownika uruchamiającego walidację, z katalogiem snapshotów wewnątrz odizolowanego storage. Retencja sprawdza uprawnienia przed usunięciem evidence. Tylko przeterminowane, kompletne evidence z rozpoznanym starym Qdrant storage należącym do root może zostać atomowo przeniesione do `/srv/ai-data/backups/stage-k/retention-quarantine`; żadna jego zawartość nie jest kasowana. Pole `physical_cleanup=DEFERRED` i monitor `retention=DEFERRED_CLEANUP` dokumentują potrzebę sprzątania administracyjnego. Inne nieoczekiwane błędy uprawnień pozostają fail-closed. Zasady retencji NAS (30 daily, 12 weekly, manual/secrets bez zmian) pozostają bez zmian.
+
+Backup stanu WVC CM5 (lokalny skrypt `~/.local/share/wvc-cm5-stagek/backup_cm5.py`) jest niezależny od cyklu Stage K: daily pon.–sob. 12:00 w godzinach działania CM5, weekly niedziela 04:30 z ostatniego zweryfikowanego daily; weryfikacja świeżości uwzględnia niedziele i polskie święta ustawowe. Pierwsze uruchomienie wymaga potwierdzenia po powrocie CM5 online. Monitor pozostaje godzinowy. Kopie konfiguracji sprzed naprawy 2026-11-29 znajdują się w `/srv/ai-data/staging/stage-k-repair-20261129`.
+
 
 Timery są user-systemd użytkownika `harrypotter`; host ma `Linger=yes`, więc nie wymagają otwartego terminala ani aktywnej sesji. Instalacja: `install_k5_user_services.sh`; rollback scheduler/monitoringu: `uninstall_k5_user_services.sh` — bez usuwania backupów, evidence i statusów.
 

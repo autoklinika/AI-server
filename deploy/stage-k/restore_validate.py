@@ -337,8 +337,10 @@ def start_qdrant(root: Path) -> tuple[str, str]:
         "docker", "run", "-d",
         "--name", name,
         "--restart", "no",
+        "--user", f"{os.getuid()}:{os.getgid()}",
         "--security-opt", "no-new-privileges:true",
         "-e", "QDRANT__TELEMETRY_DISABLED=true",
+        "-e", "QDRANT__STORAGE__SNAPSHOTS_PATH=/qdrant/storage/snapshots",
         "-p", f"127.0.0.1:{port}:6333",
         "-v", f"{storage}:/qdrant/storage",
         qdrant_image(),
@@ -353,6 +355,7 @@ def start_qdrant(root: Path) -> tuple[str, str]:
         except Exception:
             pass
         time.sleep(0.5)
+    stop_qdrant(name)
     raise RuntimeError("isolated Qdrant did not become ready")
 
 

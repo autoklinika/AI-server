@@ -21,7 +21,7 @@ from ai_bridge.providers.contracts import (
 
 @dataclass(frozen=True)
 class OllamaAdapter:
-    """LLMProvider adapter for the existing Ollama/Ollama-compatible route.
+    """LLMProvider adapter retaining its Python name over native Gateway /v1.
 
     Stage C deliberately keeps the current model, AI Gateway route and scheduler
     headers unchanged. Product-specific schema compaction stays inside this adapter.
@@ -29,7 +29,7 @@ class OllamaAdapter:
 
     client: OllamaClient
     default_model: str
-    provider_id: str = "ollama-local"
+    provider_id: str = "llama-cpp-local"
     node_id: str | None = None
 
     @classmethod
@@ -42,7 +42,7 @@ class OllamaAdapter:
         availability_timeout_seconds: float = 2.0,
         request_source: str | None = None,
         request_priority: int | None = None,
-        provider_id: str = "ollama-local",
+        provider_id: str = "llama-cpp-local",
         node_id: str | None = None,
     ) -> "OllamaAdapter":
         return cls(
@@ -97,7 +97,7 @@ class OllamaAdapter:
     def health(self) -> ProviderHealth:
         if self.client.is_available():
             return ProviderHealth(status="ready")
-        return ProviderHealth(status="unavailable", detail="Ollama endpoint is unreachable")
+        return ProviderHealth(status="unavailable", detail="Gateway endpoint is unreachable")
 
     def describe(self) -> ProviderDescriptor:
         health = self.health()
@@ -117,7 +117,7 @@ class OllamaAdapter:
 
 @dataclass(frozen=True)
 class OllamaEmbeddingAdapter:
-    """EmbeddingProvider adapter for the scheduled Ollama-compatible Gateway."""
+    """EmbeddingProvider adapter for the scheduled native Gateway /v1."""
 
     client: OllamaClient
     default_model: str

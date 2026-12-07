@@ -1,0 +1,19 @@
+[Unit]
+Description=Open WebUI - AI Platform production client
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/ai-data/open-webui/runtime
+EnvironmentFile=/srv/ai-data/open-webui/config/service.env
+ExecStart=/srv/ai-data/open-webui/venv/bin/open-webui serve --host 127.0.0.1 --port 3000
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=60
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+TasksMax=256
+
+[Install]
+WantedBy=default.target

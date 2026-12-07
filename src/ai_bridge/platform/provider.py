@@ -1,13 +1,10 @@
-"""Async execution port; product wire details stay behind this adapter.
-
-Cancellation must close the HTTP operation before RM releases admission. No
-threadpool work may outlive the admitted coroutine.
-"""
+"""Native execution within the Platform API's existing admitted RM ticket."""
 from typing import Protocol
 
 import httpx
 
 from ai_bridge.providers.contracts import LLMRequest, LLMResponse, LLMUsage
+from ai_bridge.gateway.native_contract import translate
 
 
 class PlatformProvider(Protocol):
@@ -19,15 +16,14 @@ class PlatformProvider(Protocol):
 
 
 class GatewayLLMAdapter:
-    provider_id = "ollama-local"
+    provider_id = "llama-cpp-local"
 
-    def __init__(self, client: httpx.AsyncClient, model: str, node_id: str, health_timeout: float):
+    def __init__(self, client: httpx.AsyncClient, model: str, node_id: str, health_timeout: float,
+                 *, residency, models):
         self.client, self.model, self.node_id = client, model, node_id
-        self.health_timeout = health_timeout
+        self.health_timeout, self.residency, self.models = health_timeout, residency, models
 
-    async def _generate_model(
-        self, request: LLMRequest, model: str, *, num_ctx: int | None = None, num_gpu: int | None = None
-    ) -> LLMResponse:
+    async def _generate_model(self, request: LLMRequest, model: str, *, num_ctx=None, num_gpu=None) -> LLMResponse:
         options = {"temperature": request.temperature}
         if num_ctx is not None:
             options["num_ctx"] = num_ctx
@@ -37,41 +33,47 @@ class GatewayLLMAdapter:
             if request.max_output_tokens <= 0:
                 raise ValueError("max_output_tokens must be positive")
             options["num_predict"] = request.max_output_tokens
-        payload = {"model": model, "messages": request.messages,
-                   "stream": False, "options": options}
-        # gpt-oss uses Ollama Harmony thinking controls. Sending think=False
-        # together with a JSON schema can yield an empty final content field.
-        # Let Ollama use the model-native thinking mode; only final content is
-        # consumed below. Other current runtime models retain think=False.
-        if not model.startswith("gpt-oss:"):
-            payload["think"] = False
+        payload = {"model": model, "messages": request.messages, "stream": False,
+                   "think": request.reasoning_enabled, "options": options}
+        if request.tools:
+            payload["tools"] = request.tools
         if request.response_schema is not None:
             payload["format"] = request.response_schema
-        response = await self.client.post("/api/chat", json=payload)
-        response.raise_for_status()
-        data = response.json()
-        content = data["message"]["content"]
-        if data.get("done") is not True or not isinstance(content, str):
-            raise ValueError("invalid provider response")
-        def count(name):
-            value = data.get(name)
-            return value if type(value) is int and value >= 0 else None
-        return LLMResponse(request_id=request.request_id, content=content,
-                           usage=LLMUsage(count("prompt_eval_count"), count("eval_count")))
+        path, payload, _, _ = translate("/api/chat", payload, self.models)
+        # Platform API already owns admission; never reacquire through Gateway HTTP.
+        await self.residency.load_native(payload["model"])
+        successful = False
+        try:
+            response = await self.client.post(path, json=payload)
+            response.raise_for_status()
+            data = response.json()
+            choice = data["choices"][0]
+            content = choice["message"]["content"]
+            if not isinstance(content, str) or choice.get("finish_reason") is None:
+                raise ValueError("invalid native provider response")
+            usage = data.get("usage", {})
+            result = LLMResponse(request_id=request.request_id, content=content,
+                               usage=LLMUsage(usage.get("prompt_tokens"), usage.get("completion_tokens")),
+                               finish_reason=choice["finish_reason"],
+                               tool_calls=tuple(choice["message"].get("tool_calls", ())))
+            successful = True
+            return result
+        finally:
+            # Cancellation/failed cleanup leaves the durable fence and active
+            # ticket; scheduler.release_guard also covers the API's finally.
+            await self.residency.finish_native(successful=successful)
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
         return await self._generate_model(request, self.model)
 
-    async def generate_for_model(
-        self, request: LLMRequest, model: str, *, num_ctx: int | None = None, num_gpu: int | None = None
-    ) -> LLMResponse:
+    async def generate_for_model(self, request: LLMRequest, model: str, *, num_ctx=None, num_gpu=None) -> LLMResponse:
         return await self._generate_model(request, model, num_ctx=num_ctx, num_gpu=num_gpu)
 
     async def ready(self) -> bool:
         try:
-            response = await self.client.get("/api/tags", timeout=self.health_timeout)
+            self.models.resolve(self.model)
+            response = await self.client.get("/models", timeout=self.health_timeout)
             response.raise_for_status()
-            return any(item.get("name") == self.model or item.get("model") == self.model
-                       for item in response.json()["models"])
+            return self.residency.state != "blocked"
         except Exception:
             return False
