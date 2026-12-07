@@ -16,9 +16,12 @@ SOCKET = Path('/run/ai-platform-radio/executor.sock')
 class RadioExecutorClient:
     resource_id = 'local-primary'
 
-    def __init__(self):
+    def __init__(self, *, scope=None):
+        self.scope = dict(scope) if scope is not None else None
+        self.resource_id = self.scope["accelerator_id"] if self.scope else "local-primary"
         self.owner = self.session = None
         self.closed = False
+        self.authorize = None
 
     def _call(self, operation, **fields):
         payload = json.dumps({'op': operation, **fields}, allow_nan=False).encode() + b'\n'
@@ -47,19 +50,44 @@ class RadioExecutorClient:
         # Only this fixed root-owned socket can advertise the implementation.
         # It does not change N1/N3 policy or the global GPU_REUSE_SAFE field.
         try:
-            return self._call('health').get('implementation') == 'radio-legacy-exclusive-v1'
+            answer = self._call('health')
+            if self.scope is None:
+                return answer.get('implementation') == 'radio-legacy-exclusive-v1'
+            return (answer.get('implementation') == ('radio-multi-global-v1' if self.scope.get('mode') == 'multi-global' else 'radio-per-resource-v1')
+                    and answer.get('scope') == self.scope)
         except (OSError, ValueError, EngineLifecycleError):
             return False
 
+    async def available_async(self):
+        return await asyncio.to_thread(self.available)
+
+    async def verify_async(self, owner, session):
+        verified = await asyncio.to_thread(self.verify, owner, session)
+        if verified and self.authorize is not None:
+            await self.authorize()
+        return verified
+
     async def prepare(self, owner):
+        return await self.prepare_checked(owner, None)
+
+    async def prepare_checked(self, owner, authorize):
+        if self.scope is not None and not await self.available_async():
+            raise EngineLifecycleError('RADIO scope unavailable')
+        if authorize is not None:
+            await authorize()
+        self.authorize = authorize
         answer = await asyncio.to_thread(self._call, 'prepare', owner=asdict(owner))
         self.owner = owner
         self.closed = False
         self.session = VisionSession(**answer['session'])
+        if not self.session.valid(self.resource_id):
+            raise EngineLifecycleError("RADIO session scope mismatch")
         return self.session
 
     def verify(self, owner, session):
-        if self.closed or owner != self.owner or session != self.session:
+        if (self.closed or owner != self.owner or session != self.session
+                or not session.valid(self.resource_id)
+                or (self.scope is not None and not self.available())):
             return False
         try:
             return self._call('verify', owner=asdict(owner), session=asdict(session)).get('active') is True
@@ -67,14 +95,14 @@ class RadioExecutorClient:
             return False
 
     async def inspect(self, owner, session, image_id):
-        if not self.verify(owner, session):
+        if not await self.verify_async(owner, session):
             raise EngineLifecycleError('RADIO owner mismatch')
         answer = await asyncio.to_thread(self._call, 'inspect', owner=asdict(owner),
                                         session=asdict(session), image_id=image_id)
         return answer['result']
 
     async def cleanup(self, owner, session):
-        if not self.verify(owner, session):
+        if not await self.verify_async(owner, session):
             raise EngineLifecycleError('RADIO owner mismatch')
         answer = await asyncio.to_thread(self._call, 'cleanup', owner=asdict(owner), session=asdict(session))
         if (answer.get('proof') != 'SUPERVISED_SCOPE_CLOSED'

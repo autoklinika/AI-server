@@ -51,3 +51,19 @@ P3.2: [implementacja i audyt klienta](P3.2-IMPLEMENTATION.md).
 TECHNICAL PASS po A01, 1262 passed, 9 skipped, 27 subtests; operator
 zatwierdził. Następny pakiet P3.3. Integracja rzeczywista i odbiór
 całego P3 nadal NOT RUN.
+
+P3.3: [implementacja przygotowawcza i warunki niezależnego audytu](P3.3-IMPLEMENTATION.md).
+Wariant per-resource NIEAKTYWNY. Kandydat po poprawkach niezależnego audytu
+A01–A03: KFD sysfs, multi-global z instancjami native i kolejka Vision podczas
+inspect. 91 przypadków P3.3; końcowy sandbox pytest: 1263 passed, 9 skipped,
+90 deselected, 27 subtests passed. Trzy nowe testy wątkowego health oraz
+poprzednie 87 wyłączeń wymagają audytora poza sandboxem; deselected nie jest PASS.
+P3.3 niezaakceptowane; wymagany ponowny pełny audyt i pasywny KFD probe.
+P3.4 NOT RUN; root preflight, rzeczywiste GPU-FD/KFD/runtime binding, RAM
+oraz blocker UPS P3.1 nadal warunkują dopuszczenie. Cały P3 nie jest PASS.
+
+P3.3: TECHNICAL PASS po A01–A04; 1373 passed, 9 skipped, 27 subtests,
+111/111 przypadków P3.3. Operator zatwierdził przejście do P3.4.
+P3.4: preflight rozpoczęty; fizyczne próby NOT RUN. Nadal obowiązują
+warunki wejścia, UPS i potwierdzony rollback. Brak trwałej aktywacji
+do P5.

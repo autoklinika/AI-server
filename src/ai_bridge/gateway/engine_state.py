@@ -86,7 +86,8 @@ def resource_manager_snapshot(scheduler, residency, registry=DEFAULT_ENGINES, *,
             local = {**scheduler, "active": active, "active_count": len(active),
                      "queued": queued, "queued_count": len(queued)}
             local["admission_blocked"] = scheduler.get("admission_blocked", True) or scheduler.get("resources", {}).get(resource_id, {}).get("admission_blocked", True)
-            rows[resource_id] = resource_manager_snapshot(local, gpu, registry, activity=activity)
+            rows[resource_id] = resource_manager_snapshot(local, gpu, registry, activity=(
+                activity if activity and any(t.get("job_id") == activity.get("job_id") for t in active) else None))
         states = {row["state"] for row in rows.values()}
         aggregate = next(state for state in ("BLOCKED", "SWITCHING", "RUNNING", "IDLE") if state in states)
         owners = {row["active_engine"] for row in rows.values()} - {None}

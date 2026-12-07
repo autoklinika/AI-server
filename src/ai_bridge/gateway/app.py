@@ -214,7 +214,10 @@ def create_gateway_app(
         if resolved.gateway_max_concurrency != 1:
             raise RuntimeError("RADIO requires the existing exclusive single-slot RM")
         from .vision_radio_client import RadioExecutorClient
-        vision_executor = RadioExecutorClient()
+        vision_executor = (RadioExecutorClient(scope=(resolved.gateway_accelerator_registry.vision_scope()
+                            if resolved.gateway_vision_radio_per_resource else resolved.gateway_accelerator_registry.vision_global_scope()))
+                           if resolved.gateway_accelerator_registry and resolved.gateway_accelerator_registry.multi_resource
+                           else RadioExecutorClient())
         if not vision_executor.available():
             raise RuntimeError("configured RADIO supervisor unavailable")
     registry = resolved.gateway_registry or local_descriptor_registry(
@@ -235,6 +238,15 @@ def create_gateway_app(
         if vision_binding is None or len(vision_binding.accelerator_ids) != 1:
             raise ValueError("Vision requires one explicit native resource binding")
         vision_resource = vision_binding.accelerator_ids[0]
+    vision_scope = (accelerator_registry.vision_scope()
+                    if resolved.gateway_vision_radio_per_resource else
+                    (accelerator_registry.vision_global_scope() if accelerator_registry.multi_resource
+                     and getattr(vision_executor, "scope", None) is not None else None))
+    if vision_scope is not None and (vision_executor is None
+            or getattr(vision_executor, "scope", None) != vision_scope
+            or vision_executor.resource_id != vision_resource
+            or vision_executor.available() is not True):
+        raise ValueError("Vision root scope unavailable or inconsistent")
     upstream_provider = registry.provider("llama-cpp-local")
     scheduler = PriorityScheduler(
         max_concurrency=resolved.gateway_max_concurrency,
@@ -246,6 +258,9 @@ def create_gateway_app(
         scheduler,
         ttl_seconds=resolved.gateway_external_lease_ttl_seconds,
         vision_executor=vision_executor,
+        vision_scope=vision_scope,
+        vision_scope_current=(accelerator_registry.vision_global_scope if vision_scope and vision_scope.get("mode") == "multi-global"
+                              else accelerator_registry.vision_scope if vision_scope else None),
     )
 
     @asynccontextmanager
@@ -881,7 +896,7 @@ def create_gateway_app(
                 raise ValueError()
             # Both the internal fixed adapter allowlist and the existing
             # provider/node/capability registry must allow the external use.
-            resource_leases.require_external_provider(body["provider"])
+            await resource_leases.check_external_provider(body["provider"])
             provider = registry.provider(body["provider"])
             workload = WorkloadBinding(provider.provider_id, provider.node_id, body["capability"])
             workload.validate(registry)

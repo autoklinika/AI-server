@@ -137,6 +137,25 @@ class AcceleratorRegistry(_Model):
                    or item.native_cgroup is not None or item.recovery_marker is not None
                    for item in self.accelerators)
 
+    def vision_scope(self) -> dict:
+        """Private static contract, never hardware evidence or a public selector."""
+        bindings = [b for b in self.provider_bindings if b.provider_id == "vision-local"]
+        if not self.multi_resource or len(bindings) != 1 or len(bindings[0].accelerator_ids) != 1:
+            raise ValueError("Vision requires one explicit native resource")
+        item = self.accelerator(bindings[0].accelerator_ids[0])
+        if not item.enabled or not item.binding_verified or "vision" not in item.workload_classes:
+            raise ValueError("Vision resource disabled or unverified")
+        return {key: str(getattr(item, key)) for key in (
+            "accelerator_id", "device_identity", "runtime_binding", "native_url", "native_cgroup")}
+
+    def vision_global_scope(self) -> dict:
+        scope = self.vision_scope()
+        keys = tuple(scope)
+        return {**scope, "mode": "multi-global", "native_scopes": sorted(
+            ({**{key: str(getattr(item, key)) for key in keys},
+              "native_models": sorted(item.native_models)} for item in self.active_accelerators),
+            key=lambda item: item["accelerator_id"])}
+
     def resource_for_model(self, native_id: str) -> str:
         matches = [item for item in self.accelerators if native_id in item.native_models]
         if len(matches) != 1 or not matches[0].enabled or not matches[0].binding_verified:
