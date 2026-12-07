@@ -1,6 +1,6 @@
 # P0 — odbiór techniczny i zamrożenie DIRECT-V2
 
-Data: 2026-12-07. Status: **odbiór techniczny PASS; formalne zamknięcie P0 po akceptacji zakresu P1 przez operatora.** Bez zmian kodu wykonawczego i bez rozpoczęcia fizycznych prób P1.
+Data: 2026-12-07. Status: **P0 PASS — zamknięty. Operator zatwierdził zakres P1.** Bez zmian kodu wykonawczego i bez rozpoczęcia fizycznych prób P1.
 
 ## Zweryfikowana baza
 
@@ -41,7 +41,7 @@ Obserwator Vision obejmuje wszystkie renderD i /dev/kfd, a supervisor porównuje
 - Osobny backup WVC CM5: dzienny BrokenPipeError, tygodniowy odrzucony z powodu nieaktualnego snapshotu. Stage K AI Platform pozostaje PASS. Rozwiązać oddzielnie; nie maskować.
 - Pozostałość historycznej jednostki pilota LM1 ze statusem failed; brak działających procesów Ollama/ComfyUI. InfoTAB ma nieaktualne pozycje tych usług. Nie zmieniano ich w P0.
 
-## Zakres P1 do akceptacji
+## Zatwierdzony zakres P1
 
 Porównanie mechanizmów fabrycznego llama.cpp b12974 na realnym sprzęcie w kontrolowanym oknie serwisowym. Zainstalowana binarka potwierdza --models-max, --models-preset, --no-models-autoload, --device, --split-mode none i --parallel. Bez własnego schedulera, rozdzielania modelu, nowych komponentów koordynacji i zmiany produkcyjnej konfiguracji modeli.
 
