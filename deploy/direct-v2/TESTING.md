@@ -31,6 +31,7 @@ Dostosowane moduły (pełny diff jest w Git):
 - `tests/test_resource_evidence_b_dev.py`
 - `tests/test_rm_generic_engine_states.py`
 - `tests/test_stage_j4_knowledge_api.py`
+- `tests/test_stage_l1_production_gate.py`
 - `tests/test_stage_n0_accelerators.py`
 - `tests/test_stage_p5_automotive_v1.py`
 - `tests/test_vision_engine_lifecycle.py`
@@ -89,7 +90,7 @@ Walidator `deploy/discord-technical/gate.py` dostosowano do aktualnego warunku w
 | `tests/test_stage_o_reboot_recovery_minimal.py` | Zastąpiony protokół instalacji, migracji, recovery lub patchowania wcześniejszych wydań. |
 | `tests/test_stage_o_rollback_compat.py` | Zastąpiony protokół instalacji, migracji, recovery lub patchowania wcześniejszych wydań. |
 
-Zachowano testy nadal używanych komponentów z historycznymi nazwami plików. W modułach mieszanych zastąpiono mocki starego runtime, a przypadki dotyczące wyłącznie dawnego instalatora Stage G, pilota Vision i wznawiania ComfyUI po treningu usunięto z aktywnych zestawów. Nie deklarujemy pokrycia jeden-do-jednego historycznych procedur instalacji, rollbacku i recovery. Oryginały wszystkich tych przypadków można odczytać z powyższej bazy.
+Zachowano testy nadal używanych komponentów z historycznymi nazwami plików. W modułach mieszanych zastąpiono mocki starego runtime i historyczną asercję builda Stage L w CI kontraktem pełnej aktywnej bramki, a przypadki dotyczące wyłącznie dawnego instalatora Stage G, pilota Vision i wznawiania ComfyUI po treningu usunięto z aktywnych zestawów. Nie deklarujemy pokrycia jeden-do-jednego historycznych procedur instalacji, rollbacku i recovery. Oryginały wszystkich tych przypadków można odczytać z powyższej bazy.
 
 ## Wynik lokalny
 
