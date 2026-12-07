@@ -41,3 +41,8 @@ Kryteria:
 6. Zakończenie kandydackich usług, dowód zwolnienia GPU, przywrócenie zweryfikowanego DIRECT-V2 i klientów oraz Stage K PASS. Przed kolejnym etapem udokumentować wszystkie wyniki i ewentualny rollback. Trwałe przełączenie dopiero w P5.
 
 Workflow: P3.1 jako następny mały pakiet do audytu; następnie P3.2 i P3.3 (kontrola aktualnych komponentów producenta przed zmianą), dopiero P3.4 po ich akceptacji. Nie scalaj kodu przygotowawczego bez niezależnej kontroli. Nie wykonuj P4/P5. Stan P3 obecnie: zakres przygotowany, brak zmian wykonawczych, brak prób fizycznych.
+
+P3.1: [konfiguracja przygotowawcza, wyniki i plan preflight/rollback](P3.1-IMPLEMENTATION.md).
+P3.1: TECHNICAL PASS po niezależnym audycie (1183 passed, 9 skipped, 27 subtests)
+i akceptacji operatora. Następny pakiet P3.2; aktywacja BLOCKED do P3.3/P3.4,
+potwierdzenia budżetu UPS i fizycznego preflight. Cały P3 nie jest odebrany.
