@@ -89,6 +89,55 @@ def _warmup_png() -> str:
     return base64.b64encode(raw).decode("ascii")
 
 
+def _status_resources(rm: dict) -> dict:
+    """Validate the public P2 view; an empty legacy view is not multi mode."""
+    if not isinstance(rm, dict) or type(rm.get("admission_blocked")) is not bool:
+        raise RuntimeError("Malformed RM admission")
+    if rm["admission_blocked"]:
+        raise Busy("Resource Manager blokuje zadania; aparat użyje OCR telefonu.")
+    residency = rm.get("gpu_residency")
+    resources = rm.get("resources", {})
+    if not isinstance(residency, dict) or not isinstance(resources, dict):
+        raise RuntimeError("Malformed RM status")
+    rows = residency.get("resources", {})
+    if not isinstance(rows, dict) or set(rows) != set(resources):
+        raise RuntimeError("Inconsistent RM resources")
+    for row in [rm, *resources.values()]:
+        if not isinstance(row, dict) or type(row.get("admission_blocked")) is not bool:
+            raise RuntimeError("Malformed RM admission")
+        for field in ("active_count", "queued_count"):
+            if type(row.get(field)) is not int or row[field] < 0:
+                raise RuntimeError("Malformed RM counters")
+    for row in [residency, *rows.values()]:
+        if (not isinstance(row, dict) or not isinstance(row.get("state"), str) or not row["state"]
+                or type(row.get("recovery_required")) is not bool):
+            raise RuntimeError("Malformed RM residency")
+    if not resources:
+        # A partial multi snapshot must never be treated as rollback/single.
+        if (rm.get("effective_capacity", 1) != 1 or rm.get("max_concurrency", 1) != 1
+                or any(item.get("job", {}).get("resource_ids")
+                       for field in ("active", "queued") for item in rm.get(field, []))):
+            raise RuntimeError("Contradictory legacy RM status")
+        if residency.get("state") != "llm" or residency.get("recovery_required") is not False:
+            raise Busy("Resource Manager nie jest gotowy; aparat użyje OCR telefonu.")
+    return resources
+
+
+def _reservation_binding(status: dict) -> tuple[int, str, tuple[str, ...]]:
+    if not isinstance(status, dict) or status.get("state") != "active":
+        raise Busy("Resource Manager ma zajęte zasoby. Aparat użyje OCR.")
+    job = status.get("job")
+    if (not isinstance(job, dict) or type(status.get("job_id")) is not int
+            or status["job_id"] <= 0 or not isinstance(job.get("job_id"), str)
+            or not job["job_id"]):
+        raise RuntimeError("Invalid RM job")
+    ids = job.get("resource_ids", [])
+    if (not isinstance(ids, list) or len(ids) > 1
+            or any(not isinstance(value, str) or not value for value in ids)):
+        raise RuntimeError("Ambiguous RM reservation")
+    return status["job_id"], job["job_id"], tuple(ids)
+
+
 class RtxSession:
     def __init__(self, *, idle_seconds: int = IDLE_SECONDS):
         self._lock = threading.RLock()
@@ -99,6 +148,7 @@ class RtxSession:
         self._progress = 0
         self._message = "AI wyłączone. Aparat korzysta z OCR telefonu."
         self._lease = ""
+        self._binding = None
         self._deadline = 0.0
         self._free_mib: int | None = None
         self._shutdown = threading.Event()
@@ -145,6 +195,7 @@ class RtxSession:
             self._phase, self._progress = "checking", 5
             self._message = "Sprawdzanie Resource Managera i dostępnej pamięci RTX…"
             self._lease = ""
+            self._binding = None
             self._deadline = 0
             self._free_mib = None
             self._shutdown = threading.Event()
@@ -155,17 +206,36 @@ class RtxSession:
 
     def _preflight(self) -> int:
         rm = _json("GET", RM_URL + "/status")
-        if (rm.get("admission_blocked") or rm.get("gpu_residency", {}).get("state") != "llm"
-                or rm.get("active_count") or rm.get("queued_count")):
+        resources = _status_resources(rm)
+        if not resources and (rm["active_count"] or rm["queued_count"]):
             raise Busy("Resource Manager jest zajęty; aparat użyje OCR telefonu.")
         return self._preflight_after_lease()
 
     def _check_lease(self, lease: str) -> None:
         status = _json("GET", RM_URL + "/resource/leases/" + lease)
         rm = _json("GET", RM_URL + "/status")
-        if (status.get("state") != "active" or rm.get("admission_blocked")
-                or rm.get("gpu_residency", {}).get("state") != "llm"):
-            raise RuntimeError("RM reservation unavailable")
+        resources = _status_resources(rm)
+        binding = _reservation_binding(status)
+        if status.get("lease_id") != lease or self._binding != binding:
+            raise RuntimeError("RM reservation changed")
+        job_id, platform_job_id, ids = binding
+        if resources:
+            if len(ids) != 1 or ids[0] not in resources:
+                raise RuntimeError("Missing RM resource assignment")
+            resource = resources[ids[0]]
+            residency = rm["gpu_residency"]["resources"][ids[0]]
+            if (resource["admission_blocked"] or resource["active_count"] != 1
+                    or residency["state"] != "llm" or residency["recovery_required"]):
+                raise Busy("Przydzielony zasób nie jest gotowy; aparat użyje OCR.")
+            active = rm.get("active")
+            if not isinstance(active, list):
+                raise RuntimeError("Missing RM active jobs")
+            matches = [item for item in active if item.get("job_id") == job_id]
+            if (len(matches) != 1 or matches[0].get("job", {}).get("resource_ids") != list(ids)
+                    or matches[0]["job"].get("job_id") != platform_job_id):
+                raise RuntimeError("Inconsistent RM active assignment")
+        elif ids:
+            raise RuntimeError("Multi reservation with legacy RM status")
 
     def _chat(self, lease: str, messages: list[dict], max_tokens: int,
               *, structured: bool = False, timeout: int = 110) -> dict:
@@ -201,6 +271,8 @@ class RtxSession:
                 "source": "magazyn-ecu-rtx-on-demand",
                 "priority_class": "background",
                 "workload": "llm",
+                "model": MODEL,
+                "profile": "rtx",
             })
             lease = str(reserved.get("lease_id") or "")
             if not lease:
@@ -212,6 +284,8 @@ class RtxSession:
                     _json("DELETE", RM_URL + "/resource/leases/" + lease)
                     return
                 self._lease = lease
+                self._binding = _reservation_binding(reserved)
+            self._check_lease(lease)
             # Re-check AFTER RM admission. VRAM can change while RM is granting.
             free = self._preflight_after_lease()
             with self._lock:

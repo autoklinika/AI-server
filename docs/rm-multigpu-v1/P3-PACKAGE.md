@@ -46,3 +46,8 @@ P3.1: [konfiguracja przygotowawcza, wyniki i plan preflight/rollback](P3.1-IMPLE
 P3.1: TECHNICAL PASS po niezależnym audycie (1183 passed, 9 skipped, 27 subtests)
 i akceptacji operatora. Następny pakiet P3.2; aktywacja BLOCKED do P3.3/P3.4,
 potwierdzenia budżetu UPS i fizycznego preflight. Cały P3 nie jest odebrany.
+
+P3.2: [implementacja i audyt klienta](P3.2-IMPLEMENTATION.md).
+TECHNICAL PASS po A01, 1262 passed, 9 skipped, 27 subtests; operator
+zatwierdził. Następny pakiet P3.3. Integracja rzeczywista i odbiór
+całego P3 nadal NOT RUN.

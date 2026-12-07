@@ -221,6 +221,7 @@ def acquire_resource(
     source: str,
     priority: int = 50,
     workload: str | None = None,
+    model: str | None = None,
     queue_message: str | None = None,
     start_message: str | None = None,
     status_callback: Callable[[str], None] | None = None,
@@ -230,10 +231,14 @@ def acquire_resource(
     # legacy workers retain the broad external profile; explicit plans win.
     if workload is None and source in {"telegram-chat", "discord-chat"}:
         workload = "llm"
+    if model is not None and (not isinstance(model, str) or not model.strip()):
+        raise ResourceQueueError("Niepoprawny jawny model rezerwacji.")
     created = _json(
         "POST",
         "/resource/leases",
-        {"source": source, "priority": int(priority), **({"workload": workload} if workload is not None else {})},
+        {"source": source, "priority": int(priority),
+         **({"workload": workload} if workload is not None else {}),
+         **({"model": model} if model is not None else {})},
         timeout=5,
     )
     lease_id = str(created.get("lease_id") or "")

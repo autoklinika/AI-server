@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from types import SimpleNamespace
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
@@ -213,62 +214,95 @@ def execute(request, next_call, base_url="", api_call_count=1, **_):
     Discord technical turns are intercepted before this middleware. Telegram keeps
     using this path exactly as before.
     """
-    helper = resource_helper()
-    from gateway.session_context import get_session_env
-
-    platform = get_session_env("HERMES_SESSION_PLATFORM", "")
-    chat = get_session_env("HERMES_SESSION_CHAT_ID", "")
-    thread = get_session_env("HERMES_SESSION_THREAD_ID", "")
-    if (
-        platform not in ("telegram", "discord")
-        or not chat
-        or not helper.should_manage_base_url(base_url)
-    ):
-        return next_call(request)
-    target = f"{platform}:{chat}" + (f":{thread}" if thread else "")
-    origin = _origin.get()
-    if origin is not None and route(origin.event.source) != target:
-        origin = None
-    first = int(api_call_count or 0) <= 1
-
-    def status(event):
-        if origin is not None and platform == "discord" and first:
-            future = asyncio.run_coroutine_threadsafe(
-                voice_notice(origin, event), origin.loop
-            )
-            future.add_done_callback(
-                lambda f: f.exception() if not f.cancelled() else None
-            )
-
-    lease = helper.acquire_resource(
-        target=target,
-        source=platform + "-chat",
-        priority=50,
-        queue_message=(
-            "⏳ Serwer AI jest teraz zajęty. Twoje zapytanie czeka w kolejce."
-            if first
-            else None
-        ),
-        start_message=(
-            "▶️ Zwolniły się zasoby. Rozpoczynam Twoje zapytanie."
-            if first
-            else None
-        ),
-        status_callback=status if first else None,
-    )
+    lease = None
+    prepared = request
     try:
-        headers = dict(request.get("extra_headers") or {})
-        headers.update(
-            {
-                "X-AI-Resource-Lease": lease.lease_id,
-                "X-AI-Resource-Lease-Release": "1",
-            }
+        from gateway.session_context import get_session_env
+
+        platform = get_session_env("HERMES_SESSION_PLATFORM", "")
+        chat = get_session_env("HERMES_SESSION_CHAT_ID", "")
+        thread = get_session_env("HERMES_SESSION_THREAD_ID", "")
+        if platform in ("telegram", "discord") and chat:
+            helper = resource_helper()
+            if helper.should_manage_base_url(base_url):
+                target = f"{platform}:{chat}" + (f":{thread}" if thread else "")
+                origin = _origin.get()
+                if origin is not None and route(origin.event.source) != target:
+                    origin = None
+                first = int(api_call_count or 0) <= 1
+
+                def status(event):
+                    if origin is not None and platform == "discord" and first:
+                        future = asyncio.run_coroutine_threadsafe(
+                            voice_notice(origin, event), origin.loop
+                        )
+                        future.add_done_callback(
+                            lambda f: f.exception() if not f.cancelled() else None
+                        )
+
+                if "model" in request and (
+                    not isinstance(request["model"], str) or not request["model"].strip()
+                ):
+                    raise ValueError("Invalid explicit Gateway model")
+                lease = helper.acquire_resource(
+                    target=target,
+                    source=platform + "-chat",
+                    priority=50,
+                    # Bind to the actual public model, never a source/device mapping.
+                    model=request.get("model"),
+                    queue_message=(
+                        "⏳ Serwer AI jest teraz zajęty. Twoje zapytanie czeka w kolejce."
+                        if first else None
+                    ),
+                    start_message=(
+                        "▶️ Zwolniły się zasoby. Rozpoczynam Twoje zapytanie."
+                        if first else None
+                    ),
+                    status_callback=status if first else None,
+                )
+                reservation = helper._json("GET", f"/resource/leases/{lease.lease_id}")
+                request_id = reservation["job"]["request_id"]
+                if (
+                    reservation.get("lease_id") != lease.lease_id
+                    or reservation.get("job_id") != lease.job_id
+                    or reservation.get("state") != "active"
+                    or not isinstance(request_id, str)
+                    or not request_id.strip()
+                ):
+                    raise RuntimeError("RM reservation not verified")
+                headers = dict(request.get("extra_headers") or {})
+                headers.update({
+                    "X-AI-Resource-Lease": lease.lease_id,
+                    "X-AI-Resource-Lease-Release": "1",
+                    "X-Request-Id": request_id,
+                })
+                prepared = {**request, "extra_headers": headers}
+    except Exception as exc:
+        # Hermes' execution chain skips a callback that raises before next_call.
+        # Its supported short-circuit is to return without calling next_call.
+        # No choices or generated text: the chat transport rejects this as an
+        # unsuccessful response, not an artificial assistant completion.
+        if lease is not None:
+            try:
+                lease.release()
+            except Exception:
+                LOGGER.warning("RM release could not be confirmed after denial")
+        LOGGER.warning("RM reservation refused/unverified; inference not sent (%s)",
+                       type(exc).__name__)
+        return SimpleNamespace(
+            denied=True,
+            choices=[],
+            error=SimpleNamespace(
+                code="503", message="AI Platform RM reservation refused or unverified; inference not sent."
+            ),
         )
-        reservation = helper._json("GET", f"/resource/leases/{lease.lease_id}")
-        headers["X-Request-Id"] = reservation["job"]["request_id"]
-        return next_call({**request, "extra_headers": headers})
+
+    # Do not catch downstream execution errors as preparation failures.
+    try:
+        return next_call(prepared)
     finally:
-        lease.release()
+        if lease is not None:
+            lease.release()
 
 
 def _thread_metadata(gateway, event):
