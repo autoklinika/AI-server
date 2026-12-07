@@ -2,7 +2,7 @@
 
 **ROADMAP V1.0 | 2026-12-07**
 
-Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — PASS; P1 — przygotowanie prób**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
+Status: plan realizacji przyjęty na podstawie uzgodnień z operatorem. Implementacja: **P0 — PASS; P1 — PASS, wariant B zatwierdzony; P2 — pakiet przygotowany**. Dokument jest specyfikacją dalszych prac, nie raportem wdrożenia ani zgodą na pominięcie odbiorów.
 
 ## 1. Cel i granica projektu
 
@@ -69,9 +69,9 @@ Hermes / Open WebUI / WVC / Magazyn / RAG / Vision
     + Vision
 ```
 
-Preferowany wariant: ta sama wersja i ten sam plik wykonywalny fabrycznego llama.cpp, jeden router na fizyczne GPU, osobne lokalne endpointy, profile i grupy procesów systemd. W każdej instancji jeden aktywny slot oraz maksymalnie jeden rezydentny model. Pozwala to zachować istniejące mechanizmy procesu potomnego, native load/unload, slot idle i rezydencji.
+Zatwierdzony wariant B (decyzja operatora 2026-12-07): ta sama wersja i ten sam plik wykonywalny fabrycznego llama.cpp, jeden router na fizyczne GPU, osobne lokalne endpointy, profile i grupy procesów systemd. W każdej instancji jeden aktywny slot oraz maksymalnie jeden rezydentny model. Pozwala to zachować istniejące mechanizmy procesu potomnego, native load/unload, slot idle i rezydencji.
 
-**Wybór wariantu zatwierdzamy w P1**, po porównaniu z jednym natywnym routerem wielomodelowym. Jeśli jeden router zapewni równoważne dowody przypisania, izolacji, niezależnej rezydencji i cleanupu przy mniejszej złożoności, wybieramy go. Nie implementujemy obu wariantów produkcyjnych.
+**Wybór B zatwierdzono w P1** po fizycznym porównaniu obu natywnych wariantów. A również przeszedł testy, lecz B zachowuje prostszy dowód własności router + child i odrębne domeny lifecycle. [Odbiór P1](P1-ACCEPTANCE.md). Nie implementujemy wariantu A.
 
 ### Niezmienniki
 
@@ -139,13 +139,13 @@ Nie uruchamiamy kodu P2 przed rozstrzygnięciem P1. Nie scalaj starych branchy. 
 | Etap | Status |
 |---|---|
 | P0 | PASS — [odbiór](P0-ACCEPTANCE.md), operator zatwierdził zakres P1 |
-| P1 | IN PROGRESS — przygotowanie prób, bez wyników fizycznych |
-| P2 | NOT STARTED |
+| P1 | PASS — [odbiór A/B](P1-ACCEPTANCE.md), operator zatwierdził B |
+| P2 | READY — [pakiet implementacyjny](P2-PACKAGE.md), implementacja nieuruchomiona |
 | P3 | NOT STARTED |
 | P4 | NOT STARTED |
 | P5 | NOT STARTED |
 
-Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9610`. Audyt na rzeczywistym serwerze i kontrola lokalnego snapshotu zakończyły się pozytywnie. Szczegóły, ograniczenia i plan rollback: [P0-ACCEPTANCE.md](P0-ACCEPTANCE.md). Następny pakiet: **P1 — fabryczny runtime**. Operator zaakceptował zakres prób; uruchomienia wyłącznie w kontrolowanym oknie serwisowym po preflight. Nie implementować schedulera przed odbiorem P1. Faktyczna walidacja przywrócenia produkcji odbędzie się w oknie P1. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
+Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9610`. Audyt na rzeczywistym serwerze i kontrola lokalnego snapshotu zakończyły się pozytywnie. Szczegóły, ograniczenia i plan rollback: [P0-ACCEPTANCE.md](P0-ACCEPTANCE.md). Próby **P1 — fabryczny runtime** zakończone: A i B PASS, przywrócenie DIRECT-V2 PASS. [Wyniki P1](P1-ACCEPTANCE.md) uzasadniają zatwierdzony przez operatora wariant B — osobny natywny router per GPU przy jednym RM. P1 zamknięty. Następny pakiet: **P2 — minimalna zmiana istniejącego RM** zgodnie z [P2-PACKAGE.md](P2-PACKAGE.md); nie rozpoczynać wdrożenia produkcyjnego przed niezależnym audytem i bramką CPU/mock. Przed zmianą każdorazowo odpowiedzieć: **czy istniejący komponent lub producent już realizuje tę funkcję?** Jeżeli tak, użyć go zamiast implementować ponownie.
 
 ### Changelog
 
@@ -156,3 +156,7 @@ Zweryfikowana baza produkcyjna DIRECT-V2: `14cd490f974d54f179c142cfbd2f16b0d50f9
 - V1.0, odbiór techniczny P0 (2026-12-07): potwierdzono bazę produkcyjną, konfigurację modeli, ścieżki klientów i integralność snapshotu. Przygotowano zakres P1 do akceptacji; nie zmieniono kodu wykonawczego ani nie wybrano architektury runtime.
 
 - V1.0, decyzja operatora (2026-12-07): zatwierdzono zakres P1 i zamknięto P0. Rozpoczęto przygotowanie prób natywnego runtime; wyników fizycznych jeszcze nie ma.
+
+- V1.0, odbiór techniczny P1 (2026-12-07): oba natywne warianty PASS, 3/3 fizycznych prób równoległych na wariant, niezależna rezydencja i cleanup PASS, przywrócenie DIRECT-V2 PASS. Rekomendacja B — router per GPU; P2 jeszcze nie rozpoczęto.
+
+- V1.0, decyzja operatora (2026-12-07): B zatwierdzony, P1 zamknięty, pakiet P2 przygotowany. Brak zmian kodu wykonawczego i brak wdrożenia Multi-GPU.
