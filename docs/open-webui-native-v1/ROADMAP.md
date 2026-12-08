@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.1 | 2026-12-08**  
-**Status: PLANOWANIE — dalsze rozważania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją istniejących Knowledge Service i ECU Repair Service (ERS). Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.2 | 2026-12-08**  
+**Status: PLANOWANIE — dalsze rozważania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -73,6 +73,66 @@ ERS-2: zachować istniejące wersjonowanie rekordów (ETag/If-Match zgodnie z ko
 
 ERS-3: generować propozycję podsumowania ze źródłami. Osobne zatwierdzenie człowieka przed zamknięciem/publikacją, weryfikacja jakości, pochodzenia i danych klientów. Brak automatycznej publikacji niezweryfikowanej odpowiedzi modelu.
 
+### 3.3 Zakres integracji zatwierdzony przez operatora po audycie API
+
+Decyzja operatora z 2026-12-08: włączamy pozycje 1–6 oraz 8 z audytu AI Platform. Priorytety poniżej oznaczają kolejność planowania, a nie zgodę na realizację. Szczegóły etapów pozostają robocze.
+
+| Pozycja z audytu | Integracja | Priorytet | Rola docelowa |
+|---|---|---|---|
+| 1 | Knowledge Service | Bardzo wysoki | Wyszukiwanie i cytowanie wiedzy technicznej |
+| 2 | ECU Repair Service | Bardzo wysoki | Rejestrowanie i dokumentowanie napraw |
+| 3 | Magazyn V1 | Bardzo wysoki | Części, stany, lokalizacje, dokumentacja, dostawcy |
+| 4 | CRT | Bardzo wysoki | Sesje pomiarowe, ustalenia diagnostyczne, powiązania z ERS |
+| 5 | OCR | Wysoki | Etykiety ECU, oznaczenia elementów, dokumentacja |
+| 6 | Platform API | Wysoki | Diagnostyka i monitoring AI Platform |
+| 8 | Vision | Wysoki, zależny od odbioru | Inspekcja PCB i analiza wyników wizji |
+
+**Poza zakresem integracji Open WebUI Native V1:** InfoTAB (7), WVC (9) oraz Hermes (10). Zachowujemy istniejące usługi, ich klientów, automatyzacje i konfigurację. Ewentualna integracja w przyszłości wymaga odrębnej decyzji operatora. Wyłączenie ich z zakresu nie oznacza likwidacji usług.
+
+### 3.4 Magazyn V1 (MAG)
+
+Produkcja działa; `GET /healthz` zwrócił HTTP 200. W kodzie uruchomionego wydania potwierdzono operacje:
+
+- Odczyt: `GET /api/items`, `/api/items/similar`, `/api/items/{item_id}`, `/api/locations`, `/api/low-stock`, `/api/inventory`, dokumenty i status zamówienia. Wyszukiwanie datasheetów: `GET /api/parts/datasheet/search`.
+- Analiza: istniejące operacje datasheet, porównania ofert dostawców (`POST /api/suppliers/compare`), wzbogacania TME/Mouser i dopasowania katalogowego. Dostępność integracji dostawców na produkcji pozostaje do sprawdzenia; obecność endpointu w kodzie nie jest wynikiem PASS.
+- Zapis: istniejące `POST /api/stock`, `POST /api/items/receive` i inne operacje magazynowe. W pierwszej kolejności wyłącznie odczyt; ewentualne wydanie/przyjęcie po odrębnym odbiorze i potwierdzeniu operatora. Nie uprawniać modelu do zakupów, edycji historii, kasowania pozycji, administracji i konfiguracji dostawców.
+
+**Ograniczenie:** produkcyjny Magazyn ma wyłączone udostępnianie schematu OpenAPI; odczyt bez sesji zwraca HTTP 401. Istnieją sesje, CSRF i role. Rozstrzygnąć minimalny kontrakt narzędziowy i autoryzację w istniejącej usłudze, bez omijania kontroli dostępu. Nie budować odrębnego magazynu ani powielać danych.
+
+MAG-1: odczyt stanów, lokalizacji, dokumentacji i wyszukiwanie katalogowe w dozwolonym zakresie; rozróżniać podobne części od potwierdzonych zamienników elektrycznych. MAG-2: opcjonalny kontrolowany zapis ruchu magazynowego, z identyfikacją użytkownika, poprawną ilością, audytem i testami braku duplikacji.
+
+### 3.5 CRT
+
+Potwierdzony schemat AI Bridge i odczyt listy sesji HTTP 200.
+
+- CRT-1: `GET /api/v1/crt/sessions`, szczegóły sesji, `/findings`, `/ers-links`. Odczyt sesji i ustaleń oraz powiązań z konkretnym przypadkiem naprawy. Nie zakładać, że istniejący endpoint udostępnia pełne przebiegi surowych sygnałów; sprawdzić kontrakty artefaktów.
+- CRT-2: opcjonalne operacje `POST .../findings`, `POST .../ers-links`, `POST .../signal-hypothesis` po odebraniu odczytu, autoryzacji i potwierdzeniu. Signal Hypothesis wymaga weryfikacji podłączenia providera i działania przez istniejący RM; jest operacją potencjalnie zapisującą ustalenie. Nie wykonywać jej jako niekontrolowanego odczytu.
+- Zachować pochodzenie danych, identyfikatory sesji i przypadków, odróżniać pomiar od hipotezy oraz nie wymyślać wyników pomiarowych. Nie sterować fizycznymi urządzeniami pomiarowymi z modelu.
+
+### 3.6 OCR
+
+OCR-1: wykorzystać istniejące profile Qwen3-VL przez Gateway/RM oraz istniejącą funkcję analizy etykiet ECU Magazynu, zamiast nowej usługi OCR i osobnej instancji modelu. Audyt potwierdził obecność profilu Qwen3-VL oraz endpointów `/api/ecu-label/status`, `/activate`, `/analyze`, `/deactivate`, `/catalog-match` w Magazynie; samą analizę i dostępność trybu AI należy odebrać.
+
+Zakres: odczyt oznaczeń, zdjęć etykiet i dokumentów; prezentacja wyniku do weryfikacji, zachowanie identyfikacji źródła, oznaczenie niepewnych znaków. Weryfikacja multimodalności, przesyłania obrazów, istniejącego lifecycle OCR i zgodności z RM. Nie wpisywać automatycznie rozpoznanych danych do ERS lub Magazynu. Zapis po zatwierdzeniu, zgodnie z kontraktem docelowej usługi.
+
+### 3.7 Platform API — asystent administracyjny
+
+ADM-1: wybrane operacje odczytowe przez istniejący Platform API (/api/v1): health, models, jobs, systems, system-map, operations, observability, traces, incidents, logs i benchmarks. Dobór pól i operacji zgodnie z minimalnym zakresem dostępu administratora. Audyt potwierdził dostępność schematu, stan ready i backup PASS w chwili odczytu. Asystent AI Platform Administrator ma interpretować rzeczywiste dane, nie zastępować systemu monitoringu.
+
+Nie udostępniać pracownikom warsztatu diagnostyki administracyjnej, surowych logów z sekretami, prywatnych danych i pełnego schematu narzędzi. Nie nadawać modelowi uprawnień do restartów usług, zmian konfiguracji, zarządzania rezerwacjami RM, sterowania UPS, wykonywania benchmarków obciążających GPU ani przywracania backupu. Bezpośrednie integracje InfoTAB nie są wymagane. W pierwszej wersji nie potrzebujemy terminala do odczytu tych danych.
+
+### 3.8 Vision
+
+VIS-1: odczyt i interpretacja istniejących wyników inspekcji PCB oraz powiązanie z wybranym przypadkiem ERS; zweryfikować bezpieczny kontrakt udostępniania wyników i artefaktów. Audyt AI Platform potwierdził działający RADIO i istnienie endpointu wykonawczego inspect w kontrakcie rezerwacji RM, ale nie potwierdził pełnej integracji Open WebUI ani kontraktu na urządzeniu Vision (offline podczas audytu).
+
+VIS-2: ewentualne zlecanie inspekcji tylko przez odebrany, przeznaczony do tego interfejs istniejącego Vision Core/RADIO, z odpowiednią autoryzacją i zgodą operatora. Nie wystawiać modelowi niskopoziomowych endpointów lease/uses/inspect ani uprawnień do zarządzania GPU. Zachować globalną wyłączność Vision, lifecycle, blokady, cleanup i recovery w istniejącym RM. Nie sterować NERO, napędami ani ruchem robota przez Open WebUI; nie omijać zabezpieczeń. Wymaga osobnego audytu Vision i odbioru operacyjnego.
+
+### 3.9 Scenariusz integracyjny ECU Expert
+
+Przyjęcie ECU (ERS) → identyfikacja ze zdjęcia (OCR) → wyszukanie dokumentacji i wcześniejszych przypadków (Knowledge Service) → analiza istniejącej sesji pomiarowej (CRT) i wyników inspekcji (Vision, po odbiorze) → sprawdzenie dostępności potrzebnych części (Magazyn) → potwierdzony zapis przebiegu naprawy (ERS) → zatwierdzona publikacja wiedzy.
+
+Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje źródłem prawdy o własnych danych. Nie tworzymy kolejnego systemu biznesowego ani własnego orkiestratora. Model nie zgłasza wykonania czynności, której nie potwierdziło API.
+
 ## 4. Uprawnienia i granice zaufania
 
 - Domyślnie narzędzia odczytowe o minimalnym zakresie; zapis uruchamiany osobno dopiero po odbiorze odczytu. Wszystkie mutacje wymagają jawnego potwierdzenia i egzekwowania uprawnień przez serwer.
@@ -89,16 +149,21 @@ ERS-3: generować propozycję podsumowania ze źródłami. Osobne zatwierdzenie 
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | Do zaprojektowania |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
+| P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
+| P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
+| P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
+| P2.ADM | Platform API — ADM-1, administracyjny odczyt | Do odbioru |
+| P2.VIS | Vision — VIS-1, odczyt wyników po osobnym audycie i odbiorze | Zależne od Vision |
 | P3 | Pamięć, foldery, notatki, instrukcje projektowe | Do ustalenia |
 | P4 | Web Search i cytowania, prywatność zapytań | Do ustalenia |
 | P5 | Natywny interpreter kodu, wykresy/artefakty, bez zbędnych usług | Do ustalenia |
-| P6 | Asystenci specjalistyczni: ECU Expert jako priorytet, następnie ewentualnie Vision, WVC, administracja | Do ustalenia |
-| P7 | OpenAPI/MCP, ERS-2 i ERS-3 w osobnych kontrolowanych podetapach | Do ustalenia |
+| P6 | Asystenci specjalistyczni: ECU Expert jako priorytet, następnie AI Platform Administrator i funkcje Vision po odbiorze; bez integracji WVC | Do ustalenia |
+| P7 | OpenAPI/MCP, ERS-2/3, ewentualne MAG-2, CRT-2 i VIS-2 w osobnych kontrolowanych podetapach | Do ustalenia |
 | P8 | Open Terminal/Tether, osobne ograniczone uprawnienia i odbiór licencji | Do rozważenia |
 | P9 | Automatyzacje, Skills, Sub-agents i raportowanie | Do rozważenia |
 | P10 | Odbiór produkcyjny, regresje, security, Stage K backup/restore, synchronizacja GH | Po zatwierdzeniu zakresu |
 
-P2.KS i P2.ERS można przygotowywać równolegle koncepcyjnie, ale nie uruchamiać narzędzi na produkcji przed odpowiednim odbiorem. Funkcje agentowe są zależne od pozytywnego P1; nie jest to dowód, że wymagają nowych usług. Kolejność dalszych etapów może się zmienić podczas rozważań operatora.
+Integracje P2.KS/ERS/MAG/CRT/OCR/ADM/VIS można przygotowywać koncepcyjnie, ale nie uruchamiać narzędzi na produkcji przed odpowiednim odbiorem. Funkcje agentowe są zależne od pozytywnego P1; nie jest to dowód, że wymagają nowych usług. Kolejność dalszych etapów może się zmienić podczas rozważań operatora.
 
 ## 6. Workflow i Definition of Done
 
@@ -109,3 +174,5 @@ Obowiązuje [Development Hygiene Policy](../DEVELOPMENT_HYGIENE_POLICY_PL.md). P
 ## 7. Decyzja operatora 2026-12-08
 
 Kierunek docelowy: **Open WebUI jako rzeczywisty asystent warsztatowy**, z dostępem do Knowledge Service i obsługą istniejącego ERS. Kontynuujemy rozważania. Żadna funkcja zapisu, połączenie narzędziowe, modyfikacja API ani zmiana produkcyjna nie została tym zapisem uruchomiona.
+
+**Rozszerzenie po audycie API 2026-12-08:** operator wybrał pozycje 1–6 i 8 (siedem obszarów). Priorytety i podetapy w V0.2 są roboczym uporządkowaniem wybranego zakresu, nie zatwierdzeniem wdrożenia. InfoTAB, WVC i Hermes pozostają poza zakresem integracji tego projektu; istniejąca produkcja bez zmian.
