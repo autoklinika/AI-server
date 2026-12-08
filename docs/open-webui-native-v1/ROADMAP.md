@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.4 | 2026-12-09**  
-**Status: PLANOWANIE — dalsze rozważania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.5 | 2026-12-09**  
+**Status: REALIZACJA P1 — Gateway i RM PASS; oczekuje test end-to-end w uwierzytelnionej sesji Open WebUI.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -156,7 +156,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | Etap | Zakres | Stan |
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
-| P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | Otwarte |
+| P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | Częściowy PASS — Gateway/RM; E2E Open WebUI otwarty |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | Do zaprojektowania |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
@@ -204,3 +204,31 @@ Kierunek docelowy: **Open WebUI jako rzeczywisty asystent warsztatowy**, z dost�
 **Doprecyzowanie operatora 2026-12-08 (V0.3):** natywne funkcje Open WebUI mają bezwzględny priorytet nad budowaniem własnych odpowiedników. Rozwiązanie ma być proste, stabilne i bezpieczne. Każdy etap ROADMAP obejmuje również praktyczne wyjaśnianie operatorowi obsługi i konfiguracji Open WebUI. Pozostajemy w fazie projektowania; bez zgody na wdrożenie.
 
 **Doprecyzowanie operatora (V0.4):** ograniczamy szkolenie do krótkich wyjaśnień celu, działania i najważniejszych ustawień. Po akceptacji ChatGPT samodzielnie konfiguruje Open WebUI i przeprowadza odbiór. Pozostałe zasady native-first, bezpieczeństwo, zgoda na etapy i zmiany produkcyjne oraz workflow Codex pozostają bez zmian. P1.1: odczyt konfiguracji i kodu produkcyjnego Open WebUI 0.13.5 potwierdził domyślną ścieżkę Native, brak globalnych i indywidualnych nadpisań dla obu Qwen4 oraz obecność wbudowanych narzędzi czasu; nie wymaga to zmiany ustawień. GUI nie było bezpośrednio oglądane; P1 nie ma jeszcze funkcjonalnego PASS.
+
+## 8. P1 — dowody testów 2026-12-09
+
+Operator zatwierdził P1.2–P1.5 jako jeden pakiet. Test na rzeczywistej produkcji, bez zatrzymania usług, modyfikacji konfiguracji, nowego narzędzia produkcyjnego ani Codexa. P1.0/P1.1: audyt konfiguracji PASS (bez zmian).
+
+### P1.2–P1.3: protokół Gateway (PASS dla obu GPU)
+
+Dwa równoległe żądania OpenAI-compatible przez /v1/chat/completions, stream=true i tool_choice=auto, schemat calculate_timestamp odpowiadający natywnemu narzędziu czasu. Oba modele zwróciły dokładnie jedno strukturalne wywołanie, poprawny ID, argumenty weeks_ago=2, days_ago=3, finish_reason=tool_calls i [DONE]; po sześciu fragmentach SSE tool_calls. Drugie żądanie z role=tool, identycznym tool_call_id i kontrolowanym wynikiem testowym zakończyło się odpowiedzią z poprawnymi timestampami i różnicą 1468800 s, finish_reason=stop i [DONE]. Wynik funkcji był przekazany przez jednorazową sondę testową, nie wykonany przez sesję Open WebUI.
+
+| Model | Pierwsze żądanie | Drugie żądanie | Protokół |
+|---|---:|---:|---|
+| Qwen4 Radeon q4-k-m-64k | 10,45 s | 18,50 s | PASS |
+| Qwen4 RTX ud-iq2-xs-rtx-32k (faktyczny kontekst 64K) | 19,61 s | 1,82 s | PASS |
+
+Czasy obejmują admission i ewentualne ładowanie; nie są benchmarkiem prędkości modelu.
+
+### P1.4: ograniczona regresja RM (PASS)
+
+Przed i po testach Gateway status ok, RM IDLE, active=0, queued=0, admission_blocked=false, recovery_required=false. W trakcie testu protokołu obserwowano po jednym aktywnym zadaniu na każdym GPU. Dwa dodatkowe zwykłe żądania Radeon zwróciły P1-REGRESSION-OK (8,58 s i 17,67 s), zaobserwowano kolejkę per-GPU i równoległy embedding RTX BGE-M3 (1024 wymiarów, 4,38 s). 43 próbki health. Rezydencja po testach odpowiada początkowej: BGE-M3 warm na RTX; Radeon bez aktywnego modelu. Open WebUI /health true, wersja 0.13.5, Gateway i oba routery oraz RADIO active. Nie wykonywano pełnego ponownego odbioru wszystkich klientów, backup/restore ani zmian produkcji.
+
+### P1.5: cleanup wykonany; odbiór całości WSTRZYMANY
+
+Brak nowych usług, własnych Tools/Functions, połączeń narzędziowych, zmian ustawień domyślnych i nadpisań modeli. Klucze API WebUI i signup pozostają wyłączone. Natywne builtin tools są wstrzykiwane w uwierzytelnionej sesji UI; brak dostępnej autoryzowanej sesji/poświadczeń testowych, odpowiedź bez uwierzytelnienia HTTP 401. Nie obchodzimy uwierzytelniania i nie zmieniamy polityki bezpieczeństwa. Pozostały po jednym rzeczywistym teście calculate_timestamp z poziomu Open WebUI na obu modelach oraz weryfikacja rzeczywistych wywołań/wyników narzędzia, cleanupu i ponownego stanu RM. Bez tego P1 nie uzyskuje pełnego PASS. P2 nie rozpoczynać.
+
+Dowody na serwerze (uprawnienia 0600, katalog 0700): /srv/ai-data/platform/open-webui-native-v1/P1/
+
+- gateway-wire-20261209-001644.json — SHA256 dee9ea0e2837dbb9193b374b33b5dced27ae9eecf34c047b66b17a79b4e37226
+- rm-regression-20261209-001814.json — SHA256 12f916db09200ed30116e4ee2680a7c6e734c68c1d347e1a2989d8a44911a350
