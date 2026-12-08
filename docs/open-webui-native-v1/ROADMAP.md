@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.7 | 2026-12-09**  
-**Status: REALIZACJA P1 — Gateway/RM PASS; wykonanie natywnych narzędzi w przeglądarce PASS na obu GPU; do powtórzenia pojedyncze wywołanie RTX z dwoma argumentami.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.8 | 2026-12-09**  
+**Status: P1 ZAKOŃCZONY — PASS (natywny klient WWW); P2 oczekuje zatwierdzenia operatora.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -156,7 +156,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | Etap | Zakres | Stan |
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
-| P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | Gateway/RM i wykonanie narzędzi WWW PASS; RTX — retest semantyki argumentów |
+| P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | Do zaprojektowania |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
@@ -248,3 +248,13 @@ Dowód: /srv/ai-data/platform/open-webui-native-v1/P1/webui-e2e-attempt-01.json 
 Operator potwierdził, że próba nr 1 była wykonana w zewnętrznej aplikacji mobilnej, a natywny interfejs przeglądarkowy działa. Odczyt dwóch konkretnych nowych rozmów z produkcyjnej bazy Open WebUI potwierdził rzeczywiste wykonanie builtin:calculate_timestamp, status completed, identyfikatory call_id, skorelowane wyniki function_call_output i końcową odpowiedź obu modeli. Radeon: jedno wywołanie weeks_ago=2, days_ago=3, current_timestamp=1796772772, calculated_timestamp=1795303972, różnica 1468800 s (17 dni): PASS. RTX: dwa osobne wywołania weeks_ago=2 i days_ago=3, oba wykonane poprawnie, model wykorzystał oba wyniki i obliczył różnicę 950400 s (11 dni), zamiast wspólnego przesunięcia 17 dni. Natywne wykonanie i przekazanie wyników PASS na obu GPU; zgodność pojedynczego wywołania z oboma argumentami RTX wymaga jednej powtórki z jednoznacznym poleceniem. Nie jest to dowód błędu protokołu ani GPU; możliwa odmienna interpretacja polecenia przez model. P1 nie zamknięty do powtórki i końcowego cleanupu. Preferujemy oficjalny interfejs WWW/PWA, bez zewnętrznej aplikacji mobilnej w odbiorze i pracy narzędziowej. Nie ustalono dokładnego mechanizmu ograniczenia aplikacji, nie modyfikujemy jej. Stan końcowy RM IDLE, active=queued=0, bez blokad/recovery; RTX Qwen4 warm po próbie, powrót BGE-M3 po ostatnim teście. Brak zmian konfiguracji, nowych usług i kodu produkcyjnego.
 
 Dowód ograniczony do danych testowego narzędzia i odpowiedzi, bez pozostałych danych rozmowy: /srv/ai-data/platform/open-webui-native-v1/P1/webui-e2e-attempt-02.json — SHA256 6ed77c9188eded96897c659cc97d2b90900554e59c355831dabbc2fd821b7e35. P2 pozostaje wstrzymany.
+
+### P1.5 — próba E2E nr 3 i odbiór końcowy (PASS, 2026-12-09)
+
+Operator powtórzył test RTX w natywnym interfejsie przeglądarkowym z jednoznacznym poleceniem pojedynczego wywołania. Odczyt zapisu produkcyjnego chat_message potwierdza jedno wywołanie builtin:calculate_timestamp (tool_type=builtin, status=completed), dokładne argumenty JSON {"weeks_ago":2,"days_ago":3}, zgodny call_id w function_call_output, current_timestamp=1796773025, calculated_timestamp=1795304225, różnicę 1468800 s (17 dni) i poprawną odpowiedź końcową zawierającą wszystkie trzy wartości. RTX E2E PASS. Wcześniejszy Radeon E2E PASS i testy Gateway/RM pozostają ważne. Tym samym odbiór funkcjonalny P1.0–P1.5 PASS dla oficjalnego klienta WWW. Zewnętrzna aplikacja mobilna nie jest odebranym klientem do pracy narzędziowej; PWA pozostaje preferowaną ścieżką mobilną.
+
+Cleanup: istniejący endpoint /v1/embeddings z BGE-M3 zwrócił 1024 wymiary, 4,06 s; rezydencja przywrócona przez istniejący RM (RTX DIRECT-BGE warm, Radeon bez rezydentnego modelu). Stan końcowy Gateway ok, RM IDLE, active=queued=0, maintenance=false, admission_blocked=false, recovery_required=false; Open WebUI health true; Gateway, oba routery i RADIO active. Weryfikacja konfiguracji: API keys=false, signup=false, model defaults/metadata bez zmian, zero połączeń narzędziowych oraz zero własnych modeli/Tools/Functions. Nie zmieniano konfiguracji, nie dodano kodu produkcyjnego ani usług, nie zatrzymywano produkcji, nie angażowano Codexa. Zakres regresji ograniczony do protokołu, RM i podstawowej inferencji/embeddingów; nie powtarzano pełnego odbioru wszystkich klientów ani Stage K backup/restore przy braku zmian wdrożeniowych. Pełny odbiór security/backup pozostaje zgodnie z dalszą ROADMAP. Zachowano dowody testów oraz istniejące rozmowy testowe operatora; bez kasowania danych użytkownika.
+
+Dowód końcowy: /srv/ai-data/platform/open-webui-native-v1/P1/webui-e2e-attempt-03-final.json — SHA256 ae6a2e4c2869a7e87b611aef33a7fdd7edc586667d5e7a989c07fa726c331a52.
+
+Następny etap: P2 — projekt użytkowników, uprawnień, prywatności i minimalnego zakresu API. Wymaga odrębnego zatwierdzenia operatora; nie rozpoczęto P2 ani integracji usług. PR #213 pozostaje otwarty do odrębnej decyzji o scaleniu.
