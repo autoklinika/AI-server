@@ -1,6 +1,6 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.3 | 2026-12-08**  
+**ROADMAP V0.4 | 2026-12-09**  
 **Status: PLANOWANIE — dalsze rozważania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
@@ -184,16 +184,16 @@ Obowiązuje [Development Hygiene Policy](../DEVELOPMENT_HYGIENE_POLICY_PL.md). P
 
 ### 6.1 Prowadzenie operatora i nauka obsługi Open WebUI
 
-Operator nie zna jeszcze dobrze obsługi ani konfiguracji Open WebUI. ChatGPT prowadzi go przez ROADMAP w języku polskim, krok po kroku, bez zakładania znajomości panelu administracyjnego i nazewnictwa funkcji. Wyjaśnianie jest obowiązkową częścią workflow, nie dodatkowym zadaniem na końcu projektu.
+Operator chce rozumieć podstawy obsługi i konfiguracji Open WebUI, ale nie oczekuje pełnego szkolenia krok po kroku. ChatGPT przedstawia zwięzłe objaśnienia w języku polskim, używając oryginalnych nazw angielskich opcji i zakładek. Szczegółowe instrukcje GUI tylko na życzenie lub gdy udział operatora jest niezbędny.
 
 Dla każdego etapu, przed wykonaniem zmian:
 - wyjaśnić cel funkcji, jak działa i do czego będzie używana w AI Platform, na konkretnym przykładzie;
-- wskazać natywną funkcję Open WebUI, rzeczywistą wersję i dostępność, dokładną ścieżkę w interfejsie (oryginalne angielskie nazwy zakładek/przycisków oraz polskie objaśnienia), wymagane uprawnienia i istotne ustawienia;
+- zwięźle wskazać natywną funkcję, wersję, istotne ustawienia i w razie potrzeby ścieżkę w GUI (angielskie nazwy); zachować weryfikację dostępności i uprawnień;
 - wyjaśnić skutki, zależności i ryzyka oraz czego nie zmieniamy; rozróżnić ustawienia globalne, użytkownika, grup i konkretnego asystenta;
-- w prostych zmianach preferować wspólne przejście przez GUI; podawać jeden logiczny krok lub niewielki pakiet kroków, sprawdzać rezultat i odpowiadać na pytania operatora; nie prosić go o ujawnienie haseł ani kluczy;
+- po zaakceptowaniu konfiguracji ChatGPT samodzielnie wykonuje proste zmiany przez natywne, wspierane mechanizmy Open WebUI i weryfikuje wynik; operator nie musi klikać po GUI ani wysyłać zrzutów ekranu, chyba że jest to konieczne; nie prosić o ujawnienie haseł ani kluczy;
 - przy zmianach wymagających implementacji najpierw przedstawić plan i uzyskać decyzję operatora, następnie korzystać z uzgodnionego workflow Codex/ChatGPT; nie zmieniać ustawień równolegle bez wiedzy operatora.
 
-Po każdym etapie: pokazać jak samodzielnie korzystać z funkcji, jak sprawdzić jej działanie, jakie są ograniczenia i jak bezpiecznie wycofać konfigurację. W razie potrzeby zachować krótką instrukcję eksploatacyjną w repozytorium (bez sekretów). Odbiór wymaga rzeczywistego testu funkcjonalnego oraz wyjaśnienia operatorowi sposobu obsługi; nie utożsamiać samej dostępności opcji z poprawnym działaniem.
+Po każdym etapie: zwięźle wskazać sposób użycia funkcji, najważniejsze ograniczenia i sposób bezpiecznego wycofania konfiguracji. Szczegóły eksploatacji zachować w repozytorium w razie potrzeby (bez sekretów). Odbiór nadal wymaga rzeczywistych testów funkcjonalnych i dowodów; nie utożsamiać dostępności opcji z poprawnym działaniem.
 
 ## 7. Decyzja operatora 2026-12-08
 
@@ -202,3 +202,5 @@ Kierunek docelowy: **Open WebUI jako rzeczywisty asystent warsztatowy**, z dost�
 **Rozszerzenie po audycie API 2026-12-08:** operator wybrał pozycje 1–6 i 8 (siedem obszarów). Priorytety i podetapy w V0.2 są roboczym uporządkowaniem wybranego zakresu, nie zatwierdzeniem wdrożenia. InfoTAB, WVC i Hermes pozostają poza zakresem integracji tego projektu; istniejąca produkcja bez zmian.
 
 **Doprecyzowanie operatora 2026-12-08 (V0.3):** natywne funkcje Open WebUI mają bezwzględny priorytet nad budowaniem własnych odpowiedników. Rozwiązanie ma być proste, stabilne i bezpieczne. Każdy etap ROADMAP obejmuje również praktyczne wyjaśnianie operatorowi obsługi i konfiguracji Open WebUI. Pozostajemy w fazie projektowania; bez zgody na wdrożenie.
+
+**Doprecyzowanie operatora (V0.4):** ograniczamy szkolenie do krótkich wyjaśnień celu, działania i najważniejszych ustawień. Po akceptacji ChatGPT samodzielnie konfiguruje Open WebUI i przeprowadza odbiór. Pozostałe zasady native-first, bezpieczeństwo, zgoda na etapy i zmiany produkcyjne oraz workflow Codex pozostają bez zmian. P1.1: odczyt konfiguracji i kodu produkcyjnego Open WebUI 0.13.5 potwierdził domyślną ścieżkę Native, brak globalnych i indywidualnych nadpisań dla obu Qwen4 oraz obecność wbudowanych narzędzi czasu; nie wymaga to zmiany ustawień. GUI nie było bezpośrednio oglądane; P1 nie ma jeszcze funkcjonalnego PASS.
