@@ -26,6 +26,7 @@ EVIDENCE_ROOT = Path("/srv/ai-data/backups/stage-k/k3-restore-validation")
 ERS_EXCLUDE_DIRS = {".git", ".venv", "__pycache__", ".pytest_cache"}
 SECRET_BASENAMES = {
     ".env", "auth.json", "id_rsa", "id_ed25519", "globalnas.credentials",
+    "direct-v2.env", "native-api-key",
 }
 SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
 
@@ -73,6 +74,37 @@ PLATFORM_CONFIG_PATHS = (
     "/etc/systemd/system/ollama.service.d/zz-localhost-only.conf",
     "/home/harrypotter/.config/systemd/user/hermes-gateway.service",
 )
+
+# Non-secret native runtime configuration. The credential and Gateway
+# environment remain exclusively in the encrypted K3 secrets set.
+NATIVE_CONFIG_PATHS = (
+    "/etc/systemd/system/ai-llama@.service",
+    "/etc/systemd/system/ai-llama@radeon.service.d/30-native-backend.conf",
+    "/etc/systemd/system/ai-llama@rtx.service.d/30-native-backend.conf",
+    "/etc/ai-platform/llama/models.radeon.ini",
+    "/etc/ai-platform/llama/models.rtx.ini",
+    "/etc/ai-platform/llama/radeon.env",
+    "/etc/ai-platform/llama/rtx.env",
+    "/etc/ai-platform/llama/models.json",
+    "/etc/systemd/system/ai-platform-radio.service",
+    "/etc/systemd/system/ai-platform-radio.service.d/90-ups-rm-budget.conf",
+    "/etc/systemd/system/ai-platform-radio.service.d/zz-ai-egpu-gen3-ha.conf",
+    "/etc/systemd/system/ai-platform-radio.service.d/zz-direct-v2.conf",
+)
+
+
+def platform_config_sources() -> list[Path]:
+    sources = [Path(p) for p in PLATFORM_CONFIG_PATHS if Path(p).is_file()]
+    # Old installations without the multi-GPU files remain supported.
+    native = [Path(p) for p in NATIVE_CONFIG_PATHS]
+    if any(p.exists() or p.is_symlink() for p in native[:7]):
+        for path in native:
+            require(path.is_file() and not path.is_symlink(),
+                    f"required native config missing or unsafe: {path}")
+            sources.append(path)
+    for path in sources:
+        require(not is_secret_like(path), f"secret-like platform config refused: {path}")
+    return sorted(set(sources))
 
 
 def utc_now() -> datetime:
@@ -248,9 +280,7 @@ def create_backup(target_root: Path, tier: str, allow_local: bool) -> dict[str, 
     for name, source in HERMES_SQLITE.items():
         sqlite_rows[name] = sqlite_backup(source, sqlite_dir / name)
 
-    platform_sources = [Path(p) for p in PLATFORM_CONFIG_PATHS if Path(p).is_file()]
-    for path in platform_sources:
-        require(not is_secret_like(path), f"secret-like platform config refused: {path}")
+    platform_sources = platform_config_sources()
     platform_archive = platform_stage / "config.tar.gz"
     create_tar(platform_archive, Path("/"), platform_sources, "rootfs")
     platform_rows = manifest_from_tar(platform_archive, "rootfs")

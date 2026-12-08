@@ -203,6 +203,7 @@ def test_client_health_scope_exact_and_session_not_arbitrary(monkeypatch):
 @pytest.fixture
 def root_scope(tmp_path, monkeypatch):
     scope = dict(accelerator_id='radeon', device_identity=supervisor.PCI + '/0x1002/0xffff',
+                 backend='vulkan', native_executable=str(tmp_path / 'native-exe'),
                  runtime_binding='Vulkan1', native_url='http://127.0.0.1:11437',
                  native_cgroup='/sys/fs/cgroup/system.slice/' + supervisor.NATIVE_UNIT)
     config = tmp_path / 'direct-v2.env'
@@ -308,11 +309,11 @@ def test_root_rechecks_scope_during_owned_session(root_scope, monkeypatch, fault
     instance.active = {'router': (123, 42, 'invocation')}
     monkeypatch.setattr(supervisor, 'PER_RESOURCE', True)
     monkeypatch.setattr(supervisor, 'device_scope', lambda _: (1, 2))
-    monkeypatch.setattr(supervisor, 'idle_router', lambda: (123, 42, 'invocation'))
+    monkeypatch.setattr(supervisor, 'idle_router', lambda *args: (123, 42, 'invocation'))
     assert instance.check_scope() == scope
     if fault == 'config': monkeypatch.setattr(supervisor, 'configured_scope', lambda: {**scope, 'runtime_binding': 'Vulkan0'})
     if fault == 'device': monkeypatch.setattr(supervisor, 'device_scope', lambda _: (1, 3))
-    if fault == 'router': monkeypatch.setattr(supervisor, 'idle_router', lambda: (123, 43, 'new-invocation'))
+    if fault == 'router': monkeypatch.setattr(supervisor, 'idle_router', lambda *args: (123, 43, 'new-invocation'))
     if fault == 'mode': monkeypatch.setattr(supervisor, 'PER_RESOURCE', False)
     with pytest.raises(RuntimeError): instance.check_scope()
 
@@ -418,7 +419,9 @@ def owned_root(tmp_path, monkeypatch):
     """Existing Supervisor methods, only OS/systemd/worker I/O is controlled."""
     from test_vision_radio_executor import evidence
     instance = object.__new__(supervisor.Supervisor)
-    instance.scope = {'accelerator_id': 'radeon'}
+    instance.scope = {'accelerator_id': 'radeon',
+                      'native_cgroup': '/sys/fs/cgroup/system.slice/' + supervisor.NATIVE_UNIT,
+                      'native_executable': str(tmp_path / 'native-exe')}
     instance.active = None; instance.blocked = False
     instance.marker = tmp_path / 'ownership.dirty'
     instance.worker_uid = 994; instance.worker_gid = 972; instance.boot = 'fixture-boot'
@@ -440,7 +443,7 @@ def owned_root(tmp_path, monkeypatch):
     monkeypatch.setattr(supervisor.os, 'chown', lambda *a: None)
     monkeypatch.setattr(supervisor.os, 'fchown', lambda *a: None)
     monkeypatch.setattr(supervisor, 'birth', lambda pid: 42)
-    monkeypatch.setattr(supervisor, 'idle_router', lambda: (321, 99, 'router-invocation'))
+    monkeypatch.setattr(supervisor, 'idle_router', lambda *args: (321, 99, 'router-invocation'))
     monkeypatch.setattr(supervisor.time, 'sleep', lambda _: None)
     instance.check_scope = lambda: instance.scope
     phase = {'release': False, 'snapshots': 0, 'fault': None}
@@ -459,7 +462,7 @@ def owned_root(tmp_path, monkeypatch):
         if args[0] == 'journalctl':
             return '{"__CURSOR":"fixture", "MESSAGE":"' + ('amdgpu reset' if phase['fault'] == 'driver' else '') + '"}'
         if args[:2] == ('systemctl', 'show'):
-            return 'DevicePolicy=closed\nDeviceAllow=/dev/kfd rw /dev/dri/renderD128 rw' if phase['fault'] != 'containment' else 'DevicePolicy=auto'
+            return phase.get('device_properties', 'DevicePolicy=closed\nDeviceAllow=/dev/dri/renderD128 rw\nDeviceAllow=/dev/kfd rw') if phase['fault'] != 'containment' else 'DevicePolicy=auto'
         assert args[:2] == ('systemctl', 'stop')
         return ''
     monkeypatch.setattr(supervisor, 'command', command)
@@ -1000,3 +1003,87 @@ def test_a04_legacy_supervisor_start_health_and_recheck(root_scope, monkeypatch,
         with pytest.raises((RuntimeError, ValueError)):
             obj.dispatch({'op': 'health'})
     assert not obj.marker.exists()
+
+
+@pytest.mark.parametrize('shared', [False, True])
+def test_native_root_gateway_scope_agreement(tmp_path, monkeypatch, shared):
+    from ai_bridge.providers.accelerators import AcceleratorRegistry
+    data = json.loads((Path(__file__).resolve().parents[1] / 'deploy/direct-v2/accelerators.multigpu.json.example').read_text())
+    for i, item in enumerate(data['accelerators']):
+        item.update(enabled=True, binding_verified=True, device_identity=f'fixture-{i}')
+        if shared:
+            item.update(backend='cuda', runtime_binding=f'CUDA{i}',
+                        native_executable='/opt/fixture/shared/llama-server')
+    config = tmp_path / 'gateway.env'
+    config.write_text('AI_BRIDGE_GATEWAY_ACCELERATOR_REGISTRY=' + json.dumps(data))
+    monkeypatch.setattr(supervisor, 'GATEWAY_CONFIG', config)
+    monkeypatch.setattr(supervisor, 'trusted_file', lambda _: None)
+    expected = AcceleratorRegistry.model_validate(data).vision_global_scope()
+    assert supervisor.configured_scope(global_mode=True) == expected
+    calls = []
+    monkeypatch.setattr(supervisor, 'idle_router', lambda unit, exe: calls.append((unit, exe)))
+    supervisor.Supervisor.routers(expected)
+    assert calls == [(f"ai-llama@{a['accelerator_id']}.service", a['native_executable'])
+                     for a in data['accelerators']]
+    for field, value in [('backend', 'unknown'), ('runtime_binding', 'Vulkan7'),
+                         ('native_executable', 'relative'), ('native_executable', None)]:
+        broken = json.loads(json.dumps(data))
+        broken['accelerators'][1][field] = value
+        config.write_text('AI_BRIDGE_GATEWAY_ACCELERATOR_REGISTRY=' + json.dumps(broken))
+        with pytest.raises((RuntimeError, ValueError, TypeError)):
+            supervisor.configured_scope(global_mode=True)
+
+
+@pytest.mark.parametrize('backend', ['rocm', 'cuda'])
+def test_idle_router_checks_resource_executable(router_tree, tmp_path, backend):
+    props, _, proc = router_tree
+    exe = tmp_path / backend / 'llama-server'
+    exe.parent.mkdir(); exe.touch()
+    (proc / 'exe').unlink(); (proc / 'exe').symlink_to(exe)
+    assert supervisor.idle_router(props['Id'], str(exe)) == (123, 42, 'a' * 32)
+    with pytest.raises(RuntimeError, match='incarnation'):
+        supervisor.idle_router(props['Id'], str(supervisor.NATIVE_EXE))
+    alias = tmp_path / 'alias'; alias.symlink_to(exe.parent, target_is_directory=True)
+    with pytest.raises(RuntimeError, match='immutable'):
+        supervisor.idle_router(props['Id'], str(alias / 'llama-server'))
+
+
+@pytest.mark.parametrize('field,value', [('backend', 'cuda'),
+    ('native_executable', '/opt/foreign/llama-server')])
+def test_radio_rejects_native_contract_drift(root_scope, monkeypatch, field, value):
+    scope, _, config = root_scope
+    client = RadioExecutorClient(scope=scope)
+    answer = {'ok': True, 'implementation': 'radio-per-resource-v1', 'scope': dict(scope)}
+    monkeypatch.setattr(client, '_call', lambda *_args, **_kwargs: answer)
+    assert client.available()
+    answer['scope'][field] = value
+    assert not client.available()
+    data = json.loads(config.read_text().split('AI_BRIDGE_GATEWAY_ACCELERATOR_REGISTRY=')[1])
+    data['accelerators'][0].pop('native_executable')
+    config.write_text('AI_BRIDGE_GATEWAY_VISION_RADIO_PER_RESOURCE=true\nAI_BRIDGE_GATEWAY_ACCELERATOR_REGISTRY=' + json.dumps(data))
+    with pytest.raises(KeyError):
+        supervisor.configured_scope()
+
+# Actual systemd 259 output uses repeated DeviceAllow= rows. Keep legacy
+# flattened representation compatible, but reject every containment deviation.
+@pytest.mark.parametrize('device_properties,accepted', [
+    ('DevicePolicy=closed\nDeviceAllow=/dev/dri/renderD128 rw\nDeviceAllow=/dev/kfd rw', True),
+    ('DevicePolicy=closed\nDeviceAllow=/dev/kfd rw /dev/dri/renderD128 rw', True),
+    ('DevicePolicy=closed\nDeviceAllow=/dev/kfd rw', False),
+    ('DevicePolicy=closed\nDeviceAllow=/dev/kfd rw\nDeviceAllow=/dev/kfd rw', False),
+    ('DevicePolicy=closed\nDeviceAllow=/dev/kfd rw\nDeviceAllow=/dev/dri/renderD128 rw\nDeviceAllow=/dev/nvidia0 rw', False),
+    ('DevicePolicy=closed\nDeviceAllow=/dev/kfd rwm\nDeviceAllow=/dev/dri/renderD128 rw', False),
+    ('DevicePolicy=auto\nDeviceAllow=/dev/kfd rw\nDeviceAllow=/dev/dri/renderD128 rw', False),
+    ('DevicePolicy=closed\nDevicePolicy=closed\nDeviceAllow=/dev/kfd rw\nDeviceAllow=/dev/dri/renderD128 rw', False),
+    ('DevicePolicy=closed\nDeviceAllow=/dev/kfd\nDeviceAllow=/dev/dri/renderD128 rw', False),
+    ('DevicePolicy=closed\nDeviceAllow=/dev/kfd rw\nDeviceAllow=/dev/dri/renderD128 rw\nDeviceAllow=', False),
+])
+def test_systemd_device_allow_rows(owned_root, device_properties, accepted):
+    instance, owner, phase, _ = owned_root
+    phase['device_properties'] = device_properties
+    if accepted:
+        assert instance.dispatch({'op': 'prepare', 'owner': owner})['ok']
+    else:
+        with pytest.raises(RuntimeError, match='worker device containment changed'):
+            instance.dispatch({'op': 'prepare', 'owner': owner})
+        assert instance.blocked and instance.marker.exists()

@@ -36,9 +36,9 @@ Kryteria:
 1. Dwa natywne routery, dokładne inventory, prawidłowa tożsamość sprzętu, cgroup, port, model, kontekst i pełny offload zgodnie z profilem. Jeden RM, capacity=2, per_gpu_max_concurrency=1, żadnego bezpośredniego bypassu klientów.
 2. Przez Gateway: co najmniej trzy nakładające się zadania Qwen4 Radeon + RTX, fizyczna telemetria obu GPU i czasy generacji; kolejka priorytet/FIFO na jednej karcie, wolna druga karta nie czeka. Porównać wyniki solo/równolegle z P1 na porównywalnym obciążeniu; zastosować uzgodnione progi przed próbą.
 3. Niezależna warm residency, RTX Qwen4↔BGE↔OCR RTX, brak wpływu na Radeon, poprawne SSE/anulowanie i cleanup. Pomiary RAM/VRAM, swap, PSI i OOM; zachować preflight oraz warunki przerwania P1 (testowe, nie nowy allocator).
-4. E2E istniejących klientów: Hermes Telegram/Discord na Radeonie + Open WebUI na RTX, WVC, Magazyn oba tory OCR, RAG indeksowanie PDF/BGE i chat, Knowledge/Platform API, Vision + RTX i powrót Radeona do LLM. Użyć syntetycznych/testowych danych, bez wysyłania rzeczywistych zewnętrznych wiadomości lub zmiany produkcyjnych danych poza uzgodnioną próbą. Do każdej ścieżki oddzielny dowód, nie zastępować E2E samym HTTP 200.
+4. E2E istniejących klientów: Hermes Telegram/Discord na Radeonie + Open WebUI na RTX, WVC, Magazyn oba tory OCR, RAG indeksowanie PDF/BGE i chat, Knowledge/Platform API, Vision przy globalnej wyłączności i powrót do LLM. Użyć syntetycznych/testowych danych, bez wysyłania rzeczywistych zewnętrznych wiadomości lub zmiany produkcyjnych danych poza uzgodnioną próbą. Do każdej ścieżki oddzielny dowód, nie zastępować E2E samym HTTP 200.
 5. Status API i konsumentów, identyfikacja właścicieli, globalny UPS w dozwolonej symulacji CPU/mock; fizyczna kampania awarii/recovery należy do P4. Bez odłączania GPU, zaniku zasilania czy resetu sterownika w P3.
-6. Zakończenie kandydackich usług, dowód zwolnienia GPU, przywrócenie zweryfikowanego DIRECT-V2 i klientów oraz Stage K PASS. Przed kolejnym etapem udokumentować wszystkie wyniki i ewentualny rollback. Trwałe przełączenie dopiero w P5.
+6. Zakończenie kandydackich usług, dowód zwolnienia GPU i gotowość odtworzenia zweryfikowanego DIRECT-V2. Zgodnie z decyzją operatora 2026-12-08 pozostawić produkcję PAUSED do osobnego polecenia; pełny odbiór wznowienia klientów i Stage K pozostaje wymagany. Przed kolejnym etapem udokumentować wszystkie wyniki i ewentualny rollback. Trwałe przełączenie dopiero w P5.
 
 Workflow: P3.1 jako następny mały pakiet do audytu; następnie P3.2 i P3.3 (kontrola aktualnych komponentów producenta przed zmianą), dopiero P3.4 po ich akceptacji. Nie scalaj kodu przygotowawczego bez niezależnej kontroli. Nie wykonuj P4/P5. Stan P3 obecnie: zakres przygotowany, brak zmian wykonawczych, brak prób fizycznych.
 
@@ -64,6 +64,119 @@ oraz blocker UPS P3.1 nadal warunkują dopuszczenie. Cały P3 nie jest PASS.
 
 P3.3: TECHNICAL PASS po A01–A04; 1373 passed, 9 skipped, 27 subtests,
 111/111 przypadków P3.3. Operator zatwierdził przejście do P3.4.
-P3.4: preflight rozpoczęty; fizyczne próby NOT RUN. Nadal obowiązują
+Historyczny status P3.4 z 2026-12-07 (zastąpiony decyzją poniżej): preflight rozpoczęty; fizyczne próby NOT RUN. Nadal obowiązują
 warunki wejścia, UPS i potwierdzony rollback. Brak trwałej aktywacji
 do P5.
+
+
+## P3.4 — patch mixed backend, decyzja 2026-12-08
+
+Baza: `fd12aded698921b92d4870e7bffe1cb64dd7219d`, gałąź
+`dev/rm-multigpu-v1-p34-mixed-backends-20261208`. Kod po niezależnym audycie CPU/mock PASS,
+bez commita i fizycznego wdrożenia mieszanego Gateway. Bieżąca decyzja zastępuje wybór
+jednej binarki Vulkan z P1; zachowuje wariant B, jeden Gateway/RM/scheduler,
+4+3 profile oraz GLOBALNĄ wyłączność Vision. Oba opt-in per-resource pozostają
+wyłączone. Produkcja PAUSED, UPS aktywny, P4/P5 NOT STARTED.
+
+Przekazany przez operatora native mixed PASS (CUDA OCR 9/9, Qwen4 obie
+kolejności 3/3, BGE 8x1024, pięć czystych wyjść dzieci) nie oznacza P3.4 PASS.
+P3.4a/b Vulkan PASS i P3.4c OCR RTX Vulkan FAIL pozostają historyczne.
+Lokalne raporty P3.4c-NATIVE-BACKEND-AB-ACCEPTANCE.md oraz
+P3.4c-CUDA-ROCM-LAZY-ACCEPTANCE.md nie były odczytywane ani kopiowane.
+
+Minimalna zmiana: prywatny `native_executable` w istniejącym registry,
+przekazany do GPUResidency. Multi-resource wymaga jawnej absolutnej ścieżki
+oraz zgodnego backend/runtime binding; single-resource DIRECT-V2 zachowuje
+ustawienie globalne i legacy RADIO fallback. Ścieżka nie jest publicznym
+polem statusu ani selektorem klienta. Backend i binarka mogą być wspólne;
+unikalność fizycznego ID, runtime binding, endpointu, cgroup, markerów i modeli
+pozostaje. Nie ma fallbacku do innej karty.
+
+Prywatne `scope` i `native_scopes` Gateway/RADIO zawierają teraz także
+`backend` i `native_executable`. Wymagają zgodnego wdrożenia obu komponentów;
+mieszana wersja kontraktu odmawia pracy. Root nadal czyta istniejący
+root-owned registry, sprawdza unit/drop-in, UID, cgroup, PID, birth,
+InvocationID i `/proc/exe` konkretnego zasobu. Ścieżka binarki musi być
+root-owned, bez zapisu group/other w całej hierarchii i bez aliasów symlink.
+Deklaracja `binding_verified` nie zastępuje fizycznego preflight.
+
+### Proponowane pliki i wymagany preflight
+
+Przykłady `ai-llama@radeon.service.d/30-native-backend.conf.example` i
+`ai-llama@rtx.service.d/30-native-backend.conf.example` resetują wyłącznie
+ExecStart oraz ustawiają WorkingDirectory i LD_LIBRARY_PATH. Instalacja jako
+root-owned drop-in jest osobną, jeszcze nieautoryzowaną w tym patchu czynnością.
+Proponowane katalogi `/opt/ai-platform/llama-b12974-rocm` i
+`/opt/ai-platform/llama-b12974-cuda` wymagają instalacji i preflight. Zachowujemy strukturę bibliotek ROCm _rocm_sdk_core/lib i _rocm_sdk_libraries/lib (w tym gfx1150), CUDA cudart-llama-b12974-bin-ubuntu-cuda-12.8-x64. LD_LIBRARY_PATH drop-inów wskazuje jawnie te podkatalogi; nie spłaszczamy drzewa ani nie używamy bezpośrednio środowiska Vision lub katalogów użytkownika. Template nadal
+zachowuje ai-llama, SupplementaryGroups, credential, cache, KillMode,
+models-max=1 i brak autoload; porty pozostają 11437/11438.
+
+Przed aktywacją niezależny audyt i operator muszą potwierdzić:
+
+1. Hash/wersję obu fabrycznych buildów b12974 / 72a780e6a i komplet zależności:
+   Radeon ROCm 10.0 + zatwierdzony wheel runtime 7.14.1, RTX CUDA 12.8.
+   Root ownership, modes, ACL i brak zapisywalnych/symlinkowanych elementów
+   binarek, bibliotek i efektywnych unitów; loader nie może sięgać do Vision.
+2. Fizyczne ID → ROCm0/CUDA0, właściwe mmproj-device, endpointy, modele 4+3,
+   efektywne cgroup/unit, PID/birth/InvocationID i exe routera oraz dzieci.
+   Przykładowe deklaracje pozostają disabled/unverified aż do tego odbioru.
+3. Qwen4 Radeon lazy-mode=on, RTX auto; konteksty 65536 bez zmiany mmap/mlock.
+   Brak zmian progów RAM/PSI/swap, obserwatora, UPS, DeviceAllow i uprawnień.
+   Dotychczasowy próg RAM Vision i warunki UPS/recovery nadal obowiązują.
+4. Zgodność prywatnego scope Gateway/root oraz rollback obu komponentów
+   wraz z registry; snapshot DIRECT-V2 pozostaje drogą powrotu.
+5. Dopiero w osobnym zatwierdzonym oknie: cold load obu modeli bez
+   preferowania kolejności, długie konteksty, klienci, globalny Vision,
+   cleanup i powrót. Bez automatycznego wznowienia produkcji.
+
+### Walidacja patcha CPU/mock
+
+Wyniki poniżej dotyczą wyłącznie tego worktree. Pełny suite jest uruchamiany
+z limitem 180 s; znany blocker IPC/TestClient/systemd nie jest obchodzony.
+
+Interpreter: `/home/harrypotter/AI-server/.venv/bin/python`,
+`PYTHONPATH="$PWD/src" PYTHONDONTWRITEBYTECODE=1`.
+
+| Przebieg | Rzeczywisty wynik |
+|---|---|
+| Pierwszy celowany bez wyłączeń, limit 60 s + 10 s | BLOCKED, exit 137, 39 ukończonych przypadków, brak raportu końcowego; zatrzymanie zgodne ze znanym blockerem RADIO/thread IPC |
+| Celowany z historycznymi wyłączeniami, przed poprawką fixture | 261 passed, 8 failed, 7 deselected; stara atrapa owned_root miała wyłącznie accelerator_id, bez nowego wymaganego cgroup/exe; uzupełniono kontrakt, bez obchodzenia IPC |
+| Celowany po poprawce i testach drop-in | 271 passed, 7 deselected, 1 warning; 2,09 s |
+| Dodatkowe testy drift kontraktu | 2 passed, 1 warning; 0,25 s |
+| Szeroki z dokładnymi historycznymi wyłączeniami | 1296 passed, 9 skipped, 90 deselected, 27 subtests passed; 15,06 s |
+| **Końcowy szeroki CPU/mock** | **1298 passed, 9 skipped, 90 deselected, 11 warnings, 27 subtests passed; 15,25 s; exit 0** |
+| Pełny suite bez wyłączeń, timeout -s INT -k 10 180 | **BLOCKED, exit 137**, 22 ukończone przypadki, bez raportu końcowego; następny w kolejności test_analysis_delivery_api/TestClient jest na historycznej liście IPC BLOCKED |
+| Końcowa kolekcja / AST zmienionych Python / git diff --check | 1397 przypadków / PASS / PASS |
+
+Przebiegów nie sumować. Pełny suite rozpoczęto przed ostatnimi dodatkami
+testów; nie przeszedł do zmienianego obszaru. 90 wyłączeń to dokładne 86
+nodeid z sekcji „Wszystkie przypadki BLOCKED” w P2-VALIDATION.md, offline
+systemd verify z P3.1 i trzy warianty test_radio_health_timeout_does_not_block_independent_rtx
+(admission/begin/verify) z P3.3. Celowane 7 wyłączeń: dwa wątkowe testy klienta
+w test_vision_radio_executor, test_knowledge_uses_bound_native_ticket,
+offline systemd verify oraz te trzy warianty health. Nie wyłączono całych
+plików. 9 skips wymaga opcjonalnych torch/safetensors. Wyłączenia i timeouty
+nie są PASS; pełny odbiór wymaga operatora/ChatGPT poza sandboxem.
+Nie zmieniano fixture w celu obchodzenia ograniczeń środowiska.
+
+Surowe logi testowe i dokładna lista wyłączeń pozostają wyłącznie lokalnie
+w ignorowanym `data/p34/`; nie należą do patcha. Testy korzystają z istniejących
+fixture katalogów tymczasowych. Nie odczytywano sekretów/root-only evidence,
+nie uruchamiano usług/GPU/klientów ani nie zmieniano innych worktree.
+STOP przed deploy, commit, push, merge i fizycznymi testami.
+
+### Niezależny audyt i następny krok (2026-12-08)
+
+Pełny pytest poza sandboxem: 1388 passed, 9 skipped, 27 subtests passed,
+19.38 s, exit 0. Porównanie 7/7 presetów z produkcją, kontrola złożonych
+unitów offline i integralność 155/155 źródeł DIRECT-V2: PASS.
+Uzupełnienie drop-inów o rzeczywiste podkatalogi zależności oraz korekta
+bieżących statusów i A05 wynikają z niezależnego audytu. Native CUDA+ROCm
+PASS nie jest odbiorem całego P3.4. Produkcja pozostaje PAUSED.
+
+### Końcowy odbiór funkcjonalny P3.4 (2026-12-08)
+
+[Raport](P3.4-FUNCTIONAL-ACCEPTANCE.md): 12/12 PASS, 1403 passed, 9 skipped,
+27 subtests passed. Poprawki RADIO DeviceAllow i schematu RAG zweryfikowane
+fizycznie. Wyniki historyczne powyżej nie są stanem bieżącym. Pełne wznowienie
+produkcji i osobna próba równoczesna Hermes + Open WebUI nadal OPEN.

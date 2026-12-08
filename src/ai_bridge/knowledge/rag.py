@@ -32,6 +32,32 @@ class RAGProviderPayload(BaseModel):
             raise ValueError("grounded answer requires at least one claim")
         return self
 
+    @classmethod
+    def generation_schema(cls) -> dict:
+        # Pydantic's after-validator is not expressible in its default schema.
+        # Mirror its two valid states using llama.cpp's native JSON schema
+        # constraints. Do not repair or accept invalid provider responses.
+        schema = cls.model_json_schema()
+        fields = schema.pop("properties")
+        schema.pop("additionalProperties")  # Each alternative owns its properties.
+        branches = []
+        for insufficient in (False, True):
+            branches.append({
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["insufficient_context", "claims", "insufficiency_reason"],
+                "properties": {
+                    "insufficient_context": {"const": insufficient},
+                    "claims": {**fields["claims"], "minItems": 0 if insufficient else 1},
+                    "insufficiency_reason": (
+                        {"type": "string", "minLength": 1, "maxLength": 800}
+                        if insufficient else {"type": "null"}
+                    ),
+                },
+            })
+        schema["anyOf"] = branches
+        return schema
+
     @property
     def answer(self) -> str:
         if self.claims:
@@ -93,6 +119,9 @@ def build_rag_prompt(
     system = (
         "You are the RAG answerer for a technical Knowledge Service. "
         "Use ONLY the provided SOURCE blocks. Never use outside knowledge or guess. "
+        "Return all three fields: insufficient_context, claims, insufficiency_reason. "
+        "When evidence is sufficient, set insufficient_context=false, include at least one "
+        "supported claim, and set insufficiency_reason=null. "
         "Return a list of claims. Every claim must be fully supported by the "
         "source_refs attached to that same claim; do not use a global citation list. "
         "Do not state that a part was not replaced, a test was performed, or a causal "
@@ -113,7 +142,7 @@ def build_rag_prompt(
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]),
-        response_schema=RAGProviderPayload.model_json_schema(),
+        response_schema=RAGProviderPayload.generation_schema(),
         sources=tuple(chosen),
     )
 

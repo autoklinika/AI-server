@@ -19,7 +19,6 @@ fail() {
 [[ "$TIER" =~ ^(daily|weekly|manual)$ ]] || fail "invalid tier"
 [[ -d "$TARGET_ROOT" ]] || fail "target root missing"
 [[ "$(basename "$TARGET_ROOT")" == "AI_Platform" ]] || fail "target root must be AI_Platform"
-[[ "$(findmnt -T "$TARGET_ROOT" -n -o FSTYPE)" == "cifs" ]] || fail "target is not CIFS"
 [[ -f "$MARKER" ]] || fail "Stage K target marker missing"
 [[ -x "$AGE_BIN" ]] || fail "age binary missing"
 [[ -x "$AGE_PLUGIN_BIN" ]] || fail "age-plugin-yubikey binary missing"
@@ -39,10 +38,16 @@ assert d.get("purpose")=="ai-platform-stage-k"
 assert d.get("nas")=="GlobalNAS"
 assert d.get("share")=="AI_Platform"
 PY
+# systemd automount can report both autofs and its backing CIFS layer.
+FS_TYPES="$(findmnt -T "$TARGET_ROOT" -n -o FSTYPE)"
+[[ "$FS_TYPES" == "cifs" || "$FS_TYPES" == $'autofs\ncifs' ]] || fail "target is not CIFS"
+
 
 mapfile -t SOURCES <<'EOF'
 etc/ai-bridge/ai-bridge.env
 etc/ai-gateway/ai-gateway.env
+etc/ai-gateway/direct-v2.env
+etc/ai-platform/llama/native-api-key
 srv/ai-data/hermes/.env
 srv/ai-data/hermes/auth.json
 etc/ai-platform/stage-k/globalnas.credentials
@@ -51,6 +56,11 @@ EOF
 for rel in "${SOURCES[@]}"; do
   [[ -f "/$rel" ]] || fail "required secret missing: /$rel"
 done
+# These two files must stay private; never include them in config.tar.gz.
+for rel in etc/ai-gateway/direct-v2.env etc/ai-platform/llama/native-api-key; do
+  [[ ! -L "/$rel" && "$(stat -c '%u:%a' "/$rel")" == "0:600" ]] || fail "unsafe native secret permissions: /$rel"
+done
+
 
 if [[ -d /srv/ai-data/hermes/pairing ]]; then
   SOURCES+=("srv/ai-data/hermes/pairing")
@@ -80,24 +90,15 @@ export STAGE_K_SECRET_BUNDLE="$BUNDLE"
 export STAGE_K_SECRET_RECIPIENTS="$RECIPIENTS"
 export STAGE_K_SECRET_RECIPIENT_META="$RECIPIENT_META_JSON"
 export STAGE_K_SECRET_STAGING="$STAGING"
-python3 - <<'PY'
-import hashlib, json, os, pathlib, stat
+python3 - "${SOURCES[@]}" <<'PY'
+import hashlib, json, os, pathlib, stat, sys
 backup_id=os.environ["STAGE_K_SECRET_BACKUP_ID"]
 tier=os.environ["STAGE_K_SECRET_TIER"]
 bundle=pathlib.Path(os.environ["STAGE_K_SECRET_BUNDLE"])
 recipients=pathlib.Path(os.environ["STAGE_K_SECRET_RECIPIENTS"])
 staging=pathlib.Path(os.environ["STAGE_K_SECRET_STAGING"])
 recipient_meta=json.loads(os.environ["STAGE_K_SECRET_RECIPIENT_META"])
-sources=[
-    pathlib.Path("/etc/ai-bridge/ai-bridge.env"),
-    pathlib.Path("/etc/ai-gateway/ai-gateway.env"),
-    pathlib.Path("/srv/ai-data/hermes/.env"),
-    pathlib.Path("/srv/ai-data/hermes/auth.json"),
-    pathlib.Path("/etc/ai-platform/stage-k/globalnas.credentials"),
-]
-pairing=pathlib.Path("/srv/ai-data/hermes/pairing")
-if pairing.is_dir():
-    sources.append(pairing)
+sources=[pathlib.Path("/"+rel) for rel in sys.argv[1:]]
 
 def sha256(path):
     h=hashlib.sha256()
@@ -116,7 +117,7 @@ for p in sources:
         "mode": oct(stat.S_IMODE(st.st_mode)),
     })
 manifest={
-    "manifest_schema_version": 2,
+    "manifest_schema_version": 3,
     "status": "COMPLETE",
     "domain": "PlatformSecrets",
     "backup_id": backup_id,

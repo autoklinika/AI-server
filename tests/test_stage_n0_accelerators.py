@@ -104,3 +104,41 @@ async def test_gateway_status_exposes_n0_inventory_and_legacy_gpu_alias(tmp_path
         assert primary["residency"] == status["gpu_residency"]
         health = (await client.get("/health")).json()
         assert health["accelerators"]["devices"][0]["residency"] == health["gpu_residency"]
+
+
+@pytest.mark.parametrize('fault', ['missing', 'relative', 'traversal', 'backend', 'binding'])
+def test_native_resource_requires_explicit_executable_and_backend(fault):
+    def edit(data):
+        item = data['accelerators'][0]
+        if fault == 'missing': item.pop('native_executable')
+        if fault == 'relative': item['native_executable'] = 'llama-server'
+        if fault == 'traversal': item['native_executable'] = '/opt/../tmp/llama-server'
+        if fault == 'backend': item['backend'] = 'cuda'
+        if fault == 'binding': item['runtime_binding'] = 'ROCm0'
+    with pytest.raises(ValueError):
+        make_app(multi=True, registry_edit=edit)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize('shared', [False, True])
+async def test_native_mixed_and_shared_build_lifecycle_and_privacy(tmp_path, shared):
+    from native_gateway_fixture import body_for, RTX_MODEL
+    def edit(data):
+        for i, item in enumerate(data['accelerators']):
+            item['backend'] = 'cuda' if shared or i else 'rocm'
+            item['runtime_binding'] = f'CUDA{i}' if shared else ('ROCm0' if i == 0 else 'CUDA0')
+            if shared: item['native_executable'] = tmp_path / 'shared-llama'
+    app = make_app(root=tmp_path, multi=True, registry_edit=edit)
+    async with api_client(app) as client:
+        for body in (body_for(), body_for(model=RTX_MODEL)):
+            assert (await client.post('/api/chat', json=body)).status_code == 200
+        for endpoint in ('/status', '/health'):
+            response = await client.get(endpoint)
+            assert 'native_executable' not in response.text
+            assert 'shared-llama' not in response.text
+        for field in ('native_executable', 'backend'):
+            response = await client.post('/resource/leases', json={'workload': 'llm', field: '/foreign'})
+            assert response.status_code == 400
+            for endpoint in ('/api/chat', '/v1/chat/completions'):
+                response = await client.post(endpoint, json=body_for(**{field: '/foreign'}))
+                assert response.status_code == 400

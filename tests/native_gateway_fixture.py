@@ -148,7 +148,7 @@ def make_app(handler=None, *, root=None, vision_executor=None, platform_provider
             "device_identity": f"fixture-pci-{i}", "runtime_binding": f"Vulkan{i}",
             "binding_verified": True, "native_url": f"http://127.0.0.1:{11437 + i}",
             "native_cgroup": root / f"cgroup-{r}", "recovery_marker": root / f"{r}.blocked",
-            "native_models": tuple(sorted(ids)),
+            "native_models": tuple(sorted(ids)), "native_executable": root / f"llama-{r}",
         } for i, (r, ids) in enumerate(groups.items())), provider_bindings=(
             {"provider_id": "llama-cpp-local", "accelerator_ids": tuple(groups)},) + (
             ({"provider_id": "vision-local", "accelerator_ids": ("gpu-a",)},) if vision_executor else ()))
@@ -162,6 +162,9 @@ def make_app(handler=None, *, root=None, vision_executor=None, platform_provider
         return await target.transport(request)
 
     def identity(cgroup, executable, *args):
+        expected = (app.state.accelerator_registry.accelerator(cgroup.name.removeprefix("cgroup-")).native_executable
+                    if multi else opts["gateway_native_executable"])
+        assert executable == expected
         target = runtimes[cgroup.name.removeprefix("cgroup-")] if multi else runtime
         return target.resident_identity(cgroup, executable, *args) if args else target.router_identity()
 
