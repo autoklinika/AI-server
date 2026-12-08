@@ -1,6 +1,6 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.2 | 2026-12-08**  
+**ROADMAP V0.3 | 2026-12-08**  
 **Status: PLANOWANIE — dalsze rozważania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
@@ -11,6 +11,17 @@
 - Zachować odebrany [RM Multi-GPU V1](../rm-multigpu-v1/ROADMAP.md), Gateway, llama.cpp, CUDA/ROCm, kolejki per GPU, rezydencję, globalną wyłączność Vision oraz UPS. Open WebUI jest klientem, nie właścicielem GPU.
 - Knowledge Service pozostaje centralnym źródłem wiedzy i właścicielem retrieval, rerankingu i pochodzenia źródeł. ERS pozostaje właścicielem rejestru napraw, stanu przypadków i artefaktów. Open WebUI nie zastępuje tych usług ani nie zapisuje bezpośrednio w ich bazach.
 - Hermes bez zmian; ewentualna redukcja dopiero po odrębnej decyzji i odbiorze równoważności. Zewnętrzne modele (np. OpenAI API) są opcjonalnym odrębnym tematem; nie przekazujemy firmowej wiedzy na zewnątrz bez osobnej zgody i zasad ochrony danych.
+
+### 1.1 Native-first — obowiązkowa hierarchia decyzji
+
+Decyzja operatora 2026-12-08: priorytetem są natywne funkcje Open WebUI. Prostota, stabilność i bezpieczeństwo są warunkami akceptacji każdego etapu, a nie opcjonalnymi optymalizacjami.
+
+1. Najpierw sprawdzić oficjalną dokumentację oraz faktycznie zainstalowaną wersję Open WebUI i istniejące funkcje/ustawienia. Nie zakładać dostępności funkcji na podstawie samej dokumentacji najnowszego wydania.
+2. Jeśli natywna funkcja realizuje wymaganie w sposób stabilny i bezpieczny, wykorzystać ją poprzez standardowy interfejs administracyjny lub wspierany mechanizm konfiguracji. Nie implementować odpowiednika.
+3. Korzystać z istniejących kontraktów API i natywnych integracji OpenAPI/MCP, jeśli rzeczywiście są potrzebne. Nie budować adapterów, proxy, dodatkowych agentów, schedulerów, powielonych baz ani warstw pośrednich tylko dla wygody.
+4. Jeśli natywne rozwiązanie nie spełnia wymagań, udokumentować konkretną lukę, ocenić możliwość ograniczenia zakresu i przedstawić najprostszą alternatywę. Własny kod, wtyczka, aktualizacja lub zmiana architektury wymaga odrębnej decyzji operatora. Preferować rozwiązania wspierane i utrzymywane upstream; eksperymentalnych funkcji nie włączać bez odbioru.
+5. Ustawienia bezpieczeństwa i autoryzacja po stronie właściwej usługi mają pierwszeństwo przed wygodą. Minimalne uprawnienia, odczyt przed zapisem, kontrolowany zapis po potwierdzeniu, brak niepotrzebnych portów i sekretów, zachowane mechanizmy RM i kopie zapasowe.
+6. Na każdym etapie ocenić wpływ na stabilność, liczbę zależności, utrzymanie i aktualizacje Open WebUI. Istniejące rozszerzenia (np. context gauge) zachować i zweryfikować kompatybilność; nie rozbudowywać bez potrzeby.
 
 ## 2. Baza odniesienia — audyt 2026-12-08
 
@@ -171,8 +182,23 @@ ChatGPT: architektura, plan pakietu, niezależny odbiór dowodów. Codex: implem
 
 Obowiązuje [Development Hygiene Policy](../DEVELOPMENT_HYGIENE_POLICY_PL.md). PASS funkcjonalny + negatywne testy dostępu + brak regresji RM/klientów + cleanup + odtwarzalna konfiguracja + backup/restore + udokumentowane dowody + synchronizacja repo. Nie traktować audytu schematu jako wyniku testu integracji.
 
+### 6.1 Prowadzenie operatora i nauka obsługi Open WebUI
+
+Operator nie zna jeszcze dobrze obsługi ani konfiguracji Open WebUI. ChatGPT prowadzi go przez ROADMAP w języku polskim, krok po kroku, bez zakładania znajomości panelu administracyjnego i nazewnictwa funkcji. Wyjaśnianie jest obowiązkową częścią workflow, nie dodatkowym zadaniem na końcu projektu.
+
+Dla każdego etapu, przed wykonaniem zmian:
+- wyjaśnić cel funkcji, jak działa i do czego będzie używana w AI Platform, na konkretnym przykładzie;
+- wskazać natywną funkcję Open WebUI, rzeczywistą wersję i dostępność, dokładną ścieżkę w interfejsie (oryginalne angielskie nazwy zakładek/przycisków oraz polskie objaśnienia), wymagane uprawnienia i istotne ustawienia;
+- wyjaśnić skutki, zależności i ryzyka oraz czego nie zmieniamy; rozróżnić ustawienia globalne, użytkownika, grup i konkretnego asystenta;
+- w prostych zmianach preferować wspólne przejście przez GUI; podawać jeden logiczny krok lub niewielki pakiet kroków, sprawdzać rezultat i odpowiadać na pytania operatora; nie prosić go o ujawnienie haseł ani kluczy;
+- przy zmianach wymagających implementacji najpierw przedstawić plan i uzyskać decyzję operatora, następnie korzystać z uzgodnionego workflow Codex/ChatGPT; nie zmieniać ustawień równolegle bez wiedzy operatora.
+
+Po każdym etapie: pokazać jak samodzielnie korzystać z funkcji, jak sprawdzić jej działanie, jakie są ograniczenia i jak bezpiecznie wycofać konfigurację. W razie potrzeby zachować krótką instrukcję eksploatacyjną w repozytorium (bez sekretów). Odbiór wymaga rzeczywistego testu funkcjonalnego oraz wyjaśnienia operatorowi sposobu obsługi; nie utożsamiać samej dostępności opcji z poprawnym działaniem.
+
 ## 7. Decyzja operatora 2026-12-08
 
 Kierunek docelowy: **Open WebUI jako rzeczywisty asystent warsztatowy**, z dostępem do Knowledge Service i obsługą istniejącego ERS. Kontynuujemy rozważania. Żadna funkcja zapisu, połączenie narzędziowe, modyfikacja API ani zmiana produkcyjna nie została tym zapisem uruchomiona.
 
 **Rozszerzenie po audycie API 2026-12-08:** operator wybrał pozycje 1–6 i 8 (siedem obszarów). Priorytety i podetapy w V0.2 są roboczym uporządkowaniem wybranego zakresu, nie zatwierdzeniem wdrożenia. InfoTAB, WVC i Hermes pozostają poza zakresem integracji tego projektu; istniejąca produkcja bez zmian.
+
+**Doprecyzowanie operatora 2026-12-08 (V0.3):** natywne funkcje Open WebUI mają bezwzględny priorytet nad budowaniem własnych odpowiedników. Rozwiązanie ma być proste, stabilne i bezpieczne. Każdy etap ROADMAP obejmuje również praktyczne wyjaśnianie operatorowi obsługi i konfiguracji Open WebUI. Pozostajemy w fazie projektowania; bez zgody na wdrożenie.
