@@ -120,7 +120,7 @@ def configured_scope(*, global_mode=False):
             'invalid accelerator registry structure')
     if global_mode and not any(
             any(a.get(key) is not None for key in ('native_url', 'device_identity',
-                'runtime_binding', 'native_cgroup', 'recovery_marker'))
+                'runtime_binding', 'native_cgroup', 'recovery_marker', 'native_executable'))
             or a.get('native_models', []) != [] or a.get('binding_verified', False) is not False
             for a in items):
         # A legacy descriptive inventory is allowed, but an incomplete object
@@ -139,10 +139,11 @@ def configured_scope(*, global_mode=False):
     require(item['enabled'] is True and item['binding_verified'] is True
             and 'vision' in item['workload_classes'], 'Vision binding unverified')
     scope = {key: item[key] for key in (
-        'accelerator_id', 'device_identity', 'runtime_binding', 'native_url', 'native_cgroup')}
+        'accelerator_id', 'device_identity', 'runtime_binding', 'native_url', 'native_cgroup',
+        'backend', 'native_executable')}
     require(scope['native_cgroup'] == '/sys/fs/cgroup/system.slice/' + NATIVE_UNIT
             and scope['native_url'] == 'http://127.0.0.1:11437'
-            and re.fullmatch(r'Vulkan[0-9]+', scope['runtime_binding']), 'native binding mismatch')
+            and valid_native_binding(scope), 'native binding mismatch')
     if global_mode:
         items = registry['accelerators']
         require(len({a['accelerator_id'] for a in items}) == len(items), 'duplicate resources')
@@ -155,7 +156,7 @@ def configured_scope(*, global_mode=False):
             native = {key: a[key] for key in scope}
             require(a.get('native_models') and 'llm' in a['workload_classes']
                     and all(type(v) is str and v for v in native.values())
-                    and re.fullmatch(r'Vulkan[0-9]+', native['runtime_binding'])
+                    and valid_native_binding(native)
                     and re.fullmatch(r'http://127\.0\.0\.1:[0-9]+', native['native_url']), 'incomplete native binding')
             names = a['native_models']
             require(type(names) is list and all(type(n) is str and n for n in names), 'invalid native models')
@@ -165,9 +166,18 @@ def configured_scope(*, global_mode=False):
             natives.append(native)
         require(len(models) == len(set(models)), 'ambiguous native models')
         require(natives and all(len({n[k] for n in natives}) == len(natives)
-                               for k in scope), 'ambiguous native binding')
+                               for k in ('accelerator_id', 'device_identity', 'runtime_binding',
+                                         'native_url', 'native_cgroup')), 'ambiguous native binding')
         scope.update(mode='multi-global', native_scopes=sorted(natives, key=lambda a: a['accelerator_id']))
     return scope
+
+
+def valid_native_binding(scope):
+    prefix = {'vulkan': 'Vulkan', 'cuda': 'CUDA', 'rocm': 'ROCm'}.get(scope['backend'])
+    executable = scope['native_executable']
+    return (prefix is not None and type(executable) is str and bool(executable)
+            and Path(executable).is_absolute() and '..' not in Path(executable).parts
+            and re.fullmatch(prefix + r'[0-9]+', scope['runtime_binding']) is not None)
 
 
 def native_unit(scope):
@@ -211,7 +221,8 @@ def device_scope(scope):
             device.stat().st_ino, render.st_ino, kfd.st_ino)
 
 
-def idle_router(unit=NATIVE_UNIT):
+def idle_router(unit=NATIVE_UNIT, executable=None):
+    executable = NATIVE_EXE if executable is None else Path(executable)
     fields = ('Id', 'MainPID', 'InvocationID', 'ControlGroup', 'User', 'Group',
               'ActiveState', 'SubState', 'Delegate', 'KillMode', 'FragmentPath', 'DropInPaths')
     raw = command('systemctl', 'show', unit, '--no-pager', *['--property=' + p for p in fields])
@@ -225,7 +236,9 @@ def idle_router(unit=NATIVE_UNIT):
     trusted_file(Path(props['FragmentPath']))
     for path in props['DropInPaths'].split():
         trusted_file(Path(path))
-    trusted_file(NATIVE_EXE)
+    trusted_file(executable)
+    require(executable.resolve(strict=True) == executable and executable.is_file(),
+            'native executable path is not immutable')
     pid = int(props['MainPID'])
     require(pid > 1, 'native router absent')
     started = birth(pid)
@@ -236,7 +249,7 @@ def idle_router(unit=NATIVE_UNIT):
     require(pids == {pid}, 'native children remain')
     proc = Path('/proc') / str(pid)
     require(proc.stat().st_uid == pwd.getpwnam('ai-llama').pw_uid
-            and (proc / 'exe').resolve(strict=True) == NATIVE_EXE
+            and (proc / 'exe').resolve(strict=True) == executable
             and (proc / 'cgroup').read_text().strip() == '0::' + props['ControlGroup']
             and birth(pid) == started, 'native incarnation changed')
     return pid, started, props['InvocationID']
@@ -373,8 +386,8 @@ class Supervisor:
     @staticmethod
     def routers(scope):
         if scope.get('mode') == 'multi-global':
-            return tuple(idle_router(native_unit(n)) for n in scope['native_scopes'])
-        return idle_router()
+            return tuple(idle_router(native_unit(n), n['native_executable']) for n in scope['native_scopes'])
+        return idle_router(native_unit(scope), scope['native_executable'])
 
     def snapshot(self):
         scope = self.check_scope()
@@ -397,9 +410,21 @@ class Supervisor:
         props = properties(self.active['unit'])
         if getattr(self, 'scope', None) is not None:
             raw = command('systemctl', 'show', self.active['unit'], '--property=DevicePolicy', '--property=DeviceAllow')
-            devices = dict(line.split('=', 1) for line in raw.splitlines() if '=' in line)
-            allow = devices.get('DeviceAllow', '').split()
-            require(devices.get('DevicePolicy') == 'closed' and len(allow) == 4
+            # systemd can emit one DeviceAllow property per device. Preserve
+            # every row; still require exactly the original two rw entries.
+            policies, allow = [], []
+            for line in raw.splitlines():
+                key, sep, value = line.partition('=')
+                require(sep and key in ('DevicePolicy', 'DeviceAllow'),
+                        'worker device containment changed')
+                if key == 'DevicePolicy':
+                    policies.append(value)
+                else:
+                    fields = value.split()
+                    require(fields and len(fields) % 2 == 0,
+                            'worker device containment changed')
+                    allow.extend(fields)
+            require(policies == ['closed'] and len(allow) == 4
                     and set(zip(allow[::2], allow[1::2])) == {(str(RENDER_DEVICE), 'rw'), ('/dev/kfd', 'rw')},
                     'worker device containment changed')
         require(props['InvocationID'] == self.active['properties']['InvocationID']

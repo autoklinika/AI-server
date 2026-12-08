@@ -171,6 +171,14 @@ def verify(directory: Path) -> dict[str, object]:
         "GlobalNAS credential not represented",
     )
 
+    if schema >= 3:
+        for path in ("/etc/ai-gateway/direct-v2.env",
+                     "/etc/ai-platform/llama/native-api-key"):
+            rows = [item for item in manifest["sources"] if item["path"] == path]
+            require(len(rows) == 1, f"native secret not represented exactly once: {path}")
+            require(rows[0]["type"] == "file" and rows[0]["mode"] == "0o600"
+                    and int(rows[0]["bytes"]) > 0, f"invalid native secret metadata: {path}")
+
     return {
         "status": "PASS",
         "domain": manifest["domain"],

@@ -43,10 +43,16 @@ def test_exact_presets_and_inactive_registry():
         assert not profiles & seen
         seen |= profiles
         for section in subset.sections():
-            assert dict(subset[section]) == dict(original[section])
+            expected = dict(original[section])
+            for key in ('device', 'mmproj-device'):
+                if key in expected:
+                    expected[key] = resource.runtime_binding
+            if section == 'DIRECT-QWEN4':
+                expected['lazy-mode'] = 'on'
+            assert dict(subset[section]) == expected
         assert not resource.enabled and not resource.binding_verified
         assert resource.device_identity.startswith('P3-REPLACE-')
-        assert resource.runtime_binding.startswith('P3-VERIFY-')
+        assert resource.runtime_binding == ('ROCm0' if name == 'radeon' else 'CUDA0')
         assert resource.native_url == f'http://127.0.0.1:{port}'
         assert directives(DEPLOY / f'{name}.env.example') == {'NATIVE_PORT': [str(port)]}
         assert str(resource.native_cgroup) == f'/sys/fs/cgroup/system.slice/ai-llama@{name}.service'
@@ -120,3 +126,17 @@ def test_offline_systemd_verify(tmp_path):
     ], capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stdout + result.stderr
     assert not result.stderr.strip(), result.stderr
+
+
+@pytest.mark.parametrize('name,backend,port', [('radeon', 'rocm', 11437), ('rtx', 'cuda', 11438)])
+def test_native_backend_dropin_changes_only_executable_context(name, backend, port):
+    value = directives(UNITS / f'ai-llama@{name}.service.d/30-native-backend.conf.example')
+    folder = f'/opt/ai-platform/llama-b12974-{backend}'
+    expected = directives(UNITS / 'ai-llama@.service.example')['ExecStart'][0]
+    expected = expected.replace('/opt/ai-platform/llama-b12974', folder)
+    expected = expected.replace('${NATIVE_PORT}', str(port)).replace('%i', name)
+    library_path = (f'{folder}:{folder}/_rocm_sdk_core/lib:{folder}/_rocm_sdk_libraries/lib'
+                    if backend == 'rocm'
+                    else f'{folder}:{folder}/cudart-llama-b12974-bin-ubuntu-cuda-12.8-x64')
+    assert value == {'WorkingDirectory': [folder], 'Environment': ['LD_LIBRARY_PATH=' + library_path],
+                     'ExecStart': ['', expected]}

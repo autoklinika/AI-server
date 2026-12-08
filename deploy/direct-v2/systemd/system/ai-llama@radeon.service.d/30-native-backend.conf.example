@@ -1,0 +1,6 @@
+# Proposal only: root-owned installation and preflight required; production PAUSED.
+[Service]
+WorkingDirectory=/opt/ai-platform/llama-b12974-rocm
+Environment=LD_LIBRARY_PATH=/opt/ai-platform/llama-b12974-rocm:/opt/ai-platform/llama-b12974-rocm/_rocm_sdk_core/lib:/opt/ai-platform/llama-b12974-rocm/_rocm_sdk_libraries/lib
+ExecStart=
+ExecStart=/opt/ai-platform/llama-b12974-rocm/llama-server --host 127.0.0.1 --port 11437 --models-preset /etc/ai-platform/llama/models.radeon.ini --models-max 1 --no-models-autoload --sleep-idle-seconds -1 --offline --no-webui

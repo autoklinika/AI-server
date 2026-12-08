@@ -102,3 +102,35 @@ def test_rag_prompt_requires_concise_non_repeating_output():
     assert "no more than 8 unique source refs per claim" in system
     assert "return exactly one claim" in system
     assert "at most two short sentences" in system
+
+
+def test_rag_native_schema_matches_conditional_answer_contract():
+    prompt = build_rag_prompt(question="Co było przyczyną?", results=(hit(1),))
+    schema = prompt.response_schema
+    assert schema["type"] == "object"
+    grounded, insufficient = schema["anyOf"]
+    for branch in (grounded, insufficient):
+        assert branch["type"] == "object" and branch["additionalProperties"] is False
+        assert set(branch["required"]) == {"claims", "insufficient_context", "insufficiency_reason"}
+        assert branch["properties"]["claims"]["maxItems"] == 12
+        assert branch["properties"]["claims"]["items"] == {"$ref": "#/$defs/RAGClaim"}
+    assert grounded["properties"]["insufficient_context"] == {"const": False}
+    assert grounded["properties"]["claims"]["minItems"] == 1
+    assert grounded["properties"]["insufficiency_reason"] == {"type": "null"}
+    assert insufficient["properties"]["insufficient_context"] == {"const": True}
+    assert insufficient["properties"]["claims"]["minItems"] == 0
+    assert insufficient["properties"]["insufficiency_reason"] == {
+        "type": "string", "minLength": 1, "maxLength": 800}
+    assert "include at least one" in prompt.messages[0]["content"]
+
+
+@pytest.mark.parametrize("payload", [
+    {"insufficiency_reason": None, "insufficient_context": False},
+    {"claims": [], "insufficient_context": False, "insufficiency_reason": None},
+    {"claims": [], "insufficient_context": True, "insufficiency_reason": ""},
+    {"claims": [], "insufficient_context": True, "insufficiency_reason": None},
+])
+def test_rag_parser_still_rejects_invalid_states(payload):
+    prompt = build_rag_prompt(question="Question?", results=(hit(1),))
+    with pytest.raises(ValueError, match="invalid structured response"):
+        parse_rag_response(json.dumps(payload), prompt)

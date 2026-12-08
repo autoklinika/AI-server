@@ -368,12 +368,75 @@ def stop_qdrant(name: str | None) -> None:
         pass
 
 
+DIRECT_V2_SOURCE = Path("/opt/ai-platform/direct-v2/src")
+DIRECT_V2_MODELS = Path("/etc/ai-platform/llama/models.json")
+DIRECT_V2_RESTORE_MODEL = "qwen4:35b-a3b-q4-k-m-64k"
+
+
+BGE_ACCEPTANCE_KEY = "AI_BRIDGE_KNOWLEDGE_NATIVE_BGE_ACCEPTED"
+GATEWAY_PROC_ROOT = Path("/proc")
+
+
+def gateway_identity() -> tuple[int, str]:
+    """Recovery already requires a running Gateway; pin its service incarnation."""
+    values = dict(line.split("=", 1) for line in run([
+        "systemctl", "show", "ai-gateway.service",
+        "-p", "ActiveState", "-p", "MainPID", "-p", "ExecMainStartTimestampMonotonic",
+    ], timeout=5).splitlines() if "=" in line)
+    require(values.get("ActiveState") == "active"
+            and values.get("MainPID", "").isdigit()
+            and int(values["MainPID"]) > 1
+            and values.get("ExecMainStartTimestampMonotonic", "").isdigit()
+            and int(values["ExecMainStartTimestampMonotonic"]) > 0,
+            "production Gateway is not running")
+    return int(values["MainPID"]), values["ExecMainStartTimestampMonotonic"]
+
+
+def production_bge_acceptance() -> str:
+    """Propagate only the non-secret acceptance flag from the live Gateway.
+
+    The root-only EnvironmentFile is not made readable, sourced or exported.
+    Never infer acceptance from the model registry or default to true.
+    """
+    identity = gateway_identity()
+    proc = GATEWAY_PROC_ROOT / str(identity[0])
+    try:
+        require(proc.stat().st_uid == os.getuid(),
+                "Gateway acceptance unavailable to the recovery user")
+        prefix = BGE_ACCEPTANCE_KEY.encode() + b"="
+        # Do not log, return, copy or pass any other environment entries.
+        matches = [row[len(prefix):] for row in (proc / "environ").read_bytes().split(b"\0")
+                   if row.startswith(prefix)]
+    except OSError:
+        raise RuntimeError("production Gateway acceptance unavailable") from None
+    require(gateway_identity() == identity, "Gateway changed during acceptance read")
+    require(matches == [b"true"], "production BGE numerical acceptance not confirmed")
+    return matches[0].decode("ascii")
+
+
+def restore_runtime() -> tuple[Path, str | None]:
+    """Reuse the actual DIRECT-V2 client, never the legacy wire adapter."""
+    if DIRECT_V2_SOURCE.exists() or DIRECT_V2_MODELS.exists():
+        require((DIRECT_V2_SOURCE / "ai_bridge/ollama/client.py").is_file()
+                and DIRECT_V2_MODELS.is_file(), "incomplete DIRECT-V2 runtime")
+        registry = json.loads(DIRECT_V2_MODELS.read_text())
+        model = registry["models"].get(DIRECT_V2_RESTORE_MODEL, {})
+        require(registry["schema_version"] == 1
+                and model.get("enabled") is True
+                and model.get("kind") == "chat"
+                and model.get("native_id") == "DIRECT-QWEN4",
+                "approved DIRECT-V2 restore model unavailable")
+        return DIRECT_V2_SOURCE, DIRECT_V2_RESTORE_MODEL
+    return active_release() / "services/ai-bridge/src", None
+
+
 def restore_env(
     *, port: int, user: str, database: str, objects: Path, qdrant_url: str,
 ) -> dict[str, str]:
+    source, model = restore_runtime()
     env = os.environ.copy()
     env.update({
-        "PYTHONPATH": str(active_release() / "services/ai-bridge/src"),
+        "PYTHONPATH": str(source),
         "AI_BRIDGE_DATABASE_URL": (
             f"postgresql+psycopg://{user}@127.0.0.1:{port}/{database}"
         ),
@@ -381,6 +444,9 @@ def restore_env(
         "AI_BRIDGE_KNOWLEDGE_QDRANT_URL": qdrant_url,
         "AI_BRIDGE_GATEWAY_URL": "http://127.0.0.1:11435",
     })
+    if model is not None:
+        env["AI_BRIDGE_OLLAMA_MODEL"] = model
+        env[BGE_ACCEPTANCE_KEY] = production_bge_acceptance()
     return env
 
 
@@ -460,12 +526,12 @@ def probe_restored_knowledge(
         "AI_BRIDGE_KNOWLEDGE_OBJECT_STORE_DIR",
         "AI_BRIDGE_KNOWLEDGE_QDRANT_URL",
         "AI_BRIDGE_GATEWAY_URL",
+        *(key for key in ("AI_BRIDGE_OLLAMA_MODEL", BGE_ACCEPTANCE_KEY) if key in env),
     )
     previous = {key: os.environ.get(key) for key in keys}
     os.environ.update({key: env[key] for key in keys})
-    source_dir = str(active_release() / "services/ai-bridge/src")
-    if source_dir not in sys.path:
-        sys.path.insert(0, source_dir)
+    source_dir = env["PYTHONPATH"]
+    sys.path.insert(0, source_dir)
     try:
         from ai_bridge.knowledge.rag import (
             build_rag_prompt,
@@ -586,6 +652,7 @@ def probe_restored_knowledge(
             "llm_model": generated.execution.model,
         }
     finally:
+        sys.path.remove(source_dir)
         for key, value in previous.items():
             if value is None:
                 os.environ.pop(key, None)

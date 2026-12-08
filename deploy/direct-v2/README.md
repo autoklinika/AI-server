@@ -2,6 +2,20 @@
 
 Status: **snapshot działającej produkcji, rewizja po odbiorze RAG i RTX 64k**, nie nowe wdrożenie. Zmiany produkcyjne zostały odebrane przed synchronizacją. Podczas tej synchronizacji nie restartowano usług ani nie uruchamiano inferencji. Celem jest odtworzenie aktualnego kodu i konfiguracji przed RM Multi-GPU V1.
 
+## Aktualna produkcja — RM Multi-GPU V1 (2026-12-08)
+
+Poniższy datowany snapshot Vulkan jest zachowany historycznie jako baza i
+punkt rollbacku. Aktualna produkcja używa dwóch fabrycznych buildów b12974:
+ROCm0 Radeon (11437) i CUDA0 RTX (11438); Gateway (11435) i jeden RM,
+kolejki per GPU. Vision/RADIO global exclusive, UPS global gate.
+P5.1–P5.5 PASS, oba routery uruchamiane przez systemd, produkcja RUNNING.
+Konfigurację odzyskuje się z zaakceptowanego Stage K, z kluczem i prywatnym
+env z szyfrowanego backupu. Szablony mają bezpieczne wartości startowe
+(disabled/unverified, maintenance=true); nie zastępować nimi żywej konfiguracji.
+[Końcowy odbiór](../../docs/rm-multigpu-v1/P5-ACCEPTANCE.md) określa
+aktualne profile, zakres testów i ograniczenia. Dalsza część tego README
+opisuje snapshot z 2026-12-07 i historycznego kandydata P3.4.
+
 ## 1. Pochodzenie
 
 Pierwotna baza snapshotu: `23dd598b0c7225e84607ff8cf14f5da2f90591d7`. Baza obecnej rewizji: `316b2309442f52f26c8eaedb4036d62dbc526bc3` (scalony PR #203). Pierwotne pliki i manifest są zachowane w historii Git.
@@ -84,3 +98,16 @@ Lokalny wynik całego aktywnego zestawu na Python 3.14.4: **1101 passed, 9 skipp
 ## 5. Następny projekt
 
 [RM Multi-GPU V1](../../docs/rm-multigpu-v1/ROADMAP.md) rozpoczynamy dopiero z zatwierdzonej i zweryfikowanej bazy DIRECT-V2. Nie przenosimy kodu wcześniejszych eksperymentów Multi-GPU. Synchronizacja dokumentuje już wdrożoną zmianę kontekstu RTX i listy Warm Residency. Nie zmienia współbieżności ani zabezpieczeń produkcji.
+
+
+### Kandydat P3.4 (2026-12-08), produkcja PAUSED
+
+Historyczny DIRECT-V2 powyżej pozostaje punktem rollbacku. Przykłady per-GPU
+używają teraz dwóch fabrycznych buildów b12974: ROCm0 Radeon i CUDA0 RTX,
+Qwen4 Radeon lazy-mode=on. Registry nadal disabled/unverified. Proponowane
+per-instance drop-iny `30-native-backend.conf.example` wymagają root-owned
+instalacji binarek i bibliotek w osobnych katalogach /opt oraz niezależnego
+preflight. Nie instalować ich ani nie uruchamiać usług w ramach patcha.
+Kontrakt RADIO/Gateway, wyniki i warunki odbioru:
+[P3-PACKAGE.md](../../docs/rm-multigpu-v1/P3-PACKAGE.md#p34--patch-mixed-backend-decyzja-2026-12-08).
+Vision zachowuje globalną wyłączność. Native mixed PASS nie jest P3.4 PASS.

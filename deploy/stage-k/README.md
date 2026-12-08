@@ -187,3 +187,7 @@ K5:
 - weekly: dodatkowo pełny isolated Knowledge + ERS restore;
 - retention usuwa sparowany manifest ERS razem z K2 setem, ale object pool pozostaje
   append-only i nie ma automatycznego GC.
+
+### RM Multi-GPU V1 — P5.5 (2026-12-08)
+
+K3 config obejmuje dodatkowo 12 wymaganych niesekretnych plików: profile i porty obu routerów, rejestr modeli, template/drop-iny systemd i RADIO. Nie archiwizować plaintext direct-v2.env ani native-api-key. Oba pliki root:root 0600 są wymagane w szyfrowanym age bundle schema 3; manifest powstaje z tej samej listy co tar. Historyczne schema 1/2 pozostają weryfikowalne. Manualny backup sekretów do obecnego zaakceptowanego publicznego recipienta YubiKey; automatyzacja sekretów pozostaje DEFERRED. Odszyfrowanie wymaga fizycznego klucza. Odtworzenie pełnego hosta nadal wymaga zatwierdzonego release kodu i runtime b12974 oraz modeli, niezależnie od K3 config.

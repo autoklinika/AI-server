@@ -341,7 +341,7 @@ def create_gateway_app(
                 residency = GPUResidency(client, resource.recovery_marker if resource else resolved.gateway_gpu_marker,
                     timeout=resolved.gateway_gpu_transition_timeout,
                     native_cgroup=resource.native_cgroup if resource else resolved.gateway_native_cgroup,
-                    native_executable=resolved.gateway_native_executable,
+                    native_executable=resource.native_executable if resource else resolved.gateway_native_executable,
                     keep_warm_model=warm, failure_callback=failure_fence if resource else None,
                     expected_models=resource.native_models if resource else {
                         cfg["native_id"] for m in models.models.values()
@@ -841,7 +841,7 @@ def create_gateway_app(
 
         if set(body) & {"accelerator_id", "resource_id", "resource_ids", "device_identity",
                         "runtime_binding", "native_url", "native_cgroup", "recovery_marker",
-                        "native_model", "device", "gpu", "url"}:
+                        "native_model", "native_executable", "backend", "device", "gpu", "url"}:
             raise HTTPException(status_code=400, detail="client resource selection is not supported")
         source = str(body.get("source") or "external").strip()[:64] or "external"
         class_priority = _class_priority(body, resolved.gateway_priority_interactive)

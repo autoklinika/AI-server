@@ -1,0 +1,6 @@
+# Proposal only: root-owned installation and preflight required; production PAUSED.
+[Service]
+WorkingDirectory=/opt/ai-platform/llama-b12974-cuda
+Environment=LD_LIBRARY_PATH=/opt/ai-platform/llama-b12974-cuda:/opt/ai-platform/llama-b12974-cuda/cudart-llama-b12974-bin-ubuntu-cuda-12.8-x64
+ExecStart=
+ExecStart=/opt/ai-platform/llama-b12974-cuda/llama-server --host 127.0.0.1 --port 11438 --models-preset /etc/ai-platform/llama/models.rtx.ini --models-max 1 --no-models-autoload --sleep-idle-seconds -1 --offline --no-webui

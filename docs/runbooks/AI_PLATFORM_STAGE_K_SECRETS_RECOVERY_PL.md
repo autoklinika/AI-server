@@ -37,7 +37,7 @@ python3 deploy/stage-k/k3_secrets_verify.py \
 ```
 
 Wynik musi mieć `"status": "PASS"`. Dla nowych backupów oczekiwany jest
-`"recipient_type": "age-plugin-yubikey"` i `manifest_schema_version = 2`.
+`"recipient_type": "age-plugin-yubikey"` i `manifest_schema_version = 3 (nowe zestawy RM Multi-GPU; historyczne schema 1/2 pozostają weryfikowalne)`.
 
 Nie odszyfrowuj bundle, którego integralność lub recipient policy nie przechodzi
 weryfikacji.
@@ -115,3 +115,7 @@ Na tym hoście wymagane są dodatkowo dwie lokalne reguły:
 - `/etc/udev/rules.d/99-yubikey-pcsc.rules` — urządzenia Yubico smart-card otrzymują grupę `pcscd` i tryb `0660`.
 
 Brak reguły udev objawia się w `pcscd` jako `LIBUSB_ERROR_ACCESS`. Nie należy omijać tego przez globalne `MODE=0666` ani uruchamianie `pcscd` jako root.
+
+### RM Multi-GPU V1 — P5.5 (2026-12-08)
+
+K3 config obejmuje dodatkowo 12 wymaganych niesekretnych plików: profile i porty obu routerów, rejestr modeli, template/drop-iny systemd i RADIO. Nie archiwizować plaintext direct-v2.env ani native-api-key. Oba pliki root:root 0600 są wymagane w szyfrowanym age bundle schema 3; manifest powstaje z tej samej listy co tar. Historyczne schema 1/2 pozostają weryfikowalne. Manualny backup sekretów do obecnego zaakceptowanego publicznego recipienta YubiKey; automatyzacja sekretów pozostaje DEFERRED. Odszyfrowanie wymaga fizycznego klucza. Odtworzenie pełnego hosta nadal wymaga zatwierdzonego release kodu i runtime b12974 oraz modeli, niezależnie od K3 config.

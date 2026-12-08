@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Self
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -37,6 +38,7 @@ class AcceleratorDescriptor(_Model):
     device_identity: str | None = None
     runtime_binding: str | None = None
     binding_verified: bool = Field(default=False, strict=True)
+    native_executable: Path | None = None
     native_url: str | None = None
     native_cgroup: Path | None = None
     recovery_marker: Path | None = None
@@ -44,7 +46,7 @@ class AcceleratorDescriptor(_Model):
 
     def public_snapshot(self):
         return self.model_dump(mode="json", exclude={
-            "device_identity", "runtime_binding", "native_url", "native_cgroup", "recovery_marker", "native_models"})
+            "device_identity", "runtime_binding", "native_url", "native_cgroup", "recovery_marker", "native_models", "native_executable"})
 
 
     @model_validator(mode="after")
@@ -108,6 +110,11 @@ class AcceleratorRegistry(_Model):
             if len(set(models)) != len(models):
                 raise ValueError("duplicate native model binding")
             for item in self.accelerators:
+                prefix = {"vulkan": "Vulkan", "cuda": "CUDA", "rocm": "ROCm"}.get(item.backend)
+                if (item.native_executable is None or not item.native_executable.is_absolute()
+                        or ".." in item.native_executable.parts
+                        or prefix is None or not re.fullmatch(prefix + r"[0-9]+", item.runtime_binding)):
+                    raise ValueError("invalid native executable or backend binding")
                 url = urlsplit(item.native_url)
                 if (url.scheme != "http" or url.hostname != "127.0.0.1" or not url.port
                         or item.native_url != f"http://127.0.0.1:{url.port}"
@@ -135,6 +142,7 @@ class AcceleratorRegistry(_Model):
         return any(item.native_url is not None or item.native_models or item.device_identity is not None
                    or item.runtime_binding is not None or item.binding_verified
                    or item.native_cgroup is not None or item.recovery_marker is not None
+                   or item.native_executable is not None
                    for item in self.accelerators)
 
     def vision_scope(self) -> dict:
@@ -146,7 +154,8 @@ class AcceleratorRegistry(_Model):
         if not item.enabled or not item.binding_verified or "vision" not in item.workload_classes:
             raise ValueError("Vision resource disabled or unverified")
         return {key: str(getattr(item, key)) for key in (
-            "accelerator_id", "device_identity", "runtime_binding", "native_url", "native_cgroup")}
+            "accelerator_id", "device_identity", "runtime_binding", "native_url", "native_cgroup",
+            "backend", "native_executable")}
 
     def vision_global_scope(self) -> dict:
         scope = self.vision_scope()
