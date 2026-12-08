@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.5 | 2026-12-09**  
-**Status: REALIZACJA P1 — Gateway i RM PASS; oczekuje test end-to-end w uwierzytelnionej sesji Open WebUI.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.6 | 2026-12-09**  
+**Status: REALIZACJA P1 — Gateway i RM PASS; E2E Open WebUI próba 1 FAIL (brak wykonania narzędzia), diagnostyka sesji klienta.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -156,7 +156,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | Etap | Zakres | Stan |
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
-| P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | Częściowy PASS — Gateway/RM; E2E Open WebUI otwarty |
+| P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | Częściowy PASS — Gateway/RM; E2E próba 1 FAIL |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | Do zaprojektowania |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
@@ -232,3 +232,13 @@ Dowody na serwerze (uprawnienia 0600, katalog 0700): /srv/ai-data/platform/open-
 
 - gateway-wire-20261209-001644.json — SHA256 dee9ea0e2837dbb9193b374b33b5dced27ae9eecf34c047b66b17a79b4e37226
 - rm-regression-20261209-001814.json — SHA256 12f916db09200ed30116e4ee2680a7c6e734c68c1d347e1a2989d8a44911a350
+
+### P1.5 — próba E2E nr 1 (FAIL, 2026-12-09)
+
+Operator wykonał oba polecenia w uwierzytelnionych rozmowach (Radeon i RTX). Odczyt dwóch konkretnych odpowiedzi z chat_message potwierdza zakończone odpowiedzi tekstowe, w których oba modele odmówiły symulowania wyniku calculate_timestamp i zadeklarowały dostęp wyłącznie do narzędzi odczytu notatek. Pole output w obu przypadkach null: brak utrwalonego dowodu wywołania funkcji i wykonania narzędzia. P1 E2E FAIL. Gateway/RM PASS pozostają ważne.
+
+Audyt kodu produkcyjnego: get_builtin_tools zawiera calculate_timestamp; brak globalnych i indywidualnych nadpisań modeli; function_calling domyślnie native. Middleware wstrzykuje wbudowane narzędzia w sesji z session_id, jeśli payload nie zawiera jawnego tools (lub w wewnętrznej rozmowie notatki). Log HTTP pokazuje zapis nowych rozmów po zakończeniu inferencji; brak linii WebSocket w badanym oknie. Hipoteza: ścieżka klienta bez sesji WebSocket lub jawnie przekazana lista narzędzi. Dokładnego payloadu nie utrwalono, więc przyczyna nie jest jeszcze potwierdzona. Następna próba przez natywny interfejs WWW w Safari/desktop (nie zewnętrzny klient mobilny), bez modyfikacji produkcji i bez ujawniania poświadczeń. Nie zmieniano ustawień ani nie uruchamiano nowych usług.
+
+Po próbie: Open WebUI health true; Gateway ok, RM IDLE, active=queued=0, brak blokad/recovery, BGE-M3 warm na RTX.
+
+Dowód: /srv/ai-data/platform/open-webui-native-v1/P1/webui-e2e-attempt-01.json — SHA256 08e3bc84d054b2206ca0ad67abecf8f4386196ff790e5f309730c6f21772e583. P2 pozostaje wstrzymany.
