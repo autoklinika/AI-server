@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.15 | 2026-12-09**  
-**Status: P1 PASS; P2.1/P2.2 CONFIG PASS; P2.3 zatwierdzony, pakiet funkcjonalny przygotowany, oczekuje lokalnego uwierzytelnienia obu ról; pokrycie WebUI przez Stage K niepotwierdzone.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.16 | 2026-12-09**  
+**Status: P1 PASS; P2.1/P2.2 CONFIG PASS; P2.3 ACL/retrieval/cleanup PASS, native chat retest wymagany; ograniczenia prywatności/eksportu i pokrycie Stage K do rozstrzygnięcia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -157,7 +157,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
-| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1/P2.2 CONFIG PASS; P2.3 przygotowany, oczekuje testów obu ról i rozstrzygnięcia Stage K |
+| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1/P2.2 CONFIG PASS; P2.3 ACL/retrieval/cleanup PASS; retest native chat i Stage K otwarte |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
@@ -356,3 +356,16 @@ W zainstalowanym kodzie wykryto dwa ograniczenia do potwierdzenia testem: GET /a
 Stage K: sprawdzono właściwe timery systemd użytkownika daily/weekly/monitor — active, ostatnie uruchomienia usług Result=success/ExecMainStatus=0. Manifesty Platform daily 20261209T013023Z (26 plików), weekly 20261208T173932Z (26 plików), szyfrowany manual secrets 20261208T162015Z (8 źródeł) COMPLETE, wszystkie SHA256 manifestów zgodne. Brak ścieżek Open WebUI/webui.db/audit.log w sprawdzonych manifestach i brak odniesień do nich w bieżącym kodzie deploy/stage-k. Nie potwierdzono odzyskiwania WebUI, jego konfiguracji, danych i dziennika audytowego; status COVERAGE_NOT_ESTABLISHED, nie PASS. Nie zmieniano zakresu Stage K ani nie wykonywano nowego backup/restore. Przed zamknięciem P2 rozstrzygnąć minimalne uzupełnienie istniejącego Stage K i bezpieczną obsługę sekretów/danych, bez nowego schedulera. Dowód /srv/ai-data/platform/open-webui-native-v1/P2/p23-stage-k-audit-20261209-112924.json — SHA256 94ad17e1b7f0bc1bfbf1489a87ee2a2ec115af96e234568fbc526a4d51ef56a0.
 
 P2.3 otwarty; żadnych integracji domenowych ani merge PR #213.
+
+
+### 9.10 P2.3 — pierwsza próba funkcjonalna i korekta klienta testowego (2026-12-09)
+
+Operator wykonał p23-acceptance.py w legalnie uwierzytelnionych sesjach. Raport z 12:35:27: 34 testy PASS, 1 FAIL (ConnectionError w kliencie Socket.IO), 2 potwierdzone ograniczenia natywne. PASS: lista dwóch Qwen4 dla pracownika i admina, effective permissions, read-only modeli, odmowy admin API, tworzenia modeli/narzędzi (401), odmowy bezpośrednich prób trzech nieprzydzielonych model_id (400), konto poza Warsztatem bez modeli i odmowa bezpośredniego model_id, własne rozmowy, obustronna odmowa obcych prywatnych rozmów i listy rozmów pracownika dla admina (401), globalny eksport administracyjny (401), share (401), import (403), indeksowanie syntetycznych plików/PDF i retrieval właściciela, odmowa pliku/danych admina pracownikowi (404) i kolekcji wektorowej (403). Nie potwierdzono ponownie native tool execution i końcowej odpowiedzi opartej na PDF, ponieważ test przerwał się przed tymi zadaniami. Pozostałe modele Gateway nie były widoczne na liście modeli admina w tym teście; brak dowodu, że jest to zmiana względem poprzedniej konfiguracji połączenia, nie oznacza wyłączenia modeli w Gateway.
+
+Potwierdzone ograniczenia: GET /api/v1/chats/all zwraca 200 na syntetycznym koncie bez grupy mimo chat.export=false (status-only; nie pobierano treści eksportu). Zatem zakaz eksportu własnych rozmów w UI nie jest blokadą API. Admin GET pliku pracownika zwraca 200 (wyłącznie syntetyczny plik, status-only). ENABLE_ADMIN_CHAT_ACCESS=false skutecznie izoluje testowane rozmowy, ale nie odcina natywnego dostępu admina do plików pracowników. Oba ograniczenia wymagają jawnej decyzji przy odbiorze; nie budować dodatkowej warstwy i nie zmieniać polityki bez zatwierdzenia.
+
+Cleanup pierwszej próby PASS: usunięto trzy syntetyczne rozmowy, dwa pliki i tymczasowe konto poza grupą; odwołano trzy natywne sesje i wylogowano sesje signin, zero pozostałości według raportu. Niezależny odczyt bazy: 1 admin + 1 user, Warsztat z jednym user, dwa granty group/read i dwa modele, zero tools/functions/API keys, zero syntetycznych użytkowników, rozmów i plików. RM IDLE, active=queued=0, bez blokad/recovery, RTX DIRECT-BGE warm, Radeon bez rezydencji. WebUI health true. Konfiguracja niezmieniona.
+
+Przyczyna techniczna przerwania: produkcyjny Socket.IO zezwala na transport websocket, nie polling (log Engine.IO Invalid transport, HTTP 400 przy próbie). Dodatkowo połączenie WebSocket przez loopback nie przechodzi istniejącej kontroli Origin (dopuszczony rzeczywisty adres HTTPS Tailscale). Nie zmieniać CORS, transportu serwera ani TLS. Zweryfikowano rzeczywisty transport WebSocket przez istniejący dopuszczony adres HTTPS Tailscale z domyślną weryfikacją certyfikatu: handshake PASS, /api/version 0.13.5. Przygotowano jedną korektę wyłącznie klienta testowego: /srv/ai-data/platform/open-webui-native-v1/P2/p23-retest-native.py (0500), SHA256 348eb6d269251281851b1d851a6dfc22734c8abf65db223bf832e542f1d41c3a. Wrapper weryfikuje hash pierwotnego pakietu i raportu, ponownie wykorzystuje jego funkcje logowania i cleanupu; APPPROVED HTTPS/WebSocket, P23_PREFLIGHT_PASS i PDF_FIXTURE_PASS w check-only. Powtórzyć tylko uwierzytelnione sesje, native function calling admin/Radeon i worker/RTX, syntetyczny PDF, retrieval/grounded answer worker/Radeon oraz cleanup; nie powtarzać zaliczonych testów ACL. Uruchomienie lokalne: /srv/ai-data/open-webui/venv/bin/python -I -B /srv/ai-data/platform/open-webui-native-v1/P2/p23-retest-native.py . Żadnej zmiany produkcyjnej ani nowej usługi.
+
+Dowód pierwszej próby: /srv/ai-data/platform/open-webui-native-v1/P2/p23-result-20261209-123527.json — SHA256 1ceb7f32f5197feb5acabc11b5f1b7fc0f562f76976a178d5294552d07b3ca25. Stage K nadal COVERAGE_NOT_ESTABLISHED z 9.9. P2.3 otwarty, P2.KS wstrzymany, PR #213 bez merge.
