@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.33 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); aktualna konfiguracja WebUI Stage K BACKUP/RESTORE PASS; P2.ERS.0 AUDIT PASS / PLAN READY; P2.ERS.1 admin-only read pilot oczekuje zatwierdzenia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.34 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); Stage K BACKUP/RESTORE PASS dla KS; P2.ERS.0 PASS; P2.ERS.1 zatwierdzony, PREFLIGHT PASS, oczekuje lokalnego uwierzytelnienia i wykonania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -159,7 +159,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
 | P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | CLOSED/PASS z zaakceptowanymi ograniczeniami; KS.2 DEFERRED, KS.4 BACKUP/RESTORE PASS |
-| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0 AUDIT PASS / PLAN READY; ERS.1 do zatwierdzenia |
+| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0 PASS; ERS.1 PREFLIGHT PASS, oczekuje wykonania |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
 | P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
@@ -650,3 +650,20 @@ Test natywnych funkcji 0.13.5 z zainstalowanego kodu (wyodrębnienie funkcji, be
 Dowody /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers0-audit-20261209-161224.json SHA256 ef7faad87ba5d894d63e4d06bf43ae52cb837ba7f95947c8cda9cda49b789dbf; p2ers0-native-draft-20261209-161224.json SHA256 62cac0f94d959aae61ac1dd7472da28b34a9dc4f8eb9a5db78e00bfa8c3e3f86. DRAFT_ONLY_NOT_APPLIED. ERS.0 AUDIT_PASS_PLAN_READY.
 
 Następny pakiet P2.ERS.1 do zatwierdzenia: zapisać tylko ten drugi konektor przez prawdziwą sesję admin, wykonać minimalny test listy i szczegółów na administratorze z potwierdzeniem rzeczywistego tool call/output i odpowiedzi, negatywny test odmowy ERS dla pracownika przy działającym KS. Kontrolowany test nieistniejącego UUID, bez żadnego tworzenia/edycji przypadku i bez ujawniania w raportach rzeczywistych danych klientów. Nie powtarzać benchmarków i całej kampanii KS. Weryfikacja konfiguracji, cleanup i RM. P2.ERS.2 (dostęp pracowników) osobna decyzja po ocenie danych; P2.ERS.3 odbiór i istniejący Stage K. ERS-2/3 z rozdziału 3.2 (kontrolowany zapis i publikacja wiedzy) nadal odrębne przyszłe etapy, nieobjęte niniejszą zgodą. PR #213/#214 nie scalano.
+
+
+### 11.2 P2.ERS.1 — zatwierdzenie i przygotowanie minimalnej integracji (2026-12-09)
+
+Po wyjaśnieniu mechanizmu istniejącego API i native OpenAPI operator zaakceptował podłączenie („więc zróbmy to”). Zakres jak w 11.1: dwa istniejące GET, administrator, bez tokenu, bez grantu pracowniczego, zapisu, oryginalnych artefaktów, nowej usługi lub restartu. Zachować Knowledge Service i jego Warsztat read grant bez zmian.
+
+Preflight odczytowy: WebUI 0.13.5 health true, Gateway ok/RM IDLE active=queued=0, bez blokad/recovery, UPS OL. Jeden konektor KS, dokładny digest c61cc297a6e11a1c8decc029e27e32c64947761c99c2e4a2b7bc930943db0d59. Role 1 admin/1 user, dwa model grants Warsztat, zero custom tools/functions/API keys/machines. Draft 11.1 zgodny z hashem. Przygotowany jednorazowy lokalny pakiet /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers1-connect-and-test.py (0500), SHA256 b410fa81acd27f133341843ceddc1b2e9e75115c3097155aa6e837f7d2f7a45b. --check PASS (ERS1_PREFLIGHT_PASS; TWO_GET_OPERATIONS; KS_UNCHANGED). Bez zmian konfiguracji i inferencji w sesji przygotowawczej.
+
+Operator uruchamia w lokalnym terminalu:
+
+```bash
+/srv/ai-data/open-webui/venv/bin/python -I -B /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers1-connect-and-test.py
+```
+
+Wymagane lokalne logowanie administratora i pracownika, ten drugi wyłącznie do sprawdzenia listy narzędzi i odmowy konfiguracji admin (bez odczytu danych ERS). Pakiet wykorzystuje dotychczasowe helpery P2.3/KS.1 po kontroli hash; brak trwałego nowego tokenu API. Po preflight i porównaniu konfiguracji dopisuje tylko przygotowany drugi konektor przez natywny admin API /api/v1/configs/tool_servers, z zachowaniem całej listy KS. Weryfikuje dwa odczytowe operationId dla admina, tylko dotychczasowy KS dla pracownika, odmowę admin config i brak innych zmian. W razie niezaliczonej bramki ACL/konfiguracji wycofuje wyłącznie własne dodanie konektora, o ile nie ma concurrent drift. Po pozytywnej bramce wykonuje jedną rozmowę administratora na Radeon, native list -> detail pierwszego rzeczywiście zwróconego przypadku po UUID, kontroluje powiązanie call/output i odpowiedź JSON z liczbą przypadków, statusem, liczbą zdarzeń/kroków/pomiarów. Dowody tylko agregaty, metadane wywołania i digest odpowiedzi, bez identyfikatorów/treści rzeczywistych napraw. Cleanup własnej rozmowy/sesji i kontrola RM. Przy jakościowym FAIL po pozytywnej bramce ACL konektor pozostaje admin-only do ograniczonego odbioru. Nie powtarzać całej kampanii KS. Poprzednie rzeczywiste 400/404 ERS pozostają dowodami odczytu. Nie przedstawiać odmowy listy narzędzi jako nowego forced execution testu pracownika, ani preflight jako funkcjonalnego PASS.
+
+Stan ERS.1 PREFLIGHT_PASS_EXECUTION_PENDING. Produkcja bez zmian; konektor nie jest jeszcze zapisany, wymagane prawdziwe uwierzytelnienie. ERS.2/3 otwarte. Ograniczenia z 11.1 pozostają, zwłaszcza dane klientów i niezależna ścieżka Control Center. PR #213/#214 nie scalano.
