@@ -10,8 +10,10 @@ import argparse
 from contextlib import ExitStack
 from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import shutil
 import sqlite3
@@ -37,6 +39,11 @@ DBS = ("data/webui.db", "data/vector_db/chroma.sqlite3")
 FIXED = ("config/service.env", "runtime/.webui_secret_key", "data/audit.log")
 SQL_SIDECARS = {str(ROOT / (name + suffix)) for name in DBS for suffix in ("-wal", "-shm", "-journal")}
 REQUIRED_TREES = ("data/uploads", "data/vector_db", "context-gauge-v2")
+MAG_ROOT = Path("/srv/ai-data/magazyn-v1")
+MAG_UNIT = UNIT.parent / "magazyn-webgui.service"
+MAG_DROP = MAG_UNIT.parent / (MAG_UNIT.name + ".d") / "zz-openwebui-read.conf"
+MAG_VERIFIER = MAG_ROOT / "private/openwebui-read.env"
+MAG_ID = "magazyn-read-pilot"
 CHROMA_SMOKE = r"""
 import json, math, sys
 import chromadb
@@ -96,6 +103,44 @@ def walk(root: Path) -> list[Path]:
     return sorted(files)
 
 
+def magazyn_sources(rootfs: Path) -> list[Path]:
+    """Only the deployed integration files, inside the existing age payload."""
+    def at(path):
+        return rootfs / path.relative_to("/")
+    verifier, drop, unit = map(at, (MAG_VERIFIER, MAG_DROP, MAG_UNIT))
+    present = lambda p: p.exists() or p.is_symlink()
+    if not present(verifier) and not present(drop):
+        return []
+    require(present(verifier) and present(drop), "partial Magazyn integration configuration")
+    for p in (verifier, drop, unit):
+        regular(p)
+        require(p.resolve() == p, "unsafe Magazyn integration path")
+    if rootfs == Path("/"):
+        st = regular(verifier)
+        require(stat.S_IMODE(st.st_mode) == 0o600 and st.st_uid == os.getuid(),
+                "unsafe Magazyn verifier permissions")
+    lines = drop.read_text().splitlines()
+    wd = [line.split("=", 1)[1] for line in lines if line.startswith("WorkingDirectory=")]
+    require(len(wd) == 1, "invalid Magazyn release configuration")
+    app = Path(wd[0])
+    releases = MAG_ROOT / "releases"
+    require(app.is_relative_to(releases) and ".." not in app.parts, "invalid Magazyn release path")
+    rel = app.relative_to(releases)
+    require(len(rel.parts) == 3 and rel.parts[1:] == ("apps", "magazyn"),
+            "invalid Magazyn release layout")
+    require(lines == ["[Service]", f"WorkingDirectory={app}",
+                      f'Environment="PYTHONPATH={app}"', f"EnvironmentFile={MAG_VERIFIER}"],
+            "unsupported Magazyn integration drop-in")
+    release = at(app.parent.parent)
+    require(release.resolve() == release and (at(app) / "magazyn/server.py").is_file(),
+            "Magazyn release missing or unsafe")
+    dropins = walk(drop.parent)
+    require(dropins and dropins[-1] == drop, "unexpected Magazyn drop-in precedence")
+    files = [verifier, unit, *dropins, *walk(release)]
+    require(all(p.resolve() == p for p in files), "unsafe Magazyn source path")
+    return sorted(set(files))
+
+
 def sources() -> list[Path]:
     files = [ROOT / f for f in (*FIXED, *DBS)]
     for name in REQUIRED_TREES:
@@ -120,7 +165,7 @@ def sources() -> list[Path]:
         st = regular(ROOT / name)
         require(stat.S_IMODE(st.st_mode) == 0o600 and st.st_uid == os.getuid(),
                 "unsafe WebUI private source permissions")
-    return sorted(set(files))
+    return sorted(set(files + magazyn_sources(Path("/"))))
 
 
 def fingerprint(paths: list[Path]) -> dict[str, tuple[int, ...]]:
@@ -211,7 +256,8 @@ def capture(tree: Path) -> dict:
             items.append({"path": f.relative_to(tree).as_posix(), "bytes": st.st_size,
                           "sha256": file_sha256(f), "mode": oct(stat.S_IMODE(st.st_mode))})
     manifest = {"schema": 1, "created_at": datetime.now(timezone.utc).isoformat(),
-                "webui_root": str(ROOT), "files": items}
+                "webui_root": str(ROOT), "files": items,
+                "magazyn_integration": MAG_VERIFIER in paths}
     (tree / "recovery.json").write_text(json.dumps(manifest, sort_keys=True) + "\n")
     return manifest
 
@@ -222,6 +268,63 @@ def checked_rel(name: str) -> Path:
             and (name in {"recovery.json", "packages.json"} or name.startswith("rootfs/")),
             "unsafe WebUI recovery path")
     return Path(*p.parts)
+
+
+def validate_magazyn(tree: Path, manifest: dict, web: sqlite3.Connection) -> dict | None:
+    # Old bundles retain their original validation result. Only new captures
+    # declare this scope; never represent a legacy bundle as covering it.
+    if "magazyn_integration" not in manifest:
+        return None
+    rootfs = tree / "rootfs"
+    files = magazyn_sources(rootfs)
+    rows = web.execute(
+        "select j.key, json_remove(j.value, '$.key') from config c, json_each(c.value) j "
+        "where c.key='tool_server.connections' and json_extract(j.value,'$.info.id')=?",
+        (MAG_ID,),
+    ).fetchall()
+    require(bool(files) == manifest["magazyn_integration"] == bool(rows),
+            "Magazyn connection/recovery files inconsistent")
+    if not files:
+        return None
+    require(len(rows) == 1, "duplicate Magazyn connection")
+    index, safe_connection = rows[0]
+    c = json.loads(safe_connection)
+    require(c.get("auth_type") == "bearer" and c.get("url") == "http://127.0.0.1:18765"
+            and not c.get("forward_cookies") and not c.get("headers"),
+            "unexpected Magazyn connection auth")
+    file_rows = {r["path"]: r for r in manifest["files"]}
+    require(all(p.relative_to(tree).as_posix() in file_rows for p in files),
+            "Magazyn recovery file set incomplete")
+    vpath = rootfs / MAG_VERIFIER.relative_to("/")
+    require(file_rows[vpath.relative_to(tree).as_posix()]["mode"] == "0o600",
+            "unsafe Magazyn verifier recovery mode")
+    raw = vpath.read_bytes()
+    require(re.fullmatch(rb"MAGAZYN_OPENWEBUI_READ_TOKEN_SHA256=[0-9a-f]{64}\n", raw) is not None,
+            "invalid Magazyn verifier format")
+    verifier = raw.split(b"=", 1)[1].strip()
+    # Check the credential pair only within the private snapshot/recovery
+    # process. Neither the credential nor its verifier enters the report.
+    def matches(value):
+        return int(isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+                   and hmac.compare_digest(hashlib.sha256(value.encode("ascii")).hexdigest().encode(), verifier))
+    web.create_function("stage_k_magazyn_pair_matches", 1, matches)
+    try:
+        ok = web.execute(
+            "select stage_k_magazyn_pair_matches(json_extract(j.value,'$.key')) "
+            "from config c, json_each(c.value) j where c.key='tool_server.connections' and j.key=?",
+            (index,),
+        ).fetchone()[0]
+        require(ok == 1, "Magazyn credential pair mismatch")
+    finally:
+        web.create_function("stage_k_magazyn_pair_matches", 1, None)
+    # This digest explicitly omits the Magazyn key. No credential values are
+    # returned in source_validation or in the hardware recovery evidence.
+    safe = json.loads(web.execute("select json_remove(value, ?) from config where key='tool_server.connections'",
+                                 (f'$[{index}].key',)).fetchone()[0])
+    digest = hashlib.sha256(json.dumps(safe, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+    release = rootfs / (MAG_ROOT / "releases").relative_to("/")
+    return {"status": "PASS", "credential_pair_matches": True, "connector_config_sha256_without_magazyn_key": digest,
+            "files": len(files), "release_files": sum(p.is_relative_to(release) for p in files)}
 
 
 def validate_tree(tree: Path, *, native_chroma: bool = True) -> dict:
@@ -255,6 +358,7 @@ def validate_tree(tree: Path, *, native_chroma: bool = True) -> dict:
             require(db.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "restored SQLite integrity failed")
             dbs.append(db)
         web, chroma = dbs
+        magazyn = validate_magazyn(tree, manifest, web)
         roles = dict(web.execute("select role,count(*) from user group by role"))
         counts = {t: web.execute('select count(*) from "' + t + '"').fetchone()[0]
                   for t in ("chat", "chat_message", "group", "group_member", "access_grant", "model", "file")}
@@ -294,7 +398,8 @@ def validate_tree(tree: Path, *, native_chroma: bool = True) -> dict:
             smoke = json.loads(proc.stdout.strip().splitlines()[-1])
             require(smoke["collections"] == collections and smoke["query_pass"] == smoke["nonempty_collections"],
                     "native restored Chroma collection/query mismatch")
-    return {"status": "PASS", "file_count": len(rows), "source_bytes": sum(r["bytes"] for r in rows),
+    return {**({"magazyn_integration": magazyn} if magazyn is not None else {}),
+            "status": "PASS", "file_count": len(rows), "source_bytes": sum(r["bytes"] for r in rows),
             "sqlite_integrity": {"webui": "ok", "chroma": "ok"}, "roles": roles,
             "table_counts": counts, "uploads": uploads, "indexed_uploads": indexed,
             "chroma_collections": collections, "chroma_sql_embeddings": vectors,

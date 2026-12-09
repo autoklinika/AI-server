@@ -1,4 +1,5 @@
 """Regression tests for the existing K3 encrypted WebUI scope."""
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -81,6 +82,94 @@ class WebUISnapshotTests(unittest.TestCase):
             p.write_text(f"DATA_DIR={webui.ROOT}/data\nVECTOR_DB=qdrant\n")
             with self.assertRaisesRegex(RuntimeError, "unsupported WebUI backend"):
                 webui.selected_env(p)
+
+
+class MagazynIntegrationTests(unittest.TestCase):
+    def fixture(self, tree):
+        rootfs = tree / "rootfs"
+        app = webui.MAG_ROOT / "releases/fixture/apps/magazyn"
+        def write(path, content):
+            dest = rootfs / path.relative_to("/")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(content)
+            return dest
+        write(webui.MAG_UNIT, "[Service]\n")
+        write(webui.MAG_DROP, "\n".join(("[Service]", f"WorkingDirectory={app}",
+              f'Environment="PYTHONPATH={app}"', f"EnvironmentFile={webui.MAG_VERIFIER}")) + "\n")
+        write(webui.MAG_DROP.parent / "99-existing.conf", "[Service]\n")
+        key = "a" * 64  # synthetic only
+        write(webui.MAG_VERIFIER, "MAGAZYN_OPENWEBUI_READ_TOKEN_SHA256=" +
+              hashlib.sha256(key.encode()).hexdigest() + "\n")
+        write(app / "magazyn/server.py", "# synthetic fixture\n")
+        write(app / "requirements.txt", "fastapi\n")
+        paths = webui.magazyn_sources(rootfs)
+        manifest = {"magazyn_integration": True, "files": [
+            {"path": p.relative_to(tree).as_posix(), "mode": "0o600"} for p in paths]}
+        c = {"info": {"id": webui.MAG_ID}, "auth_type": "bearer",
+             "url": "http://127.0.0.1:18765", "key": key, "forward_cookies": False,
+             "config": {"enable": True, "access_grants": [{"permission": "read"}]}}
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("create table config (key text, value text)")
+        db.execute("insert into config values (?,?)", ("tool_server.connections", json.dumps([c])))
+        return db, manifest, c
+
+    def test_scoped_files_and_credential_pair_are_validated_without_returning_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            db, manifest, c = self.fixture(tree)
+            result = webui.validate_magazyn(tree, manifest, db)
+            self.assertTrue(result["credential_pair_matches"])
+            self.assertEqual(result["files"], 6)
+            self.assertEqual(result["release_files"], 2)
+            safe = dict(c); safe.pop("key")
+            expected = hashlib.sha256(json.dumps([safe], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+            self.assertEqual(result["connector_config_sha256_without_magazyn_key"], expected)
+            self.assertNotIn(c["key"], json.dumps(result))
+            self.assertNotIn(hashlib.sha256(c["key"].encode()).hexdigest(), json.dumps(result))
+            self.assertIsNone(webui.validate_magazyn(tree, {}, db))  # legacy result unchanged
+
+    def test_mismatched_credential_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            db, manifest, c = self.fixture(tree)
+            c["key"] = "b" * 64
+            db.execute("update config set value=?", (json.dumps([c]),))
+            with self.assertRaisesRegex(RuntimeError, "credential pair mismatch"):
+                webui.validate_magazyn(tree, manifest, db)
+
+    def test_partial_configuration_and_missing_release_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            db, manifest, _ = self.fixture(tree)
+            (tree / "rootfs" / webui.MAG_VERIFIER.relative_to("/")).unlink()
+            with self.assertRaisesRegex(RuntimeError, "partial Magazyn"):
+                webui.validate_magazyn(tree, manifest, db)
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            db, manifest, _ = self.fixture(tree)
+            (tree / "rootfs" / (webui.MAG_ROOT / "releases/fixture/apps/magazyn/magazyn/server.py").relative_to("/")).unlink()
+            with self.assertRaisesRegex(RuntimeError, "release missing"):
+                webui.validate_magazyn(tree, manifest, db)
+
+    def test_missing_manifest_scope_and_unsafe_verifier_mode_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            db, manifest, _ = self.fixture(tree)
+            with self.assertRaisesRegex(RuntimeError, "inconsistent"):
+                webui.validate_magazyn(tree, {**manifest, "magazyn_integration": False}, db)
+            for row in manifest["files"]:
+                if row["path"].endswith("openwebui-read.env"):
+                    row["mode"] = "0o644"
+            with self.assertRaisesRegex(RuntimeError, "verifier recovery mode"):
+                webui.validate_magazyn(tree, manifest, db)
+
+    def test_no_integration_legacy_and_new(self):
+        with tempfile.TemporaryDirectory() as tmp, sqlite3.connect(":memory:") as db:
+            db.execute("create table config (key text, value text)")
+            db.execute("insert into config values (?,?)", ("tool_server.connections", "[]"))
+            self.assertEqual(webui.magazyn_sources(Path(tmp) / "rootfs"), [])
+            self.assertIsNone(webui.validate_magazyn(Path(tmp), {"magazyn_integration": False}, db))
 
 
 class EnvelopeTests(unittest.TestCase):

@@ -228,6 +228,28 @@ weryfikacja szyfrogramu, publicznego recipienta, kompletności i sum kontrolnych
 Weryfikacja automatyczna NIE jest próbą odszyfrowania. Nadal obowiązuje zewnętrzny
 klucz, a automatyczny legacy secrets bundle pozostaje DEFERRED.
 
+### Zakres integracji Magazyn V1
+
+Jeżeli istnieje integracja magazyn-read-pilot, ten sam szyfrowany pakiet
+obejmuje plik weryfikatora openwebui-read.env, jednostkę magazyn-webgui.service,
+jej drop-iny oraz komplet aktualnego wydania kodu wskazanego przez
+zz-openwebui-read.conf. Nie powiela bazy magazynowej; istniejący szyfrowany
+Magazyn Stage K bridge pozostaje odpowiedzialny za jej backup.
+Częściowa konfiguracja, brak plików wydania, niebezpieczne ścieżki lub tryb
+weryfikatora inny niż 0600 zatrzymują tworzenie nowej kopii. W prywatnym
+snapshot/restore sprawdzana jest zgodność credentialu w bazie WebUI z
+weryfikatorem Magazynu. Raport zawiera wynik logiczny, liczby plików i digest
+konfiguracji konektorów z pominięciem pola key Magazynu, nigdy wartość
+credentialu ani weryfikatora. Historyczne zaszyfrowane pakiety zachowują
+dotychczasową walidację, ale nie są dowodem odzyskania tej integracji.
+W przypadku rzeczywistej awarii odtworzyć pliki wydania i konfiguracji z
+rootfs oraz tryby z wewnętrznego recovery.json, zachować właściwego
+użytkownika usługi i katalogi wydania tylko do odczytu. Runtime, baza
+magazynowa i pozostałe wcześniej wymagane zasoby odzyskiwać według ich
+dotychczasowych procedur. Po odtworzeniu obu usług sprawdzić health,
+autoryzację trzech GET i ACL grupy; nie generować nowego credentialu tylko
+z powodu restore. Walidacja z YubiKey nie uruchamia odtworzonych usług.
+
 ### Rzeczywisty decrypt / restore validation Open WebUI
 
 Na recovery host z zainstalowanymi zapisanymi wersjami Open WebUI/Chroma
