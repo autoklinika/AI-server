@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.53 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.54 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; CRT.1 PREFLIGHT_PASS_LOCAL_IMPORT_PENDING.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -161,7 +161,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | CLOSED/PASS z zaakceptowanymi ograniczeniami; KS.2 DEFERRED, KS.4 BACKUP/RESTORE PASS |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | CLOSED/PASS z zaakceptowanymi ograniczeniami; ERS.3 BACKUP/RESTORE PASS |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A PASS, MAG.1B CLOSED/PASS; MAG.2 CLOSED/PASS; MAG.3 BACKUP_PASS_HARDWARE_RESTORE_PENDING |
-| P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; decyzja o granicy zaufania i pilocie administratora oczekuje |
+| P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | CRT.1 PREFLIGHT_PASS_LOCAL_IMPORT_PENDING — podstawowy pilot administratora |
 | P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
 | P2.ADM | Platform API — ADM-1, administracyjny odczyt | Do odbioru |
 | P2.VIS | Vision — VIS-1, odczyt wyników po osobnym audycie i odbiorze | Zależne od Vision |
@@ -909,3 +909,15 @@ Proponowane następne bramki:
 - P2.CRT.3: aktualny istniejący Stage K obejmujący faktyczną konfigurację, backup i sprzętowy restore po odblokowaniu odroczonej walidacji YubiKey. Nie twierdzić, że backup MAG.3 obejmuje nowy konektor.
 
 Status CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; pilot i bramka bezpieczeństwa oczekują. MAG.3 hardware restore pozostaje DEFERRED do 2026-12-10; nie ponawiać PIN/PUK. PR #213/#214/#215 bez merge.
+
+### 13.2 P2.CRT.1 — podstawowa integracja, preflight i import natywny (2026-12-09)
+
+Po sprawdzeniu Stage K operator zdecydował, że na razie realizujemy podstawową integrację CRT z Open WebUI z możliwością późniejszej rozbudowy. Interpretacja zakresu: cztery istniejące GET, pilot administratora, bez grantu pracownika, bez zmian kodu CRT/Gateway i bez poszerzania ekspozycji sieciowej. Nie jest to akceptacja szerokich uprawnień LAN ani zgoda na operacje zapisu. Granica istniejącego bezpośredniego LAN API pozostaje udokumentowanym ograniczeniem; nie uznawać ACL Open WebUI za autoryzację CRT.
+
+Audyt backupu: istniejący Stage K obejmuje pięć tabel CRT w jednym współdzielonym PostgreSQL dump na GlobalNAS, AI_Platform/_Shared/PostgreSQL/ai_bridge. Daily 20261209T013001Z COMPLETE, weekly 20261208T173913Z COMPLETE, ostatni weekly restore PASS. Manifest zawiera liczniki i SHA256 tabel, objects=external-crt-owned. Brak katalogu CRT na tym udziale. Surowe ramki, oryginały sesji i pliki artefaktów pozostają własnością CRT; Stage K nie zapewnia ich backupu. Audyt backupu źródłowej aplikacji CRT i ewentualne rozszerzenie odroczono na osobny etap. Nie traktować tego jako zamkniętego DR CRT.
+
+Preflight: zaakceptowany schemat SHA256 39131159280f0c936df2cf5b3c9036417584fda751f420d3e7c6feb83e99e808, cztery GET zgodne z live OpenAPI AI Bridge, lista HTTP 200 (1 rekord), WebUI health 200, UPS OL, RM IDLE active=queued=0, brak blocked/recovery/maintenance. Trzy dotychczasowe konektory identyczne wg digest bez key Magazynu 01b09406c9bb82449e64c5b7380add031d135254868ae4c8254d49cff0ae2566. Klucz nadal skonfigurowany; nie pobierano wartości. Nie wykonywano mutacji ani inferencji.
+
+Przygotowano [crt-connector-import.json](crt-connector-import.json), commit d19b5278bbeff892cea1d323f70928d170da0f54, blob 8c6131c153cab144f9590643692fc211c5257db1, format natywnego importu pojedynczego konektora zweryfikowany w zainstalowanym frontendzie 0.13.5. Import w modalnym oknie nowego połączenia (nie globalny import konfiguracji, nie edycja istniejącego konektora), JSON spec ograniczony do czterech GET, ID crt-read-pilot, nazwa CRT, URL http://192.168.1.100:8080, auth None, pusty klucz, forward cookies false, brak dodatkowych nagłówków i grantów, enable=true. Zainstalowany importer nie przenosi function_name_filter_list mimo odczytu enable/access_grants; operator może jawnie wprowadzić listę czterech operationId w Advanced przed zapisem. Inline spec sam zawiera wyłącznie te cztery operacje. Po zapisaniu niezależnie zweryfikować pełny zakres i niezmienność trzech istniejących połączeń; potem odbiór rzeczywistej rozmowy admin Radeon i brak dostępu pracownika.
+
+Stan CRT.1 PREFLIGHT_PASS_LOCAL_IMPORT_PENDING. Brak dostępnej uwierzytelnionej sesji administratora dla wykonawcy zdalnego; zapis wymaga lokalnej akcji operatora. Nie dodano konektora na produkcji. Nie zmieniano Stage K, YubiKey ani PR; MAG.3 hardware restore nadal odroczony do 2026-12-10.
