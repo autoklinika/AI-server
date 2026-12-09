@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.17 | 2026-12-09**  
-**Status: P1 PASS; P2.1/P2.2 CONFIG PASS; P2.3 ACL/RAG/RM/cleanup oraz native admin/Radeon PASS; native worker/RTX do pojedynczej powtórki WWW; ograniczenia prywatności/eksportu i Stage K otwarte.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.18 | 2026-12-09**  
+**Status: P1 PASS; P2.1/P2.2 CONFIG PASS; P2.3 ACL/RAG/RM/cleanup oraz native admin/Radeon i worker/RTX (WWW) PASS; ograniczenia natywne i Stage K wymagają rozstrzygnięcia przed zamknięciem P2.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -157,7 +157,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
-| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1/P2.2 CONFIG PASS; P2.3 ACL/RAG/RM/cleanup i native admin/Radeon PASS; worker/RTX oraz Stage K otwarte |
+| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1/P2.2 CONFIG PASS; P2.3 ACL/RAG/RM/cleanup i native obu ról/GPU PASS po powtórce WWW; ograniczenia i Stage K otwarte |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
@@ -378,3 +378,14 @@ Operator wykonał p23-retest-native.py. Raport 12:44:19: 11/12 PASS, 1 FAIL. Zwe
 P1_worker_rtx_native FAIL: raport zapisał call_count=0, bez potwierdzonego wykonania calculate_timestamp. Nie zachowano pełnej odpowiedzi i listy ewentualnych innych wywołań przed usunięciem syntetycznej rozmowy w cleanupie; nie ustalono jednoznacznej przyczyny. Odczyt kodu 0.13.5 potwierdził, że builtin time domyślnie nie zależy od roli/feature permission, oba rekordy modeli mają capabilities=null, params={}, brak override domyślnego modelu, tool permissions/search wyłączone. W dziennikach WebUI/Gateway 12:39–12:45 brak dopasowanych błędów payload, metadata, tool execution, model access, invalid transport, 5xx lub ERROR Gateway. To nie jest dowód, że model otrzymał konkretną listę narzędzi; nie klasyfikować przyczyny jako pewnej wady modelu/kwantyzacji ani ACL. Kolejna, ostatnia ograniczona powtórka: istniejący pracownik zalogowany przez natywny WWW/PWA, tylko Qwen4 RTX, pojedynczy jednoznaczny prompt z argumentami JSON, zachować rozmowę do niezależnego odczytu struktury call/output i odpowiedzi. Bez kolejnego pakietu, bez powtarzania zaliczonych testów i bez zmian produkcyjnych. Jeżeli FAIL, wykonać celowaną analizę zapisanej odpowiedzi i rozstrzygnąć przyczynę przed dalszymi zmianami.
 
 Cleanup niezależnie potwierdzony: brak syntetycznych użytkowników, rozmów i plików, role 1 admin/1 user, dwa granty read, RM IDLE bez zadań/blokad/recovery, RTX DIRECT-BGE warm, WebUI health true. Raport potwierdza odwołanie obu sesji i wylogowanie. Nie zmieniano uprawnień, konfiguracji modeli, CORS ani RM. P2.3 nadal otwarty, także z powodu rozstrzygnięcia Stage K i dwóch ograniczeń z 9.10. Dowód /srv/ai-data/platform/open-webui-native-v1/P2/p23-result-20261209-124419.json — SHA256 24b07fe42fd2e7dd395b273bb11f8aacc81e3d4a71cc89fc11761e599e0ee954.
+
+
+### 9.12 P2.3 — końcowa ograniczona powtórka WWW pracownik/RTX (2026-12-09)
+
+Operator wykonał jeden test na istniejącym koncie pracownika Warsztatu przez natywną przeglądarkę WWW, z wybranym Qwen4 RTX i dokładnie ustalonym promptem JSON. Niezależny odczyt wyłącznie pasującej syntetycznej rozmowy z bazy read-only potwierdził unikalny prompt, jedną odpowiedź modelu qwen4:35b-a3b-ud-iq2-xs-rtx-32k, done=1, brak error, jedno strukturalne function_call i jedno skorelowane function_call_output, oba completed. tool_id=builtin:calculate_timestamp; arguments={"weeks_ago":2,"days_ago":3}; current_timestamp=1796819205, calculated_timestamp=1795350405, różnica 1468800 s. Odpowiedź użytkowa poprawnie podała obie wartości i różnicę. PASS. Nie zmieniano ACL, runtime, konfiguracji modeli, CORS ani kodu WebUI. Poprzedni FAIL call_count=0 pozostaje w historii (nie ustalono jednoznacznej przyczyny); pojedynczy PASS dowodzi działania natywnej funkcji w praktyce, nie gwarantuje deterministycznego wywołania przy każdym poleceniu. Nie wykonywać dalszych powtórek tego samego scenariusza.
+
+Rozmowę WWW pozostawiono na koncie pracownika do wglądu zgodnie z ustaleniem. Kontrola ról i brak syntetycznych kont/plików PASS. Po WWW RTX utrzymywał Qwen4 warm; w ramach zaakceptowanego cleanupu, po sprawdzeniu UPS OL oraz RM IDLE bez blokad/recovery/maintenance, wykonano jedno istniejące /v1/embeddings BGE-M3 (1024 wymiarów), potwierdzono DIRECT-BGE warm i końcowy RM IDLE, active=queued=0, brak blokad/recovery. Żadnego restartu ani obejścia UPS.
+
+Dowody: /srv/ai-data/platform/open-webui-native-v1/P2/p23-worker-rtx-www-20261209-132810.json — SHA256 ab70defcd3dc7de72c8cbf25429083255cf61723f4c785c5e46124b91da30e22; p23-www-cleanup-20261209-132847.json — SHA256 511f5b395d5b6e1383f875f9d6c957bdf0467b84d3a942a3eca0a370acc30636.
+
+Odbiór funkcjonalny testowanych ACL, prywatności rozmów, RAG, native function calling obu ról/GPU i RM/cleanup zakończony PASS po udokumentowanych powtórkach. P2.3 nie zamknięty formalnie: (1) jawna akceptacja ograniczeń natywnych z 9.10 — admin może czytać pliki pracowników, a blokada eksportu własnych rozmów dotyczy GUI, nie API; (2) rozstrzygnięcie pokrycia Open WebUI przez istniejący Stage K (COVERAGE_NOT_ESTABLISHED z 9.9). Nie utożsamiać odbioru funkcjonalnego z pełnym odbiorem bezpieczeństwa lub backup/restore. Proponowany następny pakiet: minimalny audyt i uzupełnienie zakresu Stage K dla WebUI z istniejącymi mechanizmami, bez nowego schedulera i bez plaintext sekretów; odrębna akceptacja operatora przed zmianą backupu. P2.KS wstrzymany, PR #213 bez merge.
