@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.19 | 2026-12-09**  
-**Status: P1 PASS; P2.1/P2.2 CONFIG PASS; P2.3 funkcjonalnie PASS; Stage K WebUI wdrożony i rzeczywisty backup zweryfikowany; oczekuje hardware decrypt/restore oraz akceptacji ograniczeń natywnych.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.20 | 2026-12-09**  
+**Status: P1 PASS; P2.1/P2.2 CONFIG PASS; P2.3 funkcjonalnie PASS; Stage K WebUI BACKUP/RESTORE PASS; oczekuje jawnej akceptacji ograniczeń natywnych przed formalnym zamknięciem P2.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -157,7 +157,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
-| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0/P2.1/P2.2 PASS; P2.3 funkcjonalnie PASS; Stage K WebUI BACKUP PASS; hardware restore i ograniczenia otwarte |
+| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0/P2.1/P2.2 PASS; P2.3 funkcjonalnie PASS; Stage K WebUI BACKUP/RESTORE PASS; akceptacja ograniczeń otwarta |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
@@ -406,3 +406,12 @@ Rzeczywisty decrypt/restore walidacja szyfrogramu pozostaje do wykonania: YubiKe
 python3 /home/harrypotter/AI-server/deploy/stage-k/k3_openwebui.py /mnt/AI_Platform/Platform/manifests/manual/20261209T124643Z --yubikey
 ```
 Skrypt odczytuje istniejącą identity stub slotu 1, używa age-plugin-yubikey i PIN wpisywanego lokalnie, strumieniowo odszyfrowuje faktyczny szyfrogram NAS do prywatnego tmpfs, weryfikuje uwierzytelnienie szyfrogramu i wewnętrzny spis/hash, integralność SQLite, role/ACL/załączniki, native query Chroma na odtworzonej kopii oraz zgodność z walidacją przed szyfrowaniem. Nie uruchamia ani nie nadpisuje produkcji. Usuwa odtworzone plaintext i tymczasową identity po próbie, pozostawia raport i PASS w istniejącym k3-restore-validation. Pełny host rebuild nie był wykonywany. Stan BACKUP_PASS_EXTERNAL_DECRYPT_PENDING. Do zamknięcia P2 pozostały odbiór tego decrypt oraz akceptacja ograniczeń natywnych (9.10). P2.KS wstrzymany; PR #213 i #214 bez merge.
+
+
+### 9.14 P2 — rzeczywisty hardware decrypt/restore i niezależny odbiór Stage K WebUI (2026-12-09)
+
+Operator wykonał zatwierdzoną próbę z istniejącym fizycznym YubiKey, bez generowania nowej identity lub zmiany recipient policy. Backup_id 20261209T124643Z; external_decrypt_completed=true; ciphertext_verified=true; status=PASS. ChatGPT niezależnie odczytał dowód z serwera, ponownie sprawdził SHA-256 manifestu i rzeczywistego szyfrogramu na GlobalNAS, porównał restored ze source_validation w manifeście: identyczne. Odtworzono i zweryfikowano 8149 plików (596564144 B), integralność SQLite webui.db i chroma.sqlite3 (ok), 17 rozmów/104 wiadomości, 1 admin i 1 user, Warsztat (1 grupa/1 członek), 2 modele/2 granty, 5 uploadów (4 indeksowane), 8 kolekcji/2314 wektorów, native query 8/8. Zachowane wersje WebUI 0.13.5 i Chroma 1.5.9, trzy flagi prywatności/audytu: false/false/METADATA. Nie uruchamiano produkcji z testowej kopii i nie nadpisywano żadnych danych. production_modified=false; temporary_plaintext_removed=true; niezależna kontrola: zero katalogów stage-k-webui-* w /dev/shm, w evidence tylko PASS, result.json, source-backup.txt. YubiKey obecny po próbie; polecono operatorowi odłączenie zgodnie z polityką. Brak zapisu PIN-u i prywatnego klucza.
+
+Dowód: /srv/ai-data/backups/stage-k/k3-restore-validation/20261209T124643Z-webui-20261209T130047Z-1831338/result.json — SHA256 ecef46a8eb0573e56ea32dff13727041a2a3327c2691351b89ebf58ceffb178a. Manifest SHA256 235fb0b42d10ecf6cba15fe322222252e85103b89329f4f982675bbb3d96dd77; szyfrogram SHA256 2b660261173d8da576c02338984a800400073f89baf7d9867566cfde806e0ff5. Open WebUI health true; Gateway ok; RM IDLE, active=queued=0, bez blokad/recovery; role i granty produkcyjne bez zmian. Timery daily/weekly/monitor aktywne. PR #214, commit 32ab14c70949ba0bf5141d16d6dd76f3a449186d: GitHub Actions AI Platform CI completed/success. PR bez merge, wymaga odrębnej akceptacji. Stage K WebUI BACKUP/RESTORE PASS (rzeczywisty szyfrogram, walidacja odzyskanych danych i native Chroma, nie pełny rebuild hosta ani uruchomienie drugiej instancji WebUI). Pierwszy cykl automatyczny z nowym zakresem pozostaje do obserwacji w istniejącym harmonogramie; nie należy przedstawiać go jako już wykonanego. Nie wprowadzano dodatkowych zmian w tej sesji odbiorowej.
+
+Do formalnego zamknięcia P2 pozostała jawna decyzja operatora co do ograniczeń natywnych z 9.10: (1) admin nadal może odczytywać pliki pracownika; blokada cudzych prywatnych rozmów działa, (2) chat.export=false blokuje funkcję GUI, ale nie endpoint eksportu własnych rozmów. Wcześniejszy FAIL pojedynczego wywołania RTX pozostaje udokumentowany, WWW retest PASS; nie gwarantować deterministycznego tool calling. P2.KS pozostaje wstrzymany, PR #213 i #214 bez merge. Nie wdrażać nowych mechanizmów uprawnień bez zgody.
