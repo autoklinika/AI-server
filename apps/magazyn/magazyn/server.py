@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -250,6 +252,10 @@ def create_app(db_path: str | None = None, *, secure_cookie: bool = True) -> Fas
         raise RuntimeError("MAGAZYN_ENV musi wynosić dev albo production")
     if environment == "production" and not secure_cookie:
         raise RuntimeError("Produkcja wymaga ciasteczek Secure")
+    # Optional, read-only service credential; only its verifier is configured here.
+    read_token_sha256 = os.environ.get("MAGAZYN_OPENWEBUI_READ_TOKEN_SHA256", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", read_token_sha256):
+        read_token_sha256 = ""
     store = Store(path)
     app = FastAPI(title="Magazyn V1" + (" DEV" if environment == "dev" else ""),
                   docs_url=None, redoc_url=None, openapi_url=None)
@@ -316,6 +322,21 @@ def create_app(db_path: str | None = None, *, secure_cookie: bool = True) -> Fas
 
     def require_user(request: Request):
         return store.session_user(request.cookies.get(COOKIE))
+
+    def require_inventory_read(request: Request) -> None:
+        # A browser session retains its existing access. An explicitly supplied
+        # credential must pass the dedicated check; never fall back to cookies.
+        authorization = request.headers.getlist("authorization")
+        if not authorization:
+            require_user(request)
+            return
+        if read_token_sha256 and len(authorization) == 1:
+            scheme, _, token = authorization[0].partition(" ")
+            if scheme.lower() == "bearer" and re.fullmatch(r"[0-9a-f]{64}", token):
+                candidate = hashlib.sha256(token.encode("ascii")).hexdigest()
+                if hmac.compare_digest(candidate, read_token_sha256):
+                    return
+        raise Problem(401, "Nieprawidłowe uwierzytelnienie")
 
     def require_admin(user: dict = Depends(require_user)):
         if user["role"] != "admin":
@@ -393,7 +414,7 @@ def create_app(db_path: str | None = None, *, secure_cookie: bool = True) -> Fas
         return store.statistics()
 
     @app.get("/api/locations")
-    def locations(_user: dict = Depends(require_user)):
+    def locations(_access: None = Depends(require_inventory_read)):
         return store.locations()
 
     @app.post("/api/locations", status_code=201)
@@ -551,7 +572,7 @@ def create_app(db_path: str | None = None, *, secure_cookie: bool = True) -> Fas
               manufacturer: str | None=None, product_state: str | None=None,
               technical_state: str | None=None, location_id: int | None=None,
               available: bool | None=None, limit: int=100,
-              _user: dict = Depends(require_user)):
+              _access: None = Depends(require_inventory_read)):
         return store.items(q,kind,brand,manufacturer,product_state,
                            technical_state,location_id,available,limit)
 
@@ -583,7 +604,7 @@ def create_app(db_path: str | None = None, *, secure_cookie: bool = True) -> Fas
             allow_distinct_variant=body.allow_distinct_variant)
 
     @app.get("/api/items/{item_id}")
-    def item(item_id: int, _user: dict = Depends(require_user)):
+    def item(item_id: int, _access: None = Depends(require_inventory_read)):
         return store.item(item_id)
 
     @app.post("/api/items", status_code=201)
