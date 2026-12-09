@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.27 | 2026-12-09**  
-**Status: P1/P2 PASS; Stage K WebUI BACKUP/RESTORE PASS; P2.KS.0/1 PASS; P2.KS.2 uproszczona propozycja (10.9), bez nowego endpointu i dokumentowego ACL; wdrożenie i worker grant otwarte.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.28 | 2026-12-09**  
+**Status: P1/P2 PASS; Stage K WebUI BACKUP/RESTORE PASS; P2.KS.0/1 PASS; P2.KS.2 dodatkowa autoryzacja API odroczona decyzją operatora (10.10); istniejący konektor bez tokenu, admin-only; P2.KS.3 oczekuje akceptacji zakresu i grantu Warsztat.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -158,7 +158,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
-| P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | P2.KS.0/1 PASS; P2.KS.2 uproszczony plan 10.9; implementacja i worker grant otwarte |
+| P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | P2.KS.0/1 PASS; KS.2 odroczony — bez tokenu; KS.3 do zatwierdzenia |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
@@ -554,3 +554,12 @@ Operator odrzucił nadmierną złożoność projektu 10.8. Zachować jego fakty 
 Na początek zachować dotychczasowy zakres pilota (ecu-repair / automotive-electronics / trzy vendor source_types) jako prostą stałą politykę zakresu dla konektora, wymuszaną przez istniejący handler, a nie model ani parametry klienta. Limit 1–8, hybrid i rerank pozostają ustawieniami istniejącego search. Nie jest to ACL poszczególnych dokumentów; dopuszczenie szerszej wspólnej wiedzy wymaga decyzji operatora. Brak nowej klasyfikacji, tabel, migracji, kolekcji, reindeksacji, usługi lub proxy. Natywny konektor pozostaje admin-only do odbioru.
 
 Control Center: ustalony w 10.8 istniejący niezależny szeroki dostęp jest problemem granicy sieci, nie powodem do rozbudowy KS ACL. Przed grantem sprawdzić, czy urządzenia pracowników mają dostęp do alternatywnej ścieżki; nie dodawać systemu logowania ani nie modyfikować routingu bez zgody. Jeżeli jest dostępna, konieczna jawna decyzja o wspólnym zakresie danych lub ograniczeniu dostępu istniejącym mechanizmem. Testy skoncentrować na działaniu search, odmowie innych operacji/rozszerzenia zatwierdzonego zakresu dla scoped tokenu, zachowaniu legacy klientów, braku regresji RM i zabezpieczeniu sekretu w Stage K. To jest propozycja po uproszczeniu, nie zgoda na implementację, restart ani udostępnienie pracownikom. Produkcja bez zmian, PR #213/#214 bez merge.
+
+
+### 10.10 P2.KS.2 — decyzja operatora: pozostajemy bez tokenów API (2026-12-09)
+
+Operator: „narazie dałbym sobie całkiem spokój z tokenami. niech dziła bez tokenów”. Zastępuje propozycje implementacyjne 10.8 i 10.9. P2.KS.2 dodatkowa autoryzacja API = DEFERRED_BY_OPERATOR, nie PASS testów autoryzacji serwerowej. Zachować istniejące native OpenAPI i LocalServicePolicy; nie implementować dedykowanego tokenu, nowego endpointu, ACL dokumentów, zmian schematu ani dodatkowych usług. Decyzja dotyczy połączenia WebUI–Knowledge Service, nie wyłączenia uwierzytelniania użytkowników w Open WebUI ani istniejących sekretów innych usług.
+
+Odczytowa kontrola produkcji potwierdziła jedno aktywne połączenie knowledge-service-pilot: http://127.0.0.1:11435/api/v1, auth_type=none, brak klucza, dodatkowych nagłówków i przekazywania cookies, wyłącznie /knowledge/search w inline spec, access_grants=[] (admin-only). Gateway ok, RM IDLE active=queued=0, brak admission_blocked, WebUI health true. Nie potrzeba zmian kodu ani restartu. Nie zmieniano uprawnień, Control Center, sieci ani innych usług.
+
+Docelowy uproszczony wariant KS.3: istniejący konektor, logowanie i natywny grupowy grant read Warsztat w Open WebUI, wyłącznie narzędzie wyszukiwania; brak operacji zapisu/administracji w konektorze. Natywny ACL ogranicza dostęp do połączenia, a filtr OpenAPI ogranicza specyfikację operacji, nie stanowi serwerowego ACL zakresu dokumentów. Parametry namespace/source_type są wskazówką i filtrem wyszukiwania, a nie granicą bezpieczeństwa; przy udostępnieniu należy przyjąć potencjalny dostęp pracownika do szerszej wiedzy osiągalnej przez search. Zachować fakt alternatywnej ścieżki Control Center z 10.8: nie zakładać jej niedostępności ani pełnej izolacji danych bez weryfikacji. Przed grantem Warsztat operator zatwierdza wspólny zakres wiedzy i sposób rozstrzygnięcia tej granicy (bez budowy nowego systemu). Niniejsza decyzja o braku tokenu nie jest sama w sobie zgodą na udostępnienie całej wiedzy pracownikom. KS.3 po akceptacji: natywna konfiguracja grupowa, rzeczywiste testy pracownika i konta bez grantu, prawidłowe źródła, brak innych narzędzi/mutacji, RM/cleanup. Zachować backup/restore konfiguracji Stage K w KS.4. PR #213/#214 bez merge.
