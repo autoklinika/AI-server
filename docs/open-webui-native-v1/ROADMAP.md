@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.16 | 2026-12-09**  
-**Status: P1 PASS; P2.1/P2.2 CONFIG PASS; P2.3 ACL/retrieval/cleanup PASS, native chat retest wymagany; ograniczenia prywatności/eksportu i pokrycie Stage K do rozstrzygnięcia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.17 | 2026-12-09**  
+**Status: P1 PASS; P2.1/P2.2 CONFIG PASS; P2.3 ACL/RAG/RM/cleanup oraz native admin/Radeon PASS; native worker/RTX do pojedynczej powtórki WWW; ograniczenia prywatności/eksportu i Stage K otwarte.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -157,7 +157,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
-| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1/P2.2 CONFIG PASS; P2.3 ACL/retrieval/cleanup PASS; retest native chat i Stage K otwarte |
+| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1/P2.2 CONFIG PASS; P2.3 ACL/RAG/RM/cleanup i native admin/Radeon PASS; worker/RTX oraz Stage K otwarte |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
@@ -369,3 +369,12 @@ Cleanup pierwszej próby PASS: usunięto trzy syntetyczne rozmowy, dwa pliki i t
 Przyczyna techniczna przerwania: produkcyjny Socket.IO zezwala na transport websocket, nie polling (log Engine.IO Invalid transport, HTTP 400 przy próbie). Dodatkowo połączenie WebSocket przez loopback nie przechodzi istniejącej kontroli Origin (dopuszczony rzeczywisty adres HTTPS Tailscale). Nie zmieniać CORS, transportu serwera ani TLS. Zweryfikowano rzeczywisty transport WebSocket przez istniejący dopuszczony adres HTTPS Tailscale z domyślną weryfikacją certyfikatu: handshake PASS, /api/version 0.13.5. Przygotowano jedną korektę wyłącznie klienta testowego: /srv/ai-data/platform/open-webui-native-v1/P2/p23-retest-native.py (0500), SHA256 348eb6d269251281851b1d851a6dfc22734c8abf65db223bf832e542f1d41c3a. Wrapper weryfikuje hash pierwotnego pakietu i raportu, ponownie wykorzystuje jego funkcje logowania i cleanupu; APPPROVED HTTPS/WebSocket, P23_PREFLIGHT_PASS i PDF_FIXTURE_PASS w check-only. Powtórzyć tylko uwierzytelnione sesje, native function calling admin/Radeon i worker/RTX, syntetyczny PDF, retrieval/grounded answer worker/Radeon oraz cleanup; nie powtarzać zaliczonych testów ACL. Uruchomienie lokalne: /srv/ai-data/open-webui/venv/bin/python -I -B /srv/ai-data/platform/open-webui-native-v1/P2/p23-retest-native.py . Żadnej zmiany produkcyjnej ani nowej usługi.
 
 Dowód pierwszej próby: /srv/ai-data/platform/open-webui-native-v1/P2/p23-result-20261209-123527.json — SHA256 1ceb7f32f5197feb5acabc11b5f1b7fc0f562f76976a178d5294552d07b3ca25. Stage K nadal COVERAGE_NOT_ESTABLISHED z 9.9. P2.3 otwarty, P2.KS wstrzymany, PR #213 bez merge.
+
+
+### 9.11 P2.3 — powtórka natywnych rozmów i RAG (2026-12-09)
+
+Operator wykonał p23-retest-native.py. Raport 12:44:19: 11/12 PASS, 1 FAIL. Zweryfikowany SHA256 zgodny z raportem operatora. PASS: rzeczywiste uwierzytelnione sesje WebSocket obu ról przez zatwierdzony origin HTTPS, lista modeli pracownika, native admin/Radeon (jedno builtin calculate_timestamp z weeks_ago=2 i days_ago=3, current=1796816539, calculated=1795347739, różnica 1468800 s), indeksowanie syntetycznego PDF i retrieval pracownika, końcowa grounded answer worker/Radeon z prawidłowym kodem kalibracji oraz source_count=1, równoległa aktywność dwóch GPU, cleanup i embedding/BGE warm. Poprzednie 34 PASS z 9.10 zachowują ważność, dwa ograniczenia natywne nadal otwarte.
+
+P1_worker_rtx_native FAIL: raport zapisał call_count=0, bez potwierdzonego wykonania calculate_timestamp. Nie zachowano pełnej odpowiedzi i listy ewentualnych innych wywołań przed usunięciem syntetycznej rozmowy w cleanupie; nie ustalono jednoznacznej przyczyny. Odczyt kodu 0.13.5 potwierdził, że builtin time domyślnie nie zależy od roli/feature permission, oba rekordy modeli mają capabilities=null, params={}, brak override domyślnego modelu, tool permissions/search wyłączone. W dziennikach WebUI/Gateway 12:39–12:45 brak dopasowanych błędów payload, metadata, tool execution, model access, invalid transport, 5xx lub ERROR Gateway. To nie jest dowód, że model otrzymał konkretną listę narzędzi; nie klasyfikować przyczyny jako pewnej wady modelu/kwantyzacji ani ACL. Kolejna, ostatnia ograniczona powtórka: istniejący pracownik zalogowany przez natywny WWW/PWA, tylko Qwen4 RTX, pojedynczy jednoznaczny prompt z argumentami JSON, zachować rozmowę do niezależnego odczytu struktury call/output i odpowiedzi. Bez kolejnego pakietu, bez powtarzania zaliczonych testów i bez zmian produkcyjnych. Jeżeli FAIL, wykonać celowaną analizę zapisanej odpowiedzi i rozstrzygnąć przyczynę przed dalszymi zmianami.
+
+Cleanup niezależnie potwierdzony: brak syntetycznych użytkowników, rozmów i plików, role 1 admin/1 user, dwa granty read, RM IDLE bez zadań/blokad/recovery, RTX DIRECT-BGE warm, WebUI health true. Raport potwierdza odwołanie obu sesji i wylogowanie. Nie zmieniano uprawnień, konfiguracji modeli, CORS ani RM. P2.3 nadal otwarty, także z powodu rozstrzygnięcia Stage K i dwóch ograniczeń z 9.10. Dowód /srv/ai-data/platform/open-webui-native-v1/P2/p23-result-20261209-124419.json — SHA256 24b07fe42fd2e7dd395b273bb11f8aacc81e3d4a71cc89fc11761e599e0ee954.
