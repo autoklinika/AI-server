@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.13 | 2026-12-09**  
-**Status: P1 PASS; P2.1 CONFIG PASS; P2.2 zatwierdzony, komunikacja UPS/RM automatycznie przywrócona, oczekuje ponownego preflight i wykonania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.14 | 2026-12-09**  
+**Status: P1 PASS; P2.1 i P2.2 CONFIG PASS — P2.3 oczekuje zatwierdzenia operatora.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -157,7 +157,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
-| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1 CONFIG PASS; P2.2 zatwierdzony, UPS AUTO_RECOVERED; P2.3 otwarty |
+| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1/P2.2 CONFIG PASS; P2.3 otwarty |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
@@ -326,3 +326,18 @@ W dostępnym dzienniku NetworkManager/kernel w oknie 08:35–08:55 brak zdarzeń
 Wniosek: problem dotyczył wspólnej ścieżki QNAP/NUT lub łączności z NAS, a nie udokumentowanego błędu WebUI czy RM. Logi klienta nie rozróżniają timeoutu TCP connect od oczekiwania na odpowiedź NUT, a dzienniki QNAP nie są dostępne w tej diagnostyce; pierwotna przyczyna pozostaje nieustalona. Do dalszej RCA potrzebne zdarzenia QNAP z 08:40–08:50 (QuLog Center, log systemowy UPS, USB i sieci). Nie zmieniać timeoutów, polityki ochronnej, nie wymuszać odblokowania. P2.2 może zostać wznowiony po ponownym zdrowym preflight w ramach wcześniejszej zgody, ale nie wykonano go w tej sesji diagnostycznej.
 
 Dowód: /srv/ai-data/platform/open-webui-native-v1/P2/p22-ups-diagnosis-20261209-100858.json — SHA256 abc496b63acabeb64d9c9fa887a6ad4a3df4c8e774727057b70d18cedd3a5f61.
+
+
+### 9.8 P2.2 — wykonanie po recovery UPS i odbiór konfiguracji (2026-12-09)
+
+Operator potwierdził kontynuację wcześniej zatwierdzonego P2.2. Ponowny preflight: dwie próby NUT OL, battery.charge=100, Gateway ok, RM IDLE, active=queued=0, bez blokad/recovery/maintenance, brak niedokończonych odpowiedzi WebUI w badanym oknie. Dodatkowa kontrola UPS i RM bezpośrednio przed zapisem i przed restartem. Nie obchodzono zabezpieczeń ani nie zmieniano UPS/RM.
+
+W istniejącym EnvironmentFile /srv/ai-data/open-webui/config/service.env atomowo dodano wyłącznie ENABLE_ADMIN_CHAT_ACCESS=false, ENABLE_ADMIN_EXPORT=false, AUDIT_LOG_LEVEL=METADATA. Zachowano pozostałe bajty i prawa 0600; dowód rollbacku zawiera wyłącznie odwracalną zmianę i hashe, bez kopiowania sekretów. Zrestartowano wyłącznie open-webui.service użytkownika; health-ready po 8,31 s, PID 1538685 -> 1794104, wersja nadal 0.13.5. Gateway, oba routery llama.cpp, RADIO oraz oba procesy UPS zachowały PID i stan active. Sprawdzono rzeczywiste zmienne środowiskowe nowego procesu, konfigurację bazy przed/po (odczyt), P2.1 bez zmian, dwa granty group/read, MFA=false, signup=false, API keys=false, brak nowych Tools/Functions/połączeń narzędziowych. Model ID Qwen4 obu GPU i BGE-M3 nadal dostępne w Gateway.
+
+Natywny /srv/ai-data/open-webui/data/audit.log z prawami 0600 w katalogu 0700. Dwie rzeczywiste sondy HTTP: POST /api/v1/auths/signout bez istniejących poświadczeń (200, bez wylogowania rzeczywistej sesji) oraz POST /api/v1/groups/id/00000000-0000-0000-0000-000000000000/users z nieprawidłowym tokenem (401, brak dostępu). Oba wpisy METADATA, request_object i response_object puste. Zachowano domyślną rotację 10 MB ZIP, bez dodatkowego schedulera. Brak jawnej retencji czasowej w zainstalowanym handlerze; domyślne wyłączenia ścieżek czatów/folderów pozostają. Dziennik audytowy nie jest pełnym rejestrem każdej operacji modelu. Metadane mogą zawierać dane identyfikacyjne użytkownika; nie udostępniać pracownikom. Nie przeprowadzano jeszcze funkcjonalnych testów uprawnień zalogowanych ról, prywatności cudzych rozmów, regresji P1/RAG i kontroli Stage K; te należą do P2.3. Brak potwierdzonego pokrycia nowych danych audytowych przez backup. Nie zmieniano MFA, retencji, kodu produktu ani systemu backupów.
+
+Stan końcowy: P2.2 CONFIG_PASS, Open WebUI health true, UPS OL 100%, Gateway ok, RM IDLE bez aktywnych/zaległych zadań, blokad i recovery. Nie rozpoczęto P2.3 ani integracji P2.KS. PR #213 pozostaje otwarty.
+
+Dowody w /srv/ai-data/platform/open-webui-native-v1/P2/:
+- p22-rollback-20261209-102904.json — SHA256 d55a6df220b6755a89cb37f133901626ce90966995aa10d399ac130cfddea727;
+- p22-result-20261209-102904.json — SHA256 6f01fa639b06d71b7f0a1ce0c37c785d69397b83c362902a69713aac7c27e748.
