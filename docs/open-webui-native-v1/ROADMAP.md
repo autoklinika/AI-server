@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.30 | 2026-12-09**  
-**Status: P1/P2 PASS; Stage K WebUI BACKUP/RESTORE PASS; P2.KS.0/1 PASS; P2.KS.2 dodatkowa autoryzacja API odroczona; P2.KS.3 PASS z zaakceptowanymi ograniczeniami; P2.KS.4 końcowy backup/odbiór do zatwierdzenia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.31 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS.0/1 PASS; P2.KS.2 dodatkowa autoryzacja API odroczona; P2.KS.3 PASS z zaakceptowanymi ograniczeniami; P2.KS.4 backup aktualnej konfiguracji PASS, hardware restore i kontrola odzyskanego konektora oczekują wykonania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -158,7 +158,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
-| P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | KS.0/1 PASS; KS.2 odroczony — bez tokenu; KS.3 PASS z ograniczeniami; KS.4 do zatwierdzenia |
+| P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | KS.0/1 PASS; KS.2 odroczony — bez tokenu; KS.3 PASS; KS.4 BACKUP PASS, restore oczekuje |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
@@ -593,3 +593,20 @@ Niezależna kontrola konfiguracji: dokładna zgodność z zaakceptowanym draftem
 Dowody /srv/ai-data/platform/open-webui-native-v1/P2.KS/p2ks3-result-20261209-155827.json SHA256 203f1457ade7afbf230bfbd28105be44b7ac25986d5bb09083ccca5dc25f34f5; p2ks3-independent-20261209-155945.json SHA256 caefffc260ee74dc1cd1fa5f01509b32391a78a9dc37679d64b931c7a8a38353. Potwierdzenie wspólnej wiedzy i odroczenia dodatkowych kontroli zapisane. KS.2 pozostaje DEFERRED_BY_OPERATOR, nie testowany PASS autoryzacji serwerowej. Filtrowanie pilota nie stanowi dokumentowego ACL; niezależna ścieżka LAN Control Center niezweryfikowana z urządzeń pracowników i odroczona świadomą decyzją operatora. Brak gwarancji izolacji dokumentów; brak zmian w sieci, kodzie, bazie wiedzy i usługach. PR #213/#214 bez merge.
 
 P2.KS.4 proponowany minimalny odbiór: wykorzystać istniejący Stage K (ten sam backup i walidacja odzyskanej SQLite/Chroma), objąć aktualny konektor i jego pojedynczy grant grupowy, zweryfikować zgodność odtworzonego config z aktualnym snapshotem, health/rollback/evidence. Nie tworzyć kolejnych usług ani powtarzać odebranych scenariuszy modelowych bez przyczyny. Zatwierdzenie operatora przed wykonaniem backup/restore; rzeczywista walidacja szyfrogramu wymaga fizycznego YubiKey zgodnie z istniejącą polityką. Nie twierdzić, że poprzedni backup P2 zawiera aktualną konfigurację. Po odbiorze zamknąć KS-1 z zaakceptowanymi ograniczeniami i przygotować ERS-1 read-only.
+
+
+### 10.13 P2.KS.4 — zaakceptowany backup końcowy i przygotowanie walidacji odzyskania (2026-12-09)
+
+Operator zatwierdził backup aktualnej konfiguracji w istniejącym Stage K i przygotowanie końcowego odbioru. Przed wykonaniem potwierdzono sumy wdrożonego k3_openwebui.py/k3_domains.py/k5_run.py identyczne z odebranym Stage K, UPS OL, RM IDLE bez zadań, blokad/recovery/maintenance, DIRECT-BGE warm, WebUI health true. Konfiguracja konektora dokładnie zgodna z zaakceptowanym pilotem plus jeden read grant dla Warsztat, auth_type=none, brak klucza. NAS zamontowany CIFS, miejsce dostępne. Wykorzystano istniejący lock Stage K oraz K3 manual; bez nowych usług, zmian kodu, restartu, retencji lub timerów. Nie powtarzano testów modeli.
+
+Pierwsza próba uruchomienia z niepotrzebnym -I zakończyła się błędem importu modułu backup przed rozpoczęciem właściwego backupu (p2ks4-backup-20261209-160253.json SHA256 1d2be8a870b167702f170ce56a2bb9ea3cff40158fce2e3bbd288e3d9630e343; nie uznawać tej próby za backup). Skorygowano wyłącznie wywołanie interpretera zgodnie z istniejącym K5, nie zmieniano Stage K. Druga próba PASS; niezależne verify wszystkich trzech manifestów K3 (ERS/Hermes/PlatformConfig) PASS.
+
+Backup ID 20261209T150338Z, /mnt/AI_Platform/Platform/manifests/manual/20261209T150338Z. Manifest SHA256 6aca8ed16d6b62fc04b215b9b03334194395a405b49373f0a9bc6d41c3721d81. Szyfrogram WebUI 302382005 B SHA256 f418892dd9ca851254304866e01c22b071f950b852ea8a8d70034ac8b74ff5d7; ciphertext_verified=true; z zachowaniem istniejącej polityki age/YubiKey, bez plaintext na NAS. 8153 pliki / 597002208 B źródłowo; integralność SQLite obu ok; 20 rozmów, 118 wiadomości, 1 admin/1 user, 1 grupa/1 członek, 2 model grants/2 modele, 5 uploadów (4 indexed), 9 kolekcji/2315 wektorów Chroma; native query 9/9. WebUI 0.13.5, Chroma 1.5.9, flagi prywatności/audytu zachowane. Czas operacji z verify 34 s w pomiarze procesu. Dokładna zgodność konfiguracji przed/po backupie (kanoniczny digest konektora zapisany w raporcie). Końcowy RM IDLE, BGE warm, WebUI health true. Timery daily/weekly/monitor pozostają aktywne; nie obserwowano jeszcze pierwszego automatycznego cyklu z rozszerzonym zakresem. Dowód /srv/ai-data/platform/open-webui-native-v1/P2.KS/p2ks4-backup-20261209-160338.json SHA256 789e30ef54210beacdd6cc2d47021cf48caba72af2a437689eed00a17f3399bf. BACKUP_PASS_HARDWARE_RESTORE_PENDING.
+
+Przygotowano jednorazową kontrolę odbiorową /srv/ai-data/platform/open-webui-native-v1/P2.KS/p2ks4-restore-check.py SHA256 53b5d5c1dbd4d95095b5d2ab028a31ebde81ea80430dd523b89abd4de2e8c14a. --check PASS (sprawdzenie kodu, raportu i manifestu). Nie modyfikuje zainstalowanego Stage K; uruchamia jego istniejącą procedurę hardware restore z dodatkowym read-only sprawdzeniem wyłącznie odzyskanej kopii SQLite, w tym dokładnego digestu konfiguracji konektora i jednego grantu read Warsztat. Bez drugiej instancji, bez restartu lub podmiany produkcji. Operator podłącza istniejący YubiKey i wykonuje w lokalnym terminalu:
+
+```bash
+python3 -B /srv/ai-data/platform/open-webui-native-v1/P2.KS/p2ks4-restore-check.py
+```
+
+PIN wyłącznie lokalnie. Oczekiwane istniejące dowody Stage K hardware decrypt PASS i KS4_RESTORED_CONNECTOR_PASS. Następnie niezależnie zweryfikować raporty, hash manifestu/szyfrogramu, zgodność odzyskanego konektora, cleanup i produkcję. Nie przedstawiać backup verify jako wykonanej walidacji decrypt. Po odbiorze zamknąć KS-1 z zaakceptowanymi ograniczeniami (KS.2 DEFERRED, brak serwerowego ACL dokumentów i niezweryfikowana z urządzeń pracowników alternatywna ścieżka Control Center). Przygotować ERS-1 read-only, bez aktywacji przed decyzją. PR #213/#214 nie scalano.
