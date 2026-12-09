@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.31 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS.0/1 PASS; P2.KS.2 dodatkowa autoryzacja API odroczona; P2.KS.3 PASS z zaakceptowanymi ograniczeniami; P2.KS.4 backup aktualnej konfiguracji PASS, hardware restore i kontrola odzyskanego konektora oczekują wykonania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.32 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); aktualna konfiguracja WebUI Stage K BACKUP/RESTORE PASS; P2.ERS.0 przygotowany do zatwierdzenia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -158,8 +158,8 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
-| P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | KS.0/1 PASS; KS.2 odroczony — bez tokenu; KS.3 PASS; KS.4 BACKUP PASS, restore oczekuje |
-| P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
+| P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | CLOSED/PASS z zaakceptowanymi ograniczeniami; KS.2 DEFERRED, KS.4 BACKUP/RESTORE PASS |
+| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0 przygotowany do zatwierdzenia |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
 | P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
@@ -610,3 +610,22 @@ python3 -B /srv/ai-data/platform/open-webui-native-v1/P2.KS/p2ks4-restore-check.
 ```
 
 PIN wyłącznie lokalnie. Oczekiwane istniejące dowody Stage K hardware decrypt PASS i KS4_RESTORED_CONNECTOR_PASS. Następnie niezależnie zweryfikować raporty, hash manifestu/szyfrogramu, zgodność odzyskanego konektora, cleanup i produkcję. Nie przedstawiać backup verify jako wykonanej walidacji decrypt. Po odbiorze zamknąć KS-1 z zaakceptowanymi ograniczeniami (KS.2 DEFERRED, brak serwerowego ACL dokumentów i niezweryfikowana z urządzeń pracowników alternatywna ścieżka Control Center). Przygotować ERS-1 read-only, bez aktywacji przed decyzją. PR #213/#214 nie scalano.
+
+
+### 10.14 P2.KS.4 — hardware restore i zamknięcie KS-1 (2026-12-09)
+
+Operator wykonał zatwierdzoną lokalną walidację z istniejącym YubiKey. Rzeczywisty decrypt backupu 20261209T150338Z PASS, manifest i szyfrogram ponownie zweryfikowane niezależnie (SHA256 odpowiednio 6aca8ed16d6b62fc04b215b9b03334194395a405b49373f0a9bc6d41c3721d81 oraz f418892dd9ca851254304866e01c22b071f950b852ea8a8d70034ac8b74ff5d7, 302382005 B). Odzyskana walidacja identyczna z source_validation: 8153 pliki / 597002208 B, SQLite integralność ok, 20 rozmów/118 wiadomości, 1 admin/1 user, 1 grupa/1 członek, 2 model grants, 5 uploadów (4 indexed), 9 kolekcji/2315 wektorów, native query 9/9. privacy flags false/false/METADATA. Wynik dodatkowego sprawdzenia odzyskanej SQLite: dokładnie jeden konektor knowledge-service-pilot, auth_type=none, jedna operacja search, dokładny digest oczekiwanej konfiguracji c61cc297a6e11a1c8decc029e27e32c64947761c99c2e4a2b7bc930943db0d59, jeden Warsztat read grant. Live connector digest zgodny z raportem backupu. Hardware restore nie zmienił produkcji, tymczasowy plaintext usunięty, niezależnie zero katalogów stage-k-webui-* w /dev/shm; w evidence tylko PASS, result.json, source-backup.txt. Polecono odłączyć YubiKey. Nie wykonywano pełnego rebuild hosta ani uruchomienia drugiej instancji WebUI. Gateway ok, RM IDLE active=queued=0, bez blokad/recovery, RTX DIRECT-BGE warm, WebUI health true. Brak zmian kodu, timerów, RM i konfiguracji po backupie.
+
+Dowód hardware restore: /srv/ai-data/backups/stage-k/k3-restore-validation/20261209T150338Z-webui-20261209T150655Z-1856868/result.json SHA256 d10bc3123b3c07fe4f8526b6bd3bd449efede2bf2956ee2d46707e5fd57d9514. Dowód odzyskanego konektora: /srv/ai-data/platform/open-webui-native-v1/P2.KS/p2ks4-restored-connector-20261209-160655.json SHA256 8d166f3249d6fbdc20790a46388b8d8e87ca378e2a58c9d8d94e1824e5366969. P2.KS.4 PASS w zakresie aktualnego backupu i odzyskanej konfiguracji; nie powtarzano odebranych testów modeli. Pierwszy automatyczny cykl rozszerzonego Stage K nadal nieobserwowany.
+
+KS-1 CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS: KS.0 audyt PASS, KS.1 admin Radeon/RTX native E2E PASS po udokumentowanym retest, KS.2 DEFERRED_BY_OPERATOR (nie PASS dodatkowej autoryzacji API), KS.3 Warsztat PASS, KS.4 backup/restore PASS. Zachowane ograniczenia: brak dokumentowego ACL i tokenu KS, zaakceptowany wspólny zakres wyszukiwania, niezweryfikowana z urządzeń pracowników niezależna ścieżka Control Center (odroczona), cytowanie tekstowe bez natywnego panelu źródeł, brak gwarancji deterministycznego tool calling. Ograniczenia KS nie stanowią automatycznej akceptacji udostępniania danych innych usług (w szczególności danych klientów/przypadków ERS). PR #213/#214 nie scalano.
+
+## 11. P2.ERS — ECU Repair Service, ERS-1 (minimalny plan do zatwierdzenia)
+
+Cel: Open WebUI przez natywne OpenAPI odczytuje istniejące przypadki naprawy i ich szczegóły. ERS pozostaje źródłem prawdy o przypadkach, wydarzeniach, pomiarach i artefaktach. Wstępny odczyt faktycznego schematu Gateway 2026-12-09 potwierdził trzy operacje GET: /ers/cases (ers_cases_ers_cases_get; brak parametrów, obecny limit 100), /ers/cases/{case_id} (ers_case_ers_cases__case_id__get; wymagany UUID; szczegóły z istniejącego ErsIntakeRepository i events), /ers/artifacts/{version_id}/content (ers_artifact_content_ers_artifacts__version_id__content_get; wymagany UUID). Nie odczytywano w tej sesji zawartości przypadków ani plików. Sam schemat nie jest dowodem działania funkcjonalnego.
+
+ERS.0 — po akceptacji odczytowy audyt istniejącej projekcji case list/detail, zakresu danych i istniejącej granicy dostępu; sprawdzić, czy lista zawiera dane klienta i czy model może pracować na wybranym przypadku bez pobierania niepotrzebnych danych. Przygotować minimalny natywny inline OpenAPI spec z dwoma istniejącymi GET, bez własnego API, bez nowych usług, bez zmian bazy. Pobieranie oryginalnych artefaktów pozostawić poza pierwszym pilotem: oddzielnie zweryfikować typy plików, uprawnienia, natywną obsługę i potrzebę. Nie zakładać, że JSON schema dowodzi odpowiedniego przetwarzania binarnego content. Nie włączać zapisu, PATCH, zamykania napraw, publikacji do Knowledge Service ani usuwania danych.
+
+ERS.1 — po odrębnej akceptacji tylko administrator: drugie minimalne połączenie native OpenAPI, zachować KS bez zmian, test istniejących read-only GET i rzeczywistego native tool output z potwierdzonymi danymi; weryfikacja poprawnego UUID, odmowy lub 404 przy braku przypadku, brak innych operacji, brak niepotrzebnej inferencji. Preferować istniejące dane o minimalnym niepoufnym zakresie, nie kopiować treści rzeczywistych napraw do raportów. Do ERS nie przenosić automatycznie decyzji o wspólnym dostępie Warsztat do KS; szczególną uwagę zwrócić na istniejącą ścieżkę Control Center i potencjalne dane klientów.
+
+ERS.2 — osobna decyzja operatora o zakresie udostępnienia pracownikom po audycie danych i autoryzacji. Jeżeli wystarcza istniejący mechanizm i jawnie zaakceptowany wspólny zakres, użyć native group read; nie budować dodatkowej warstwy dla samej wygody. Jeśli nie, pozostać admin-only. ERS.3 — minimalny odbiór i aktualizacja kopii istniejącego Stage K. Szczegóły dalszych etapów zależą od wyników ERS.0; brak zgody na uruchomienie któregokolwiek połączenia w tej sesji. Zachować workflow etapowy i native-first.
