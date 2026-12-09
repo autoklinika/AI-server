@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.34 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); Stage K BACKUP/RESTORE PASS dla KS; P2.ERS.0 PASS; P2.ERS.1 zatwierdzony, PREFLIGHT PASS, oczekuje lokalnego uwierzytelnienia i wykonania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.35 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); Stage K BACKUP/RESTORE PASS dla KS; P2.ERS.0/1 PASS w zakresie administratora i odczytu; P2.ERS.2 oczekuje decyzji o zakresie udostępnienia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -159,7 +159,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
 | P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | CLOSED/PASS z zaakceptowanymi ograniczeniami; KS.2 DEFERRED, KS.4 BACKUP/RESTORE PASS |
-| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0 PASS; ERS.1 PREFLIGHT PASS, oczekuje wykonania |
+| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0/1 PASS (admin-only); ERS.2 do decyzji |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
 | P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
@@ -667,3 +667,16 @@ Operator uruchamia w lokalnym terminalu:
 Wymagane lokalne logowanie administratora i pracownika, ten drugi wyłącznie do sprawdzenia listy narzędzi i odmowy konfiguracji admin (bez odczytu danych ERS). Pakiet wykorzystuje dotychczasowe helpery P2.3/KS.1 po kontroli hash; brak trwałego nowego tokenu API. Po preflight i porównaniu konfiguracji dopisuje tylko przygotowany drugi konektor przez natywny admin API /api/v1/configs/tool_servers, z zachowaniem całej listy KS. Weryfikuje dwa odczytowe operationId dla admina, tylko dotychczasowy KS dla pracownika, odmowę admin config i brak innych zmian. W razie niezaliczonej bramki ACL/konfiguracji wycofuje wyłącznie własne dodanie konektora, o ile nie ma concurrent drift. Po pozytywnej bramce wykonuje jedną rozmowę administratora na Radeon, native list -> detail pierwszego rzeczywiście zwróconego przypadku po UUID, kontroluje powiązanie call/output i odpowiedź JSON z liczbą przypadków, statusem, liczbą zdarzeń/kroków/pomiarów. Dowody tylko agregaty, metadane wywołania i digest odpowiedzi, bez identyfikatorów/treści rzeczywistych napraw. Cleanup własnej rozmowy/sesji i kontrola RM. Przy jakościowym FAIL po pozytywnej bramce ACL konektor pozostaje admin-only do ograniczonego odbioru. Nie powtarzać całej kampanii KS. Poprzednie rzeczywiste 400/404 ERS pozostają dowodami odczytu. Nie przedstawiać odmowy listy narzędzi jako nowego forced execution testu pracownika, ani preflight jako funkcjonalnego PASS.
 
 Stan ERS.1 PREFLIGHT_PASS_EXECUTION_PENDING. Produkcja bez zmian; konektor nie jest jeszcze zapisany, wymagane prawdziwe uwierzytelnienie. ERS.2/3 otwarte. Ograniczenia z 11.1 pozostają, zwłaszcza dane klientów i niezależna ścieżka Control Center. PR #213/#214 nie scalano.
+
+
+### 11.3 P2.ERS.1 — odbiór natywnego odczytu administratora (2026-12-09)
+
+Operator wykonał zatwierdzony pakiet. Rzeczywiste logowanie obu ról, natywny zapis drugiego konektora, KS bez zmian. Administrator ma dokładnie KS i dwie operacje ERS; pracownik nadal ma KS, nie otrzymał ERS w natywnej liście narzędzi; próba odczytu konfiguracji admin HTTP 401. Nie wykonano wymuszonego wywołania ERS przez pracownika, nie przedstawiać tego zakresu jako dodatkowej próby serwerowej autoryzacji per case.
+
+Rzeczywisty Radeon native E2E PASS: dwa completed function calls (ers_cases_ers_cases_get i ers_case_ers_cases__case_id__get) z tool_id server:ecu-repair-service-pilot, prawidłowe przejście od listy do UUID przypadku i zgodność odpowiedzi z tool output: 2 przypadki, status open, 35 zdarzeń, 5 kroków diagnostycznych, 0 pomiarów w badanym przypadku. Nie zapisano w dowodzie treści napraw, identyfikatorów ani danych klientów. Native source panel count=0 — znane ograniczenie. Nie wykonywano mutacji, pobierania oryginalnych artefaktów ani dodatkowego testu RTX. Poprzednie rzeczywiste ERS.0 HTTP 400/404 zachowane.
+
+Niezależna kontrola: dokładnie dwa zatwierdzone konektory, Knowledge Service z jednym Warsztat read grant bez zmian, ERS auth_type=none, access_grants=[] (admin-only), dokładnie dwa GET. Role 1 admin/1 user, dwa model grants, zero własnych tools/functions/API keys. Usunięta jedyna testowa rozmowa wraz z wiadomościami; raport potwierdza odwołanie sesji obu ról i wylogowanie. Pierwotny raport 6 PASS, 1 FAIL (RM_final_idle_BGE_warm przy active=1; RM zdrowy, bez blokad/recovery). Niezależny odczyt 16:28:40: RM IDLE active=queued=0, bez blokad/recovery/maintenance, RTX DIRECT-BGE warm, WebUI health true. Nie zmieniano oryginalnego raportu i nie powtarzano testu. P2.ERS.1 FUNCTIONAL_PASS w zatwierdzonym zakresie.
+
+Dowody /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers1-result-20261209-162739.json SHA256 fda235e4ef8577b8eb11bafd76b024967168d75a730b6645dff2fabd65044450; p2ers1-independent-20261209-162840.json SHA256 b51327489a736de721c40901e6d9e37b69ebe3754b2e43e0842df4ebc0375b27. Kanoniczny digest aktualnej listy połączeń: 2790d6f15cfb89c590ab834936878d1f90af277a87e31a5a5753885779f4c411. Backup KS z 10.14 nie obejmuje nowego konektora ERS; aktualizację kopii i odzyskanie odebrać w ERS.3. 
+
+ERS.2 pozostaje osobną decyzją operatora: albo zachować admin-only, albo świadomie zaakceptować wspólny dostęp Warsztatu do istniejących przypadków poprzez dokładnie te dwa GET (mogą zawierać dane klientów, numery seryjne, metadane oraz zdarzenia; nie ma ACL per case). Nie przyznawać grantu automatycznie na podstawie akceptacji wspólnej wiedzy KS. Alternatywny Control Center LAN nie został zweryfikowany z urządzeń pracowników. Jeśli operator zaakceptuje wspólny zakres i odroczenie tej kontroli, użyć wyłącznie jednego natywnego grupowego read grant, bez tokenów, zmian kodu, restartu lub dodatkowych usług. Odbiór pracownika z minimalną niepoufną odpowiedzią i bez zapisu ERS.3 po odpowiedniej decyzji. PR #213/#214 nie scalano.
