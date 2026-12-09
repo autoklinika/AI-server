@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.11 | 2026-12-09**  
-**Status: P1 PASS; P2.1 CONFIG PASS — P2.2 oczekuje odrębnej akceptacji.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.12 | 2026-12-09**  
+**Status: P1 PASS; P2.1 CONFIG PASS; P2.2 zatwierdzony, wstrzymany przez blokadę UPS/RM przed zmianą konfiguracji.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -157,7 +157,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
-| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1 CONFIG PASS; P2.2/P2.3 otwarte |
+| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1 CONFIG PASS; P2.2 BLOCKED_PRECONDITION; P2.3 otwarty |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
@@ -304,3 +304,14 @@ Dowody w /srv/ai-data/platform/open-webui-native-v1/P2/:
 - p21-independent-20261209-083606.json — SHA256 9a933b0d38858dd9b8488058ad848d8354fa23da918f9775b688bbb7b5506baf (niezależny odbiór konfiguracji).
 
 P2.2 wymaga zatwierdzenia zmian privacy/hardening i ewentualnego okna restartu wyłącznie WebUI; MFA nadal osobna decyzja operatora. P2.3 obejmie faktyczne testy uprawnień zalogowanego pracownika i administratora, prywatność, regresje P1/RAG/RM oraz kontrolę Stage K. Nie wykonywano ich w ramach niezależnego odbioru konfiguracji. P2.KS pozostaje wstrzymany; PR #213 bez merge.
+
+
+### 9.6 P2.2 — zatwierdzenie, audyt i bezpieczne wstrzymanie (2026-12-09)
+
+Operator zatwierdził P2.2, w tym restart wyłącznie Open WebUI, pozostawiając MFA bez zmian. Potwierdzono dokumentację (https://docs.openwebui.com/getting-started/advanced-topics/hardening/ i https://docs.openwebui.com/reference/env-configuration/) oraz rzeczywisty kod 0.13.5: ENABLE_ADMIN_CHAT_ACCESS=false, ENABLE_ADMIN_EXPORT=false, AUDIT_LOG_LEVEL=METADATA. Zatwierdzony zakres nie obejmuje zmian globalnych uprawnień administratora do pozostałych zasobów ani dostępu administratora systemu do bazy. WebUI jest usługą systemd użytkownika, EnvironmentFile=/srv/ai-data/open-webui/config/service.env, chmod 0600. Natywny audit.log w prywatnym katalogu data, domyślna rotacja 10 MB z kompresją ZIP; w zainstalowanym handlerze nie ma jawnej polityki retencji czasowej. METADATA nie przechwytuje ciał żądań/odpowiedzi; zachować domyślne wyłączenia /chats,/chat,/folders, nie wprowadzać dodatkowego schedulera. Po wdrożeniu zweryfikować rzeczywiste wpisy logu, brak treści w rekordach, prawa pliku i zachowanie P2.1. Stage K: nie wykonano ponownego backup/restore ani nie potwierdzono pokrycia nowych danych audytowych; temat pozostaje w zakresie P2.3/P10 zgodnie z przyjętymi bramkami.
+
+Próba P2.2 przerwana w preflight o 08:46:22 CET, przed jakimkolwiek zapisem konfiguracji i restartem. W trakcie przygotowania wystąpił niezależny od P2.2 błąd komunikacji UPS/NUT: 08:43:13 CET UPS_RM_EVENT=UPS_UNAVAILABLE admission_blocked=True; NUT read error: timed out; UPS event=NUT_UNAVAILABLE. O 08:47:38 Gateway degraded, RM BLOCKED dla obu zasobów, active=queued=0, admission_blocked=true, recovery_required=false, maintenance=false. Open WebUI /health true, niezmieniony PID 1538685. Wszystkie trzy planowane zmienne nadal unset. Nie zmieniano UPS, NUT, RM ani mechanizmów zabezpieczeń. Nie włączano MFA. P2.2 BLOCKED_PRECONDITION, P2.3 nie rozpoczęto. Kontynuacja wyłącznie po potwierdzonym powrocie normalnego stanu UPS i Gateway/RM (healthy, IDLE, bez blokad/recovery); nie omijać ochrony UPS dla restartu WebUI.
+
+Dowody w /srv/ai-data/platform/open-webui-native-v1/P2/:
+- p22-result-20261209-084622.json — SHA256 196bd1c797778751724f18bc43e1f623c9a1f88b41959ec2b1d45018cfea930c;
+- p22-blocker-20261209-084738.json — SHA256 957703fb17343d43c958b9e11f9eb2c5ea642504ad2807ee48e3ec957d23b6be.
