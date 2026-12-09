@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.48 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 PREFLIGHT_PASS_LOCAL_GRANT_PENDING (zatwierdzony natywny grant Warsztat).** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.49 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 CONFIG_PASS_WORKER_FUNCTIONAL_PENDING (grant Warsztat aktywny).** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -160,7 +160,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
 | P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | CLOSED/PASS z zaakceptowanymi ograniczeniami; KS.2 DEFERRED, KS.4 BACKUP/RESTORE PASS |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | CLOSED/PASS z zaakceptowanymi ograniczeniami; ERS.3 BACKUP/RESTORE PASS |
-| P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A PASS, MAG.1B CLOSED/PASS; MAG.2 PREFLIGHT_PASS_LOCAL_GRANT_PENDING |
+| P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A PASS, MAG.1B CLOSED/PASS; MAG.2 CONFIG_PASS_WORKER_FUNCTIONAL_PENDING |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
 | P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
 | P2.ADM | Platform API — ADM-1, administracyjny odczyt | Do odbioru |
@@ -846,3 +846,11 @@ Preflight PASS. Kanoniczny digest listy trzech połączeń z pominięciem wyłą
 Wymagana rzeczywista autoryzacja admin przez lokalny panel Open WebUI. Edytować istniejący Magazyn V1 w Integrations, otworzyć natywne ustawienie udostępniania/dostępu i dodać wyłącznie grupę Warsztat z read, zapisać istniejące połączenie. Nie odczytywać ani eksportować klucza; nie zmieniać pozostałych ustawień i nie modyfikować DB bezpośrednio. Brak dostępnej uwierzytelnionej sesji administratora dla wykonawcy zdalnego. Po lokalnym zapisie wykonać niezależne porównanie oczekiwanego digestu i kontroli KS/ERS, następnie rzeczywisty test pracownika na Radeon: trzy GET, lista bez filtra, szczegóły rzeczywistego ID, lokalizacje, odpowiedź ugruntowana w danych. Nie powtarzać całego odbioru admin. Bez zmian kodu, restartu, nowych kont, usług, tokenów lub merge. Przed MAG.3 wymagany pozytywny odbiór pracownika; backup/restore aktualnej konfiguracji pozostaje otwarty.
 
 Status: MAG.2 PREFLIGHT_PASS_LOCAL_GRANT_PENDING. Nie wykonano grantu ani inferencji w tej sesji.
+
+### 12.10 P2.MAG.2 — grant Warsztat zapisany, odbiór konfiguracji (2026-12-09)
+
+Operator zapisał uprawnienie w natywnym panelu administratora Open WebUI. Niezależny odczyt potwierdził dokładnie jeden grant group/read istniejącej grupy Warsztat dla magazyn-read-pilot. Kanoniczny digest listy trzech połączeń po usunięciu wyłącznie pola key Magazynu: 01b09406c9bb82449e64c5b7380add031d135254868ae4c8254d49cff0ae2566, identyczny z oczekiwanym w 12.9. KS/ERS niezmienione; poprawny URL, auth bearer, klucz nadal skonfigurowany (nie pobierano wartości), forward_cookies=false, brak dodatkowych nagłówków, zatwierdzony schemat bez zmian, jeden admin, jeden user, jeden członek Warsztatu. Wartość klucza nie była przedmiotem porównania; rzeczywiste działanie potwierdzi test funkcjonalny. WebGUI PID 1888391, Telegram PID 1538705, oba active; RM IDLE active=queued=0, bez blocked/recovery, RTX DIRECT-BGE warm. Nie zmieniano kodu, nie restartowano usług ani nie wykonywano merge.
+
+MAG2_CONFIG_PASS. Pozostał jeden rzeczywisty test konta pracownika: Qwen4 Radeon, dostępność KS/ERS/Magazynu, trzy narzędzia Magazynu, lista bez filtra, szczegóły ID z wyniku i lokalizacje; niezależna weryfikacja poprawności odpowiedzi i RM. Bez kolejnego logowania do Magazynu, bez zapisu, bez nowych tokenów. MAG.3 nadal oczekuje na odbiór funkcjonalny i osobną decyzję operatora. Backup 20261209T155134Z nie obejmuje aktualnej konfiguracji trzech konektorów.
+
+Status: MAG.2 CONFIG_PASS_WORKER_FUNCTIONAL_PENDING.
