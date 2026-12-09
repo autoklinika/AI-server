@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.37 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); Stage K BACKUP/RESTORE PASS dla KS; P2.ERS.0/1/2 PASS z zaakceptowanymi ograniczeniami; P2.ERS.3 backup/restore aktualnej konfiguracji oczekuje zatwierdzenia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.38 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); P2.ERS.0/1/2 PASS z zaakceptowanymi ograniczeniami; P2.ERS.3 BACKUP PASS — oczekuje sprzętowego restore i końcowego odbioru obu konektorów.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -159,7 +159,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
 | P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | CLOSED/PASS z zaakceptowanymi ograniczeniami; KS.2 DEFERRED, KS.4 BACKUP/RESTORE PASS |
-| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0/1/2 PASS z zaakceptowanymi ograniczeniami; ERS.3 do zatwierdzenia |
+| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0/1/2 PASS; ERS.3 BACKUP PASS, hardware restore oczekuje |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
 | P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
@@ -710,3 +710,18 @@ Dowody /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers2-result-20261209-
 Zachowane jawnie zaakceptowane ograniczenia: wspólny dostęp do przypadków ERS, bez per-case ACL lub tokenu; alternatywna ścieżka Control Center odroczona i niezweryfikowana z urządzeń pracowników. Żadnego zapisu danych napraw, oryginalnych artefaktów, nowej infrastruktury, restartów lub zmian kodu produkcyjnego. PR #213/#214 nie scalano.
 
 ERS.3 do zatwierdzenia: istniejący Stage K K3 manual, dotychczasowy lock i polityka age/YubiKey, aktualny backup obu konektorów i ich grupowych read grants, verify manifestu i szyfrogramu oraz hardware restore z kontrolą dokładnego digestu odzyskanej listy połączeń i grupy. Nie dodawać usług, nie powtarzać odebranych testów modeli, nie uruchamiać drugiej instancji WebUI. Poprzedni backup KS nie zawiera nowej konfiguracji ERS. Po pozytywnym odbiorze zamknąć ERS-1 read-only i przygotować Magazyn V1. ERS-2/3 (zapis/publikacja) pozostają odrębnymi etapami poza zakresem obecnego odczytu.
+
+
+### 11.6 P2.ERS.3 — aktualny backup Stage K i przygotowanie końcowego odbioru (2026-12-09)
+
+Operator zatwierdził backup aktualnej konfiguracji i przygotowanie końcowego odbioru ERS. Wykorzystano istniejący Stage K K3 manual, dotychczasowe run.lock i politykę age/YubiKey, bez zmian kodu produkcyjnego, nowych usług, harmonogramów, restartów ani ponawiania testów modeli. Przed backupem potwierdzono sumy istniejących k3_openwebui.py, k3_domains.py i k5_run.py, hash dowodu odbioru ERS.2, UPS OL, zdrowy WebUI/Gateway, RM IDLE active=queued=0, bez blokad/recovery/maintenance, DIRECT-BGE warm. Lista dwóch konektorów dokładnie zgodna z przyjętym snapshotem (kanoniczny SHA256 c765b4f0616b55d899d5ac3cab68f7e03b6dc65701f0dedb506d4ad69bf68655), po jednym read grant Warsztat, auth_type=none. Stan konfiguracji po backupie identyczny.
+
+K3 BACKUP PASS, backup ID 20261209T155134Z, manifest /mnt/AI_Platform/Platform/manifests/manual/20261209T155134Z, manifest.json SHA256 5563c75f1dc9107d5ceb44365f62218d3b24e6730775b79a13caf28d9aa0d709. Szyfrogram WebUI 302382574 B, SHA256 d39af8c3705c4602d656c65f576ecec7b08fcb9e94067f6dd004b9fd9793c8a3. Native verify ERS, Hermes, PlatformConfig PASS; source_validation PASS, brak jawnych danych WebUI zapisanych na NAS, ciphertext_verified=true. SQLite integralność ok, Chroma 9/9 zapytań PASS, 2315 wektorów. WebUI 0.13.5, Chroma 1.5.9, flagi prywatności/audytu zgodne z odbiorem. Kopia zawiera aktualną konfigurację obu konektorów i grantów Warsztat, 1 admin/1 user, 2 modele, 20 rozmów i 118 wiadomości, 8153 pliki. Po backupie RM IDLE, DIRECT-BGE warm, WebUI health=true. Dowód /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers3-backup-20261209-165133.json SHA256 4c2438d03fd0e198fa6f2c3b1212b08692b74f379870b563ad5e5b1e688bbed3.
+
+Przygotowany lokalny jednorazowy odbiór /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers3-restore-check.py, SHA256 fec586860ab7ea69f943af207adf39f885530a27e713e0c275bb398d2a3ffa8c. --check PASS (ERS3_RESTORE_PREFLIGHT_PASS). Korzysta z istniejącego native Stage K hardware restore, rozszerza wyłącznie kontrolę w pamięci procesu odbiorowego na odtworzonej kopii SQLite (dokładny digest listy dwóch konektorów, dwa grupowe read grants Warsztat, istniejące operacje KS search i ERS dwa GET, auth none, zgodność członkostwa). Bez zmian produkcji i bez drugiej instancji WebUI. Operator wykonuje lokalnie z YubiKey:
+
+```bash
+python3 -B /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers3-restore-check.py
+```
+
+Dopiero po rzeczywistym sprzętowym restore PASS i niezależnym sprawdzeniu dowodów zamknąć ERS-1 read-only. Obecny stan BACKUP_PASS_HARDWARE_RESTORE_PENDING; nie deklarować restore PASS na podstawie samego verify/preflight. Zachować zaakceptowane ograniczenia współdzielonego dostępu, odroczenie Control Center, brak operacji zapisu i brak oryginalnych artefaktów w ERS. PR #213/#214 nie scalano. Następny etap po odbiorze: Magazyn V1.
