@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.38 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); P2.ERS.0/1/2 PASS z zaakceptowanymi ograniczeniami; P2.ERS.3 BACKUP PASS — oczekuje sprzętowego restore i końcowego odbioru obu konektorów.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.39 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 przygotowany do zatwierdzenia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -159,8 +159,8 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
 | P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | CLOSED/PASS z zaakceptowanymi ograniczeniami; KS.2 DEFERRED, KS.4 BACKUP/RESTORE PASS |
-| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0/1/2 PASS; ERS.3 BACKUP PASS, hardware restore oczekuje |
-| P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
+| P2.ERS | ECU Repair Service — ERS-1, odczyt | CLOSED/PASS z zaakceptowanymi ograniczeniami; ERS.3 BACKUP/RESTORE PASS |
+| P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | MAG.0 przygotowany do zatwierdzenia |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
 | P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
 | P2.ADM | Platform API — ADM-1, administracyjny odczyt | Do odbioru |
@@ -725,3 +725,16 @@ python3 -B /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers3-restore-chec
 ```
 
 Dopiero po rzeczywistym sprzętowym restore PASS i niezależnym sprawdzeniu dowodów zamknąć ERS-1 read-only. Obecny stan BACKUP_PASS_HARDWARE_RESTORE_PENDING; nie deklarować restore PASS na podstawie samego verify/preflight. Zachować zaakceptowane ograniczenia współdzielonego dostępu, odroczenie Control Center, brak operacji zapisu i brak oryginalnych artefaktów w ERS. PR #213/#214 nie scalano. Następny etap po odbiorze: Magazyn V1.
+
+
+### 11.7 P2.ERS.3 — hardware restore i zamknięcie ERS-1 (2026-12-09)
+
+Operator wykonał lokalną walidację z YubiKey. Rzeczywisty decrypt backupu 20261209T155134Z PASS. Manifest i szyfrogram ponownie zweryfikowane niezależnie: manifest SHA256 5563c75f1dc9107d5ceb44365f62218d3b24e6730775b79a13caf28d9aa0d709, szyfrogram 302382574 B SHA256 d39af8c3705c4602d656c65f576ecec7b08fcb9e94067f6dd004b9fd9793c8a3. Odzyskana walidacja identyczna z source_validation: 8153 pliki / 597011834 B, SQLite integralność ok, 20 rozmów/118 wiadomości, 1 admin/1 user, 1 grupa/1 członek, 2 model grants, 5 uploadów (4 indexed), 9 kolekcji/2315 wektorów Chroma, native query 9/9. Odtworzona lista połączeń ma dokładny zaakceptowany digest c765b4f0616b55d899d5ac3cab68f7e03b6dc65701f0dedb506d4ad69bf68655: knowledge-service-pilot i ecu-repair-service-pilot, auth_type=none, po jednym native read grant Warsztat, zachowane operacje search oraz dwa GET. Aktualna konfiguracja produkcji identyczna z snapshotem. Dowód odzyskania: /srv/ai-data/backups/stage-k/k3-restore-validation/20261209T155134Z-webui-20261209T160918Z-1868360/result.json SHA256 54226437f1f6c748f326a51ce6b211f531add8d61c17e8ad3db0624322aa1456. Dodatkowy dowód konektorów: /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers3-restored-connectors-20261209-170918.json SHA256 4199f0d93e41b2701657f9ad011e6877813ace1f954263e8a8f41a3a35e0fa6c. PASS marker zgodny, wyłącznie dowody bez treści rozmów; zero katalogów stage-k-webui-* w /dev/shm po odbiorze. Produkcja niezmieniona, RM IDLE active=queued=0, bez blokad/recovery/maintenance, DIRECT-BGE warm, WebUI health true. Nie wykonywano pełnego rebuild hosta ani drugiej instancji WebUI. Pierwszy automatyczny cykl rozszerzonego Stage K nadal nieobserwowany.
+
+ERS-1 CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS: ERS.0 audyt, ERS.1 admin native E2E, ERS.2 Warsztat native E2E, ERS.3 backup/restore — odebrane. Zachować zaakceptowany wspólny dostęp do przypadków, brak per-case ACL i tokenów, odroczenie sprawdzenia alternatywnej ścieżki Control Center z urządzeń pracowników. Brak zapisu i pobierania oryginalnych artefaktów w tym konektorze. Nie traktować odbioru odczytu jako zgody na ERS-2/3 (zapis/publikacja). Nie ponawiano testów modeli. PR #213/#214 nie scalano.
+
+## 12. P2.MAG — Magazyn V1, MAG-1 (przygotowanie do zatwierdzenia)
+
+Cel: sprawdzanie dostępności części, stanów, lokalizacji i wyszukiwanie katalogowe w rozmowie z modelem, przez istniejący Magazyn V1 jako źródło prawdy. Zachować założenia rozdziału 3.4. Odczyt aktualnego schematu Gateway /api/v1/openapi.json po odbiorze ERS nie wykazał ścieżek nazwanych inventory/stock/warehouse/magazyn/parts. Nie zakładać, że Magazyn ma już projekcję w Gateway analogiczną do ERS. Wcześniejszy audyt 3.4 wskazuje osobne istniejące API Magazynu, wyłączony publiczny schemat OpenAPI oraz HTTP 401 bez sesji, role i CSRF. Są to przesłanki do ponownej weryfikacji, nie zgoda na wyłączenie autoryzacji.
+
+MAG.0 — po akceptacji operatora audyt aktualnie działającego Magazynu V1, jego istniejącego API i mechanizmu uprawnień, w szczególności list/search/detail części i lokalizacji oraz zakresu zwracanych danych. Ustalić najprostszy zgodny z natywnymi funkcjami Open WebUI sposób połączenia z istniejącą usługą; preferować obsługiwany sposób autoryzacji Magazynu, nie omijać sesji, ról ani CSRF, nie kopiować ciasteczek lub sekretów użytkowników. Sprawdzić możliwość ograniczonego odczytu bez zmian kodu; jeśli nie jest dostępny, przedstawić konkretną minimalną propozycję i jej ograniczenia do decyzji operatora. Nie zakładać, że auth none użyte dla lokalnego KS/ERS będzie właściwe również dla Magazynu. Przygotować minimalny draft wyłącznie odczytowego OpenAPI, jeśli kontrakt i autoryzacja pozwalają. Najpierw dostęp administratora; grant Warsztat po osobnym odbiorze i decyzji. Bez przyjęć, wydań, zamówień, zakupów, edycji historii lub administracji; bez nowego serwera, kopii bazy, proxy, restartu, zmian produkcyjnych lub integracji OCR w tym audycie. Kolejne etapy zależą od wyników MAG.0. Nie aktywowano Magazynu w Open WebUI.
