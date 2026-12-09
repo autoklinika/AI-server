@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.12 | 2026-12-09**  
-**Status: P1 PASS; P2.1 CONFIG PASS; P2.2 zatwierdzony, wstrzymany przez blokadę UPS/RM przed zmianą konfiguracji.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.13 | 2026-12-09**  
+**Status: P1 PASS; P2.1 CONFIG PASS; P2.2 zatwierdzony, komunikacja UPS/RM automatycznie przywrócona, oczekuje ponownego preflight i wykonania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -157,7 +157,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
-| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1 CONFIG PASS; P2.2 BLOCKED_PRECONDITION; P2.3 otwarty |
+| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1 CONFIG PASS; P2.2 zatwierdzony, UPS AUTO_RECOVERED; P2.3 otwarty |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
@@ -315,3 +315,14 @@ Próba P2.2 przerwana w preflight o 08:46:22 CET, przed jakimkolwiek zapisem kon
 Dowody w /srv/ai-data/platform/open-webui-native-v1/P2/:
 - p22-result-20261209-084622.json — SHA256 196bd1c797778751724f18bc43e1f623c9a1f88b41959ec2b1d45018cfea930c;
 - p22-blocker-20261209-084738.json — SHA256 957703fb17343d43c958b9e11f9eb2c5ea642504ad2807ee48e3ec957d23b6be.
+
+
+### 9.7 P2.2 — diagnostyka UPS/NUT po automatycznym recovery (2026-12-09)
+
+Na polecenie operatora wykonano wyłącznie odczytową diagnostykę, bez omijania zabezpieczeń RM, bez restartu i zmian konfiguracji. Ustalono, że o 08:43:13 oba niezależne procesy ai-ups-protect i ai-ups-rm-coordinator utraciły odpowiedź ze wspólnego endpointu QNAP 192.168.1.101:3493/qnapups (TimeoutError), a o 08:48:41 oba samoczynnie odzyskały prawidłowy status ON_LINE. Koordynator automatycznie przywrócił admission. Przerwa zarejestrowana w dzienniku: ok. 328 s. Dodatkowy krótkotrwały incydent koordynatora 2026-12-08 13:20:06–13:20:08. Brak dowodu zaniku zasilania; timeout nie jest równoznaczny z OB.
+
+W dostępnym dzienniku NetworkManager/kernel w oknie 08:35–08:55 brak zdarzeń utraty nośnej, resetu łącza enp196s0, blokady UFW związanej z NAS/3493 lub błędów CIFS/NFS. Rejestrowano inny ruch LAN także w czasie incydentu. Aktualne liczniki interfejsu RX/TX errors=0. Bezpośrednie próby GET VAR do NUT zwróciły poprawne OL, battery.charge=100, battery.runtime=4466 s, ups.load=10%, odpowiedzi poniżej 1 ms; połączenie TCP w próbach 0,5–2,5 ms. O 10:08:58 Gateway ok, RM IDLE, active=queued=0, bez blokad/recovery. Usługi UPS zachowały PID, nie ingerowano w ich działanie.
+
+Wniosek: problem dotyczył wspólnej ścieżki QNAP/NUT lub łączności z NAS, a nie udokumentowanego błędu WebUI czy RM. Logi klienta nie rozróżniają timeoutu TCP connect od oczekiwania na odpowiedź NUT, a dzienniki QNAP nie są dostępne w tej diagnostyce; pierwotna przyczyna pozostaje nieustalona. Do dalszej RCA potrzebne zdarzenia QNAP z 08:40–08:50 (QuLog Center, log systemowy UPS, USB i sieci). Nie zmieniać timeoutów, polityki ochronnej, nie wymuszać odblokowania. P2.2 może zostać wznowiony po ponownym zdrowym preflight w ramach wcześniejszej zgody, ale nie wykonano go w tej sesji diagnostycznej.
+
+Dowód: /srv/ai-data/platform/open-webui-native-v1/P2/p22-ups-diagnosis-20261209-100858.json — SHA256 abc496b63acabeb64d9c9fa887a6ad4a3df4c8e774727057b70d18cedd3a5f61.
