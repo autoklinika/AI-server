@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.58 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; CRT.1 ADMIN_READ_CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.2 PREFLIGHT_PASS_TRUST_DECISION_PENDING; CRT.3 oczekuje.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.59 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; CRT.1 ADMIN_READ_CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.2 PREFLIGHT_PASS_LOCAL_GRANT_PENDING; CRT.3 oczekuje.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -963,3 +963,13 @@ Minimalny wariant do decyzji operatora: analogicznie do KS/ERS zachować istniej
 Po jawnej akceptacji: jeden natywny grupowy grant, porównanie delta konfiguracji z oczekiwanym digestem, weryfikacja rzeczywistej listy narzędzi obu ról, odmowy admin API pracownikowi, jedna rozmowa pracownika Radeon z czterema GET i poprawną interpretacją testowej sesji, hipotez i aktywności linków. Nie wymagać ścisłego formatu JSON. Nie zmieniać pozostałych konektorów, modeli, CRT, sieci ani restartować usług.
 
 Status CRT.2 PREFLIGHT_PASS_TRUST_DECISION_PENDING. Nie przyznano grantu i nie wykonywano inferencji, mutacji CRT, zmian firewall ani prób YubiKey. CRT.3 pozostaje otwarty; MAG.3 hardware restore nadal odroczony. PR #213/#214/#215 bez merge.
+
+### 13.7 P2.CRT.2 — akceptacja wspólnego dostępu i przygotowanie natywnego grantu
+
+Operator jawnie zatwierdził P2.CRT.2, wspólny dostęp grupy Warsztat do danych CRT zwracanych przez cztery GET oraz odroczenie dodatkowej autoryzacji API i kontroli LAN. Bez nowych tokenów, zmian kodu usług, restartu, operacji POST i zmian sieci. Odroczona granica bezpieczeństwa nie jest wynikiem PASS autoryzacji serwerowej.
+
+Ponowny niezależny preflight potwierdził zgodność istniejących czterech konektorów i pojedynczego oczekiwanego delta z 13.6: przed grantem digest z pominięciem wyłącznie key Magazynu 0ae54c35fd4356a8e934a909c4dfd6010be7814af86a5d1ca557d267415dc6a4, po jednym native group/read grant Warsztat na crt-read-pilot oczekiwany d64ffaa911b7da22dc8cb635fb78f18cd50f2a8204e3c432fb3dd25746d75da6. KS/ERS/MAG bez zmian; role i członkostwo bez zmian. Potwierdzono sumy zaakceptowanego helpera CRT.1 i plików spec/import.
+
+Próba przygotowania jednorazowego lokalnego helpera CRT.2 została zablokowana przez zabezpieczenia zdalnego narzędzia. Nie obchodzić blokady i nie zakładać, że helper powstał. Nie wykonywano zapisu uprawnień, uwierzytelnienia ani inferencji. Wykorzystać natywny panel administracyjny Open WebUI, jak przy MAG.2: Integracje, edycja istniejącego CRT, udostępnianie grupie Warsztat z read, zapis; bez edycji pozostałych parametrów. Po zapisie niezależnie sprawdzić oczekiwany digest i dokładnie jeden grant. Odbiór: rzeczywiste konto pracownika, cztery istniejące narzędzia, jedna rozmowa Radeon z CRT i sprawdzenie czterech GET, zgodności faktów i interpretacji testowej sesji, statusu suggested oraz nieaktywnych powiązań ERS. Bez ścisłego formatu JSON. Nie usuwać rozmowy operatora bez zgody.
+
+Status CRT.2 PREFLIGHT_PASS_LOCAL_GRANT_PENDING. YubiKey MAG.3 nadal odroczony; backup oryginalnych sesji CRT i dalsza rozbudowa poza bieżącym zakresem. CRT.3 oczekuje na odbiór funkcjonalny. PR #213/#214/#215 bez merge.
