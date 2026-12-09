@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.14 | 2026-12-09**  
-**Status: P1 PASS; P2.1 i P2.2 CONFIG PASS — P2.3 oczekuje zatwierdzenia operatora.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.15 | 2026-12-09**  
+**Status: P1 PASS; P2.1/P2.2 CONFIG PASS; P2.3 zatwierdzony, pakiet funkcjonalny przygotowany, oczekuje lokalnego uwierzytelnienia obu ról; pokrycie WebUI przez Stage K niepotwierdzone.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -157,7 +157,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
-| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1/P2.2 CONFIG PASS; P2.3 otwarty |
+| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1/P2.2 CONFIG PASS; P2.3 przygotowany, oczekuje testów obu ról i rozstrzygnięcia Stage K |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
@@ -341,3 +341,18 @@ Stan końcowy: P2.2 CONFIG_PASS, Open WebUI health true, UPS OL 100%, Gateway ok
 Dowody w /srv/ai-data/platform/open-webui-native-v1/P2/:
 - p22-rollback-20261209-102904.json — SHA256 d55a6df220b6755a89cb37f133901626ce90966995aa10d399ac130cfddea727;
 - p22-result-20261209-102904.json — SHA256 6f01fa639b06d71b7f0a1ce0c37c785d69397b83c362902a69713aac7c27e748.
+
+
+### 9.9 P2.3 — zatwierdzony odbiór, przygotowanie testów i audyt Stage K (2026-12-09)
+
+Operator zatwierdził P2.3 oraz kontynuację uwierzytelnionych testów. Weryfikacja rzeczywistej instalacji 0.13.5 potwierdziła utrzymanie P2.1 i P2.2 po restarcie, grupę Warsztat z jednym user, dwa granty group/read, trzy zatwierdzone zmienne prywatności/audytu, MFA i klucze API wyłączone, UPS OL oraz Gateway/RM zdrowy i IDLE. Nie zmieniano produkcji, nie dodawano usług i nie wykonywano restartu.
+
+Pakiet jednorazowy /srv/ai-data/platform/open-webui-native-v1/P2/p23-acceptance.py (0500), SHA256 c251f65811f20c873b6027665bd206b2a403b13867cac09c76356ec9345d8d12. SYNTAX_PASS, P23_PREFLIGHT_PASS, PDF_FIXTURE_PASS i dostępność zainstalowanych requests/socketio/pypdf. Operator uruchamia w swoim terminalu: /srv/ai-data/open-webui/venv/bin/python -I -B /srv/ai-data/platform/open-webui-native-v1/P2/p23-acceptance.py ; logowanie admin i istniejącego członka Warsztat w natywnym API, hasła nie są ujawniane ani zapisywane. Nie włączać API keys, nie generować sztucznego JWT, nie zapisywać bezpośrednio do bazy.
+
+Zakres pakietu: faktyczne listy modeli i uprawnienia, odrzucanie nieprzydzielonych model_id, dostępu do admin API i tworzenia własnych modeli/narzędzi, izolacja syntetycznych prywatnych rozmów w obu kierunkach, globalny eksport administracyjny, share/import. Tymczasowe zwykłe konto bez grupy (unikalny losowy identyfikator/hasło, usuwane po próbie) sprawdza brak dostępu do modeli. Syntetyczne pliki administratora i pracownika, odczyt/retrieval własny i próby odmowy odczytu pliku i kolekcji admina pracownikowi, natywne indeksowanie testowego PDF, RAG i odpowiedź oparta na zawartości. Rzeczywiste uwierzytelnione sesje Socket.IO poprzez natywny endpoint, dwa równoległe testy calculate_timestamp (admin Radeon, user RTX), kontrola skorelowanych rekordów wywołań/rezultatów i odpowiedzi, worker Radeon z testowym PDF. Nie podawać realnych danych. Sprzątanie tylko własnych syntetycznych zasobów, odzyskanie identyfikatorów po utracie odpowiedzi, odwołanie sesji, porównanie konfiguracji i stan RM/BGE warm. Pakiet zatrzymuje próby GPU przy nieprawidłowym UPS/RM. Nie wykonywano jeszcze faktycznych uwierzytelnionych testów; check-only nie jest odbiorem.
+
+W zainstalowanym kodzie wykryto dwa ograniczenia do potwierdzenia testem: GET /api/v1/chats/all eksportuje własne rozmowy zweryfikowanego user bez sprawdzenia chat.export (flaga może blokować tylko GUI); administrator nadal ma dostęp do plików innych użytkowników i ich kolekcji zgodnie z natywnym ACL mimo ENABLE_ADMIN_CHAT_ACCESS=false. Testy status-only na syntetycznych danych, nie odczytujemy rzeczywistych treści. Nie utożsamiać prywatności rozmów z pełną izolacją plików od administratora ani zakazu eksportu w GUI z granicą bezpieczeństwa API. Ewentualne potwierdzone ograniczenia wymagają jawnej decyzji operatora przy odbiorze, bez nowych adapterów.
+
+Stage K: sprawdzono właściwe timery systemd użytkownika daily/weekly/monitor — active, ostatnie uruchomienia usług Result=success/ExecMainStatus=0. Manifesty Platform daily 20261209T013023Z (26 plików), weekly 20261208T173932Z (26 plików), szyfrowany manual secrets 20261208T162015Z (8 źródeł) COMPLETE, wszystkie SHA256 manifestów zgodne. Brak ścieżek Open WebUI/webui.db/audit.log w sprawdzonych manifestach i brak odniesień do nich w bieżącym kodzie deploy/stage-k. Nie potwierdzono odzyskiwania WebUI, jego konfiguracji, danych i dziennika audytowego; status COVERAGE_NOT_ESTABLISHED, nie PASS. Nie zmieniano zakresu Stage K ani nie wykonywano nowego backup/restore. Przed zamknięciem P2 rozstrzygnąć minimalne uzupełnienie istniejącego Stage K i bezpieczną obsługę sekretów/danych, bez nowego schedulera. Dowód /srv/ai-data/platform/open-webui-native-v1/P2/p23-stage-k-audit-20261209-112924.json — SHA256 94ad17e1b7f0bc1bfbf1489a87ee2a2ec115af96e234568fbc526a4d51ef56a0.
+
+P2.3 otwarty; żadnych integracji domenowych ani merge PR #213.
