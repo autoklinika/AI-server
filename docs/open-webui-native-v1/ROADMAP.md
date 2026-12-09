@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.35 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); Stage K BACKUP/RESTORE PASS dla KS; P2.ERS.0/1 PASS w zakresie administratora i odczytu; P2.ERS.2 oczekuje decyzji o zakresie udostępnienia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.36 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); Stage K BACKUP/RESTORE PASS dla KS; P2.ERS.0/1 PASS; P2.ERS.2 zatwierdzony, PREFLIGHT PASS, oczekuje uwierzytelnionego wykonania natywnego grantu Warsztat.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -159,7 +159,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
 | P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | CLOSED/PASS z zaakceptowanymi ograniczeniami; KS.2 DEFERRED, KS.4 BACKUP/RESTORE PASS |
-| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0/1 PASS (admin-only); ERS.2 do decyzji |
+| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0/1 PASS; ERS.2 PREFLIGHT PASS, oczekuje wykonania |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
 | P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
@@ -680,3 +680,20 @@ Niezależna kontrola: dokładnie dwa zatwierdzone konektory, Knowledge Service z
 Dowody /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers1-result-20261209-162739.json SHA256 fda235e4ef8577b8eb11bafd76b024967168d75a730b6645dff2fabd65044450; p2ers1-independent-20261209-162840.json SHA256 b51327489a736de721c40901e6d9e37b69ebe3754b2e43e0842df4ebc0375b27. Kanoniczny digest aktualnej listy połączeń: 2790d6f15cfb89c590ab834936878d1f90af277a87e31a5a5753885779f4c411. Backup KS z 10.14 nie obejmuje nowego konektora ERS; aktualizację kopii i odzyskanie odebrać w ERS.3. 
 
 ERS.2 pozostaje osobną decyzją operatora: albo zachować admin-only, albo świadomie zaakceptować wspólny dostęp Warsztatu do istniejących przypadków poprzez dokładnie te dwa GET (mogą zawierać dane klientów, numery seryjne, metadane oraz zdarzenia; nie ma ACL per case). Nie przyznawać grantu automatycznie na podstawie akceptacji wspólnej wiedzy KS. Alternatywny Control Center LAN nie został zweryfikowany z urządzeń pracowników. Jeśli operator zaakceptuje wspólny zakres i odroczenie tej kontroli, użyć wyłącznie jednego natywnego grupowego read grant, bez tokenów, zmian kodu, restartu lub dodatkowych usług. Odbiór pracownika z minimalną niepoufną odpowiedzią i bez zapisu ERS.3 po odpowiedniej decyzji. PR #213/#214 nie scalano.
+
+
+### 11.4 P2.ERS.2 — decyzja operatora i przygotowanie pojedynczego grantu Warsztat (2026-12-09)
+
+Operator: „Zatwierdzam P2.ERS.2. Akceptuję wspólny dostęp grupy Warsztat do przypadków ERS i odroczenie dodatkowej kontroli Control Center. Udostępnij wyłącznie odczyt, bez tokenów i zmian kodu.” Jest to jawna akceptacja wspólnego dostępu do danych osiągalnych przez obecne dwa odczytowe endpointy ERS, w tym identyfikatorów i metadanych, bez osobnego ACL per case. Nie rozszerzać na operacje zapisu, zamykanie przypadków, publikację wiedzy, oryginalne artefakty ani inne usługi. Kontrola alternatywnej ścieżki Control Center z urządzeń pracowników odroczona, nie odebrana jako PASS.
+
+Preflight odczytowy: WebUI 0.13.5 health true, UPS OL, Gateway ok/RM IDLE active=queued=0, bez blokad/recovery. Dokładna zgodność listy dwóch konektorów z odbiorem 11.3 (digest 2790d6f15cfb89c590ab834936878d1f90af277a87e31a5a5753885779f4c411), KS z jednym Warsztat read grant, ERS admin-only, oba auth_type=none. Role 1 admin/1 user, jeden członek Warsztatu, dwa istniejące model grants, zero custom tools/functions/API keys/machines. Do zmiany wyłącznie config.access_grants konektora ecu-repair-service-pilot: jeden principal_type=group, principal_id istniejącej grupy Warsztat, permission=read. Nie zmieniać URL/spec/pozostałych parametrów ERS ani KS, bez restartu lub zmian kodu produkcyjnego.
+
+Przygotowany lokalny pakiet jednorazowy /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers2-grant-warsztat.py (0500), SHA256 22594347ea95b43e5ab36ef7aa893976a8b297d8a34af619c136f72564626257. --check PASS (ERS2_PREFLIGHT_PASS; ONLY_ONE_GROUP_READ_GRANT; KS_UNCHANGED). Wykorzystuje zaakceptowane helpery ERS.1/KS.1/P2.3 po kontroli hash. Operator uruchamia lokalnie:
+
+```bash
+/srv/ai-data/open-webui/venv/bin/python -I -B /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers2-grant-warsztat.py
+```
+
+Prawdziwe logowanie administratora i pracownika, bez dodatkowego trwałego tokenu API. Sprawdzenie członkostwa grupy oraz braku dostępu ERS przed grantem, jeden zapis native admin API, porównanie całej badanej konfiguracji z oczekiwanym pojedynczym delta. Po zapisie oba konektory dostępne obu rolom, nadal odmowa admin config pracownikowi i anonimowej listy narzędzi. Jedna rzeczywista rozmowa worker Radeon z list -> detail, ponowne wykorzystanie odebranego ewaluatora ERS.1 (tylko etykieta worker), potwierdzenie prawidłowych UUID i zgodności agregatów odpowiedzi z tool output. Raport bez danych klientów, identyfikatorów i treści napraw. Cleanup własnych rozmów i sesji oraz końcowy RM/BGE. Przy niezaliczonej bramce ACL rollback dokładnie własnego grantu przez native admin API, bez nadpisywania concurrent zmian. Przy jakościowym FAIL po pozytywnej bramce ACL zachować grant w zaakceptowanym zakresie do ograniczonego odbioru. Bez nowego konta, ponownej kampanii RTX i dodatkowych usług.
+
+Status ERS.2 PREFLIGHT_PASS_EXECUTION_PENDING: w tej sesji nie zapisano grantu, nie uruchomiono inferencji ani restartu. Wymagane lokalne uwierzytelnione wykonanie. ERS.3 po pozytywnym odbiorze: istniejący Stage K dla aktualnej konfiguracji obu konektorów i zamknięcie odczytowego ERS-1, bez rozbudowy mechanizmu. PR #213/#214 nie scalano.
