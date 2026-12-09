@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.9 | 2026-12-09**  
-**Status: P1 PASS; P2.0 audyt wykonany — propozycja P2 oczekuje zatwierdzenia ustawień.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.10 | 2026-12-09**  
+**Status: P1 PASS; P2.1 zatwierdzony — pakiet konfiguracji gotowy, oczekuje lokalnego uwierzytelnienia administratora.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -157,7 +157,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 |---|---|---|
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
-| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; propozycja oczekuje akceptacji |
+| P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | P2.0 audyt wykonany; P2.1 zatwierdzony, pakiet przygotowany, wdrożenie oczekuje uwierzytelnienia |
 | P2.KS | Knowledge Service — KS-1, priorytet po P1 i ustaleniu zakresu dostępu | Do odbioru |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
@@ -283,3 +283,10 @@ Gateway/Platform API :11435, routery llama.cpp, Qdrant i WebUI :3000 nasłuchuj�
 - P2.3: przyjęcie konfiguracji wyłącznie po rzeczywistym teście admina i zwykłego user (oraz konta poza grupą lub bez przydziału w kontrolowanej próbie); odczyt konfiguracji i Preview Access, test dozwolonych Qwen4, odrzucenie bezpośredniego model_id WVC/OCR/BGE w czacie, odmowa dostępu do admin/settings, model/tool creation, niedozwolonych zasobów i obcych rozmów, test prywatnego pliku i braku publicznego udostępniania, potwierdzenie P1 i RAG/RM. Nie wykonywać nieautoryzowanych prób z prawdziwymi danymi. Testy API domenowego read/write osobno w odpowiednim etapie integracji; nie wystawiać produkcyjnych mutacji w P2. Dowody, cleanup, rollback ustawień/ACL i kontrola Stage K po zmianie; żadnego przejścia do P2.KS bez zatwierdzenia. Używać natywnego GUI lub wspieranego API w legalnie uwierzytelnionej sesji admina, bez mintowania tokenów i edycji bazy WebUI na skróty. Nie angażować Codexa, dopóki rzeczywista luka nie wymaga kodu.
 
 P2.0 AUDYT wykonany; P2.1–P2.3 pozostają propozycją. Nie zmieniano produkcji i nie scalano PR #213.
+
+
+### 9.4 P2.1 — zatwierdzenie i przygotowanie konfiguracji (2026-12-09)
+
+Operator zatwierdził konfigurację P2.1. Ponowny audyt produkcji: wersja 0.13.5, 1 admin i 1 user, zero grup, grantów i zapisów modeli, brak nowych usług, RM IDLE bez zadań i recovery. Oficjalna dokumentacja RBAC oraz API potwierdza grupy addytywne, model Read Only i uwierzytelnienie sesji JWT bez włączania kluczy API (https://docs.openwebui.com/features/authentication-access/rbac/ i https://docs.openwebui.com/reference/api-endpoints/). W faktycznie zainstalowanym kodzie zweryfikowano natywne ścieżki /api/v1/auths/signin, /auths/sessions (utworzenie i odwołanie sesji), /groups/create, /groups/id/{id}/users/add, /models/model/access/update (zapis minimalnego rekordu istniejącego modelu bez zmiany jego ID/parametrów), /users/default/permissions, preview grupy/użytkownika oraz natywne ścieżki rollback. Bez dodawania usług, modyfikacji kodu produktu lub bezpośrednich zapisów do bazy.
+
+Jednorazowy pakiet administracyjny przygotowano na serwerze: /srv/ai-data/platform/open-webui-native-v1/P2/p21-configure.py (chmod 0500), SHA256 aeb04b5dee7db30f295f752de1a81383948e3e475980d777825cf52d7d9a3e04. SYNTAX_PASS i P21_PREFLIGHT_PASS, dwukrotna weryfikacja bez zmian produkcyjnych; audyt bazowy z 9.0 i odczyt bieżącej konfiguracji. Pakiet stosuje zaakceptowane ustawienia wyłącznie przez istniejący admin API na 127.0.0.1, sprawdza dryf, zapisuje ograniczony raport, weryfikuje natywne Preview Access i odczyt bazy w trybie read-only, ma kompensacyjny rollback nowych rekordów i domyślnych uprawnień, próbuje odwołać własną sesję i wylogować się. Nie włącza API keys; nie zapisuje poświadczeń. W 0.13.5 formularz SharingPermissions pomija historyczne sharing.automations; efektywny domyślny mechanizm nadal false (zmienna nieustawiona). Pakiet uwzględnia tę różnicę w odczycie/rollback. Wszystkie operacje mutujące pozostają jeszcze NIE WYKONANE: brak dostępnej legalnie uwierzytelnionej sesji admina. Operator musi uruchomić pakiet w swoim interaktywnym terminalu na serwerze, wpisać lokalnie poświadczenia Open WebUI oraz potwierdzić, czy jedyne istniejące konto User należy do Warsztatu. Hasła i tokeny nie są przekazywane w rozmowie. Jeśli konto nie zostanie potwierdzone, pakiet nie nada mu grantów. Po wykonaniu ChatGPT niezależnie odbierze zapisane wyniki. P2.2 i P2.3 nie rozpoczęto; żadnych zmian MFA, restartów ani integracji API usług.
