@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.28 | 2026-12-09**  
-**Status: P1/P2 PASS; Stage K WebUI BACKUP/RESTORE PASS; P2.KS.0/1 PASS; P2.KS.2 dodatkowa autoryzacja API odroczona decyzją operatora (10.10); istniejący konektor bez tokenu, admin-only; P2.KS.3 oczekuje akceptacji zakresu i grantu Warsztat.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.29 | 2026-12-09**  
+**Status: P1/P2 PASS; Stage K WebUI BACKUP/RESTORE PASS; P2.KS.0/1 PASS; P2.KS.2 dodatkowa autoryzacja API odroczona; P2.KS.3 zatwierdzony, PREFLIGHT PASS; przygotowany jeden natywny grant Warsztat, oczekuje lokalnego potwierdzenia zakresu i uwierzytelnionego wykonania.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -158,7 +158,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P0 | Audyt produkcji, rzeczywiste funkcje i konfiguracja | Wstępnie wykonany |
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
-| P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | P2.KS.0/1 PASS; KS.2 odroczony — bez tokenu; KS.3 do zatwierdzenia |
+| P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | KS.0/1 PASS; KS.2 odroczony — bez tokenu; KS.3 PREFLIGHT PASS, oczekuje wykonania |
 | P2.ERS | ECU Repair Service — ERS-1, odczyt | Do odbioru |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
@@ -563,3 +563,20 @@ Operator: „narazie dałbym sobie całkiem spokój z tokenami. niech dziła bez
 Odczytowa kontrola produkcji potwierdziła jedno aktywne połączenie knowledge-service-pilot: http://127.0.0.1:11435/api/v1, auth_type=none, brak klucza, dodatkowych nagłówków i przekazywania cookies, wyłącznie /knowledge/search w inline spec, access_grants=[] (admin-only). Gateway ok, RM IDLE active=queued=0, brak admission_blocked, WebUI health true. Nie potrzeba zmian kodu ani restartu. Nie zmieniano uprawnień, Control Center, sieci ani innych usług.
 
 Docelowy uproszczony wariant KS.3: istniejący konektor, logowanie i natywny grupowy grant read Warsztat w Open WebUI, wyłącznie narzędzie wyszukiwania; brak operacji zapisu/administracji w konektorze. Natywny ACL ogranicza dostęp do połączenia, a filtr OpenAPI ogranicza specyfikację operacji, nie stanowi serwerowego ACL zakresu dokumentów. Parametry namespace/source_type są wskazówką i filtrem wyszukiwania, a nie granicą bezpieczeństwa; przy udostępnieniu należy przyjąć potencjalny dostęp pracownika do szerszej wiedzy osiągalnej przez search. Zachować fakt alternatywnej ścieżki Control Center z 10.8: nie zakładać jej niedostępności ani pełnej izolacji danych bez weryfikacji. Przed grantem Warsztat operator zatwierdza wspólny zakres wiedzy i sposób rozstrzygnięcia tej granicy (bez budowy nowego systemu). Niniejsza decyzja o braku tokenu nie jest sama w sobie zgodą na udostępnienie całej wiedzy pracownikom. KS.3 po akceptacji: natywna konfiguracja grupowa, rzeczywiste testy pracownika i konta bez grantu, prawidłowe źródła, brak innych narzędzi/mutacji, RM/cleanup. Zachować backup/restore konfiguracji Stage K w KS.4. PR #213/#214 bez merge.
+
+
+### 10.11 P2.KS.3 — zatwierdzenie i przygotowanie pojedynczego natywnego grantu Warsztat (2026-12-09)
+
+Operator zaakceptował przejście do KS.3 po decyzji o pozostawieniu konektora bez tokenów API. Nie implementować nowych endpointów, tokenów, polityk dokumentowych ani dodatkowych usług. Wykonać wyłącznie natywną zmianę config.access_grants istniejącego knowledge-service-pilot: jeden principal_type=group, principal_id istniejącej grupy Warsztat, permission=read. Nie zmieniać zakresu spec, auth_type=none, URL, modeli, pozostałych ACL, ustawień Open WebUI ani Gateway. Bez restartu.
+
+Odczytowy preflight: Open WebUI 0.13.5 health true; konektor dokładnie zgodny z zatwierdzonym draftem KS.0, jedna operacja search, pusty access_grants, brak API key, cookies i dodatkowych nagłówków. 1 admin/1 user, Warsztat ma 1 pracownika, dwa dotychczasowe model grants; zero custom tools/functions/API keys/machines. RM IDLE bez zadań/blokad/recovery. Zainstalowany has_access potwierdza grupowy read i brak write; sprawdzony na dokładnym proponowanym grancie również dla pustego zbioru grup. Jest to test natywnej funkcji offline, nie rzeczywista trzecia sesja użytkownika.
+
+Przygotowany lokalny pakiet jednorazowy /srv/ai-data/platform/open-webui-native-v1/P2.KS/p2ks3-grant-warsztat.py (0500), SHA256 3c14aa4d1d60ece927fb85ef064ea506fda1728358452f83dfda070908a06301; --check: KS3_PREFLIGHT_PASS; ONLY_ONE_GROUP_READ_GRANT. Wykorzystuje istniejące zaakceptowane helpery KS.1/P2.3 po kontroli hash, bez instalowania pakietów lub usług. Nie uruchomiono zapisu ani inferencji. Operator uruchamia lokalnie:
+
+```bash
+/srv/ai-data/open-webui/venv/bin/python -I -B /srv/ai-data/platform/open-webui-native-v1/P2.KS/p2ks3-grant-warsztat.py
+```
+
+Przed zapisaniem grantu lokalne potwierdzenie TAK: zakres knowledge/search bez autoryzacji dokumentowej może być szerszy niż pilot; niezależna ścieżka Control Center przez LAN nie została sprawdzona z urządzeń pracowników i nie zostanie zabezpieczona tym grantem. Jeśli operator nie akceptuje wspólnego dostępu i odroczenia dodatkowych kontroli, zakończyć bez zmian. Następnie prawdziwe lokalne logowanie administratora i pracownika, rzeczywiste sprawdzenie członkostwa Warsztat, odmowy pracownika przed grantem, jeden zapis native admin API /api/v1/configs/tool_servers, porównanie całej badanej konfiguracji z oczekiwanym pojedynczym delta. Po zapisie dokładnie jedno narzędzie dostępne obu rolom, nadal odmowa admin config dla pracownika i anonimowej listy narzędzi. Bez trzeciego konta; nie przedstawiać offline ACL check jako uwierzytelnionego testu trzeciego użytkownika. Jedno rzeczywiste wywołanie Knowledge Service przez pracownika na Radeon z wcześniej odebranym promptem vendor TJA1051, walidacja źródeł i cytatu, cleanup wyłącznie własnej testowej rozmowy i sesji oraz końcowy RM/BGE. Nie powtarzać testów obu GPU bez konkretnej potrzeby; RTX admin został już odebrany. Przy niezaliczonej bramce ACL rollback dokładnie własnego grantu przez native admin API, bez nadpisywania concurrent zmian. Przy jakościowym FAIL po pozytywnej bramce ACL zachować grant tylko w ramach świadomie zaakceptowanego wspólnego zakresu i odrębnie odebrać brakujący test.
+
+Stan KS.3 PREFLIGHT_PASS_EXECUTION_PENDING. Produkcja pozostaje admin-only do lokalnego uwierzytelnienia i wykonania. Nie deklarować wdrożenia ani pełnej serwerowej izolacji danych. KS.4 po odbiorze konfiguracji i działania pracownika: zaszyfrowana kopia i walidacja odzyskania aktualnej konfiguracji w istniejącym Stage K, bez nowej infrastruktury. PR #213/#214 nie scalano.
