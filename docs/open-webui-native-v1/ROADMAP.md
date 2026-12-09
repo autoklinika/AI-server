@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.36 | 2026-12-09**  
-**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); Stage K BACKUP/RESTORE PASS dla KS; P2.ERS.0/1 PASS; P2.ERS.2 zatwierdzony, PREFLIGHT PASS, oczekuje uwierzytelnionego wykonania natywnego grantu Warsztat.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.37 | 2026-12-09**  
+**Status: P1/P2 PASS; P2.KS CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS (KS.2 DEFERRED); Stage K BACKUP/RESTORE PASS dla KS; P2.ERS.0/1/2 PASS z zaakceptowanymi ograniczeniami; P2.ERS.3 backup/restore aktualnej konfiguracji oczekuje zatwierdzenia.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -159,7 +159,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P1 | Native Function Calling na obu Qwen4 przez istniejący Gateway; streaming, argumenty JSON, wynik narzędzia, finalna odpowiedź, brak regresji RM | PASS — oba GPU, natywny klient WWW, 2026-12-09 |
 | P2 | Użytkownicy i uprawnienia, prywatność, minimalny zakres API | CLOSED/PASS — P2.0–P2.3, Stage K WebUI backup/restore, ograniczenia natywne zaakceptowane 2026-12-09 |
 | P2.KS | Knowledge Service — KS-1, odczyt przez natywne OpenAPI | CLOSED/PASS z zaakceptowanymi ograniczeniami; KS.2 DEFERRED, KS.4 BACKUP/RESTORE PASS |
-| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0/1 PASS; ERS.2 PREFLIGHT PASS, oczekuje wykonania |
+| P2.ERS | ECU Repair Service — ERS-1, odczyt | ERS.0/1/2 PASS z zaakceptowanymi ograniczeniami; ERS.3 do zatwierdzenia |
 | P2.MAG | Magazyn — MAG-1, odczyt po weryfikacji kontraktu i auth | Do zaprojektowania |
 | P2.CRT | CRT — CRT-1, odczyt sesji i powiązań z ERS | Do odbioru |
 | P2.OCR | OCR — OCR-1, istniejące profile i analiza etykiet | Do odbioru |
@@ -697,3 +697,16 @@ Przygotowany lokalny pakiet jednorazowy /srv/ai-data/platform/open-webui-native-
 Prawdziwe logowanie administratora i pracownika, bez dodatkowego trwałego tokenu API. Sprawdzenie członkostwa grupy oraz braku dostępu ERS przed grantem, jeden zapis native admin API, porównanie całej badanej konfiguracji z oczekiwanym pojedynczym delta. Po zapisie oba konektory dostępne obu rolom, nadal odmowa admin config pracownikowi i anonimowej listy narzędzi. Jedna rzeczywista rozmowa worker Radeon z list -> detail, ponowne wykorzystanie odebranego ewaluatora ERS.1 (tylko etykieta worker), potwierdzenie prawidłowych UUID i zgodności agregatów odpowiedzi z tool output. Raport bez danych klientów, identyfikatorów i treści napraw. Cleanup własnych rozmów i sesji oraz końcowy RM/BGE. Przy niezaliczonej bramce ACL rollback dokładnie własnego grantu przez native admin API, bez nadpisywania concurrent zmian. Przy jakościowym FAIL po pozytywnej bramce ACL zachować grant w zaakceptowanym zakresie do ograniczonego odbioru. Bez nowego konta, ponownej kampanii RTX i dodatkowych usług.
 
 Status ERS.2 PREFLIGHT_PASS_EXECUTION_PENDING: w tej sesji nie zapisano grantu, nie uruchomiono inferencji ani restartu. Wymagane lokalne uwierzytelnione wykonanie. ERS.3 po pozytywnym odbiorze: istniejący Stage K dla aktualnej konfiguracji obu konektorów i zamknięcie odczytowego ERS-1, bez rozbudowy mechanizmu. PR #213/#214 nie scalano.
+
+
+### 11.5 P2.ERS.2 — odbiór odczytu Warsztat (2026-12-09)
+
+Operator wykonał zatwierdzony pakiet. Rzeczywiste logowanie obu ról, odmowa dostępu pracownikowi przed grantem, pojedynczy zapis native admin API. Po zapisie oba konektory dostępne obu rolom, pracownik nadal otrzymuje HTTP 401 przy próbie odczytu konfiguracji admin, anonimowa lista narzędzi niedostępna. Rzeczywisty worker Radeon native function calling PASS: completed ers_cases_ers_cases_get oraz ers_case_ers_cases__case_id__get, poprawny UUID i zgodność odpowiedzi z tool output: 2 przypadki, status open, 35 zdarzeń, 5 kroków diagnostycznych, 0 pomiarów w badanym przypadku. Nie zapisano treści ani identyfikatorów napraw w dowodzie. Nie tworzono trzeciego konta, nie powtarzano testów RTX, nie wykonywano zapisu do ERS lub pobierania oryginalnych artefaktów.
+
+Niezależna kontrola: dokładnie jeden dodatkowy read grant istniejącej grupy Warsztat dla istniejącego ERS. Konektor KS dokładnie niezmieniony; oba auth_type=none; ERS wyłącznie dwa GET; role 1 admin/1 user, jeden członek Warsztatu, dwa istniejące model grants, zero własnych tools/functions/API keys. Usunięta jedyna testowa rozmowa i jej wiadomości; odwołane obie sesje. Pierwotny raport 6 PASS, 1 FAIL (RM_final_idle_BGE_warm przy active=1; zdrowy RM bez blokad/recovery). Niezależny odczyt 16:49:31: RM IDLE active=queued=0, bez blokad/recovery/maintenance, RTX DIRECT-BGE warm, WebUI health true. Nie zmieniano oryginalnego raportu, nie wymuszano dodatkowej inferencji. Powtarzający się w poprzednich odbiorach chwilowy FAIL końcowej bramki RM nie jest dowodem awarii produkcji; w kolejnych pakietach odbiorowych preferować ograniczony czasowo read-only recheck po zakończeniu własnych zadań, bez zatrzymywania zadań operatora lub zmian RM. P2.ERS.2 PASS_WITH_ACCEPTED_LIMITATIONS.
+
+Dowody /srv/ai-data/platform/open-webui-native-v1/P2.ERS/p2ers2-result-20261209-164441.json SHA256 e2c41101495939e6097cb6a0e769be9b083cf3850af75d8684a8e52ec23b8826; p2ers2-independent-20261209-164931.json SHA256 4c3cf73a6c3b04b82f97722bcad31650242ad4e4981757631d7676605f3201e3. Kanoniczny digest aktualnej listy połączeń: c765b4f0616b55d899d5ac3cab68f7e03b6dc65701f0dedb506d4ad69bf68655.
+
+Zachowane jawnie zaakceptowane ograniczenia: wspólny dostęp do przypadków ERS, bez per-case ACL lub tokenu; alternatywna ścieżka Control Center odroczona i niezweryfikowana z urządzeń pracowników. Żadnego zapisu danych napraw, oryginalnych artefaktów, nowej infrastruktury, restartów lub zmian kodu produkcyjnego. PR #213/#214 nie scalano.
+
+ERS.3 do zatwierdzenia: istniejący Stage K K3 manual, dotychczasowy lock i polityka age/YubiKey, aktualny backup obu konektorów i ich grupowych read grants, verify manifestu i szyfrogramu oraz hardware restore z kontrolą dokładnego digestu odzyskanej listy połączeń i grupy. Nie dodawać usług, nie powtarzać odebranych testów modeli, nie uruchamiać drugiej instancji WebUI. Poprzedni backup KS nie zawiera nowej konfiguracji ERS. Po pozytywnym odbiorze zamknąć ERS-1 read-only i przygotować Magazyn V1. ERS-2/3 (zapis/publikacja) pozostają odrębnymi etapami poza zakresem obecnego odczytu.
