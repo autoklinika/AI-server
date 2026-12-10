@@ -274,7 +274,10 @@ def run(tier: str) -> dict[str, object]:
             if tier == "weekly":
                 notify(
                     "COMPLETE",
-                    "Weekly backup + pełny restore validation zakończone PASS.",
+                    ("Weekly backup + restore validation danych jawnych PASS; "
+                     "zaszyfrowany WebUI zweryfikowany, decrypt wymaga zewnętrznego klucza."
+                     if domain_verify["platform"].get("open_webui") else
+                     "Weekly backup + pełny restore validation zakończone PASS."),
                 )
             return result
         except Exception as exc:
