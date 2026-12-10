@@ -1,0 +1,68 @@
+{
+  "status": "DRAFT_ONLY_NOT_APPLIED",
+  "primary": {
+    "model_id": "qwen4:35b-a3b-q4-k-m-64k",
+    "native_image_attachment": true,
+    "configuration_changes": [],
+    "fresh_chat": true,
+    "test_scope": "read exact text of synthetic ECU label; no tools, no writes, no external calls"
+  },
+  "optional_dedicated_model": {
+    "condition": "separate operator approval after primary native OCR acceptance or a documented quality/performance need",
+    "provider_model_ids_expected": [
+      "qwen4:35b-a3b-q4-k-m-64k",
+      "qwen4:35b-a3b-ud-iq2-xs-rtx-32k",
+      "qwen3-vl:8b-instruct"
+    ],
+    "base_model_record": {
+      "id": "qwen3-vl:8b-instruct",
+      "base_model_id": null,
+      "name": "Qwen3-VL 8B - OCR Radeon 4k",
+      "meta": {
+        "description": "Dedicated image OCR through existing Gateway and RM; finite 4096-token context.",
+        "capabilities": {
+          "vision": true
+        }
+      },
+      "params": {},
+      "access_grants": [],
+      "is_active": true
+    },
+    "native_api": {
+      "connection_update": "POST /openai/config/update (preserve entire existing authenticated configuration except one appended model ID)",
+      "model_create": "POST /api/v1/models/create (admin only)"
+    },
+    "after_acceptance": "separate group/read grant if approved; preserve default Qwen4 and all existing models/tools",
+    "no_new_provider_or_service": true,
+    "native_profile": "DIRECT-OCR-4096",
+    "resource": "radeon",
+    "context": 4096,
+    "context_gauge": "no mapping; currently hides gauge for unknown model IDs"
+  },
+  "fixture": {
+    "filename": "ocr-v1-etykieta-testowa.png",
+    "sha256": "27ad5ba5a242c2f3c4c0243598d5aabfd76df010a06d4eb9990b004fc7a349a2",
+    "bytes": 25842,
+    "expected_fields": {
+      "P/N": "ZR-5038-A",
+      "HW": "H7K-0O18",
+      "SW": "S2-9I1L",
+      "S/N": "6N08B5-01",
+      "VOLTAGE": "24 V"
+    },
+    "instruction": "do not include reference text in OCR prompt; compare every character; no guessing"
+  },
+  "magazyn": {
+    "existing_flow": "own session and CSRF; activation + RTX lease + two inference calls + field mapping; keep unchanged",
+    "additional_connector": false,
+    "catalog_match": "deferred; requires its native authenticated session/CSRF; not a new GET"
+  },
+  "excluded": [
+    "scanned PDF OCR and RAG ingestion",
+    "automatic field mapping to ERS or Magazyn",
+    "Magazyn lease endpoints",
+    "GPU profile overrides",
+    "external OCR services",
+    "YubiKey validation"
+  ]
+}
