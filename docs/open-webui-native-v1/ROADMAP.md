@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.82 | 2026-12-10**  
-**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; CRT.1 ADMIN_READ_CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.OCR.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; OCR.1 NATIVE_IMAGE_RM_PASS_TRANSCRIPTION_FAIL; porównanie Qwen3-VL: RM_PASS_TRANSCRIPTION_FAIL; pomocniczy odczyt obrazów Qwen4 ACCEPTED_WITH_LIMITATIONS, dokładny OCR DEFERRED_BY_OPERATOR; P2.ADM.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; ADM.1 CONFIG_AND_NATIVE_READ_PASS_WITH_DOCUMENTED_LIMITATIONS; ADM.2 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.VIS.0 STATIC_AUDIT_COMPLETE_LIVE_BLOCKED; VIS-1 DEFERRED_BY_OPERATOR (do odpowiedniego etapu Vision Core i potwierdzenia kontraktu odczytowego); P3.0 NATIVE_AUDIT_PASS_PLAN_READY; P3.1 EXTENDED_NATIVE_PILOT_CANCELLED_BY_OPERATOR; P3 NATIVE_CONFIG_ACCEPTED_WITH_LIMITATIONS; P4.0 AUDIT_PASS; P4.SEARCH.1 ROUND_2_TRANSPORT_PASS_40_OF_40_CUMULATIVE; ROUND_3_AND_BLIND_GRADING_PENDING.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.83 | 2026-12-10**  
+**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; CRT.1 ADMIN_READ_CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.OCR.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; OCR.1 NATIVE_IMAGE_RM_PASS_TRANSCRIPTION_FAIL; porównanie Qwen3-VL: RM_PASS_TRANSCRIPTION_FAIL; pomocniczy odczyt obrazów Qwen4 ACCEPTED_WITH_LIMITATIONS, dokładny OCR DEFERRED_BY_OPERATOR; P2.ADM.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; ADM.1 CONFIG_AND_NATIVE_READ_PASS_WITH_DOCUMENTED_LIMITATIONS; ADM.2 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.VIS.0 STATIC_AUDIT_COMPLETE_LIVE_BLOCKED; VIS-1 DEFERRED_BY_OPERATOR (do odpowiedniego etapu Vision Core i potwierdzenia kontraktu odczytowego); P3.0 NATIVE_AUDIT_PASS_PLAN_READY; P3.1 EXTENDED_NATIVE_PILOT_CANCELLED_BY_OPERATOR; P3 NATIVE_CONFIG_ACCEPTED_WITH_LIMITATIONS; P4.0 AUDIT_PASS; P4.SEARCH.1 ALL_3_ROUNDS_TRANSPORT_PASS_60_OF_60; BLIND_GRADING_PENDING.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -166,7 +166,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P2.ADM | Platform API — ADM-1, administracyjny odczyt | ADM.1 CONFIG_AND_NATIVE_READ_PASS_WITH_DOCUMENTED_LIMITATIONS; ADM.2 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED |
 | P2.VIS | Vision — VIS-1, odczyt wyników po osobnym audycie i odbiorze | VIS.0 STATIC_AUDIT_COMPLETE_LIVE_BLOCKED; VIS-1 DEFERRED_BY_OPERATOR, NOT_DEPLOYED |
 | P3 | Pamięć, foldery, notatki, instrukcje projektowe | P3.0 AUDIT_PASS; P3.1 EXTENDED_NATIVE_PILOT_CANCELLED_BY_OPERATOR; NATIVE_CONFIG_ACCEPTED_WITH_LIMITATIONS |
-| P4 | Web Search i cytowania, prywatność zapytań | P4.0 AUDIT_PASS; P4.SEARCH.1 ROUND_2_TRANSPORT_PASS_40_OF_40_CUMULATIVE; ROUND_3_AND_BLIND_GRADING_PENDING |
+| P4 | Web Search i cytowania, prywatność zapytań | P4.0 AUDIT_PASS; P4.SEARCH.1 ALL_3_ROUNDS_TRANSPORT_PASS_60_OF_60; BLIND_GRADING_PENDING |
 | P5 | Natywny interpreter kodu, wykresy/artefakty, bez zbędnych usług | Do ustalenia |
 | P6 | Asystenci specjalistyczni: ECU Expert jako priorytet, następnie AI Platform Administrator i funkcje Vision po odbiorze; bez integracji WVC | Do ustalenia |
 | P7 | OpenAPI/MCP, ERS-2/3, ewentualne MAG-2, CRT-2 i VIS-2 w osobnych kontrolowanych podetapach | Do ustalenia |
@@ -1447,3 +1447,70 @@ SearXNG szybszy w 9/10 par w serii 2, 18/20 dotychczas. Różnica łącznych med
 Kolektor ROUND2_COLLECTOR_EXIT=0, complete=true; zewnętrzna otoczka terminalowa ponownie zaraportowała exit1 po ROUND2_CONTAINERS_STOPPED mimo jawnego zachowania kodu wyjścia w trap. Nie ustalono przyczyny niespójności; niezależnie potwierdzono kompletność 20 pomiarów, zgodność QID, niezmieniony SHA256 round-1.jsonl i cleanup. Końcowo 10:48:44 CET oba kontenery stopped, exit0, OOMKilled=false, restart=no, porty wolne; RM IDLE active=queued=0, blocked/recovery=false, WebUI HTTP200. Pięć konektorów, metadane config, group permissions i grants bez zmian; web.search.enable=false. Bez inferencji, dodatkowych embeddingów, zmian produkcyjnych, backupu, YubiKey i merge.
 
 Status P4.SEARCH.1 ROUND_2_TRANSPORT_PASS_40_OF_40_CUMULATIVE; ROUND_3_AND_BLIND_GRADING_PENDING. Pozostała trzecia seria w osobnym oknie czasowym na polecenie operatora, następnie grading i decyzja. Dotychczasowy 20/20 na engine nie jest odbiorem bramki 29/30 ani podstawą deklaracji niezawodności długookresowej. Nie aktywować Web Search i nie wybierać dostawcy przed oceną źródeł.
+
+### 18.7 P4.SEARCH.1 — seria pomiarowa 3/3 i agregacja transportowa (2026-12-10)
+
+Operator polecił wykonać trzecią próbę teraz. Zachowano konfigurację z 18.4/18.5/18.6, kolektor V2 SHA256 9ed9c12075bd93145b43533d61fadff44fe72e98cf77e0664f227fe5215608c8, te same źródła i kryteria. Seria 3 rozpoczęta około 12 min 42 s po starcie serii 2 (około 11 min po jej zakończeniu), na jawne polecenie operatora, w osobnym uruchomieniu, ale nie w odległej porze dnia. Wszystkie trzy serie wykonano tego samego dnia w przedziale około 08:54–11:01 CET; ograniczenie obserwacji stabilności czasowej.
+
+**Preflight 10:58 CET PASS:** potwierdzono sumy kolektora, settings.yml SearXNG oraz wszystkich trzech plików wynikowych każdej wcześniejszej serii. Brak plików serii 3 przed startem, RAM >=8 GiB dostępne, porty wolne, konfiguracja WebUI, konektory, group permissions i grants identyczne. UPS OL, RM IDLE, active=queued=0, blocked/recovery/maintenance=false. Oba zatrzymane kontenery, zgodne przypięte obrazy, loopback-only, restart=no, 2 CPU/2 GiB, bez privileged/host network/GPU, wyłącznie testowe mounty. Degoog ustawienia native auth, searxApiEnabled=true, streamingAutoRetry=false, indexer=false, apiKeySearchEnabled=false, honeypot=true; default-engines dokładnie trzy ID. Bing 1.1.0, DuckDuckGo 1.2.0, Startpage 1.4.2, repo HEAD a429a95f3eeda0b40d640fe07fc7796f8ceec9ff, fetch, score=1, disabled=false, safeSearch moderate/moderate/on. Bez ogrzewania cache. Publiczny GitHub REST releases/latest dla Q10 o 09:59:13 UTC ponownie zwrócił v1.1.1, published_at 2026-12-04T08:21:49Z, prerelease=false, URL https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.1. Zapisać jako odczyt referencyjny do gradingu.
+
+**Pomiar:** start runtime 2026-12-10T09:59:15.751784+00:00 (10:59:15 CET), completion 10:00:49.693376 UTC. complete=true, stop_reason=null. Kolejność Q02, Q01, Q03, Q09, Q07, Q04, Q08, Q10, Q06, Q05, naprzemiennie Degoog/SearXNG i SearXNG/Degoog. Dokładnie 20 zapisanych logicznych prób, każdy engine/QID raz, wszystkie HTTP200 z poprawnym niepustym kontraktem. Brak retry, błędów, timeoutów i niezgodności zwróconego query.
+
+| QID | SearXNG wall s | Degoog wall s |
+|---|---:|---:|
+| Q01 | 0.5571 | 0.7748 |
+| Q02 | 0.6886 | 0.8874 |
+| Q03 | 0.6671 | 0.7711 |
+| Q04 | 0.6771 | 0.7711 |
+| Q05 | 0.5957 | 0.6824 |
+| Q06 | 0.7550 | 0.6626 |
+| Q07 | 0.6137 | 0.5880 |
+| Q08 | 0.6169 | 0.6720 |
+| Q09 | 0.6714 | 0.6518 |
+| Q10 | 0.6539 | 0.6679 |
+
+| Metryka — seria 3 | SearXNG | Degoog |
+|---|---:|---:|
+| HTTP200 + poprawny niepusty kontrakt | 10/10 | 10/10 |
+| Błędy/timeouty API | 0 | 0 |
+| Minimum s | 0.5571 | 0.5880 |
+| Mediana s | 0.6605 | 0.6772 |
+| Średnia s | 0.64965 | 0.71291 |
+| P95 nearest-rank s (n=10, maksimum) | 0.7550 | 0.8874 |
+| Łączna liczba rekordów | 198 | 346 |
+| Mediana liczby rekordów | 20 | 36.5 |
+| Bing obecny w metadanych wyników | 10/10 | 10/10 |
+| DuckDuckGo obecny w metadanych wyników | 10/10 | 10/10 |
+| Startpage obecny w metadanych wyników | 0/10 | 10/10 |
+| Raportowane unresponsive_engines | brak | brak |
+| RAM początkowa/końcowa próbka MiB | 81.76 / 89.66 | 31.2 / 50.87 |
+| CPU początkowa/końcowa próbka % | 0.00 / 0.10 | 0.69 / 0.00 |
+
+**Agregacja wszystkich trzech serii (30 prób na engine, 60 łącznie):**
+
+| Metryka | SearXNG | Degoog |
+|---|---:|---:|
+| Poprawne niepuste odpowiedzi | 30/30 | 30/30 |
+| Błędy/timeouty API | 0 | 0 |
+| Minimum s | 0.5296 | 0.5880 |
+| Mediana s | 0.61610 | 0.68685 |
+| Średnia s | 0.63099 | 0.7114667 |
+| P95 nearest-rank s | 0.7547 | 0.9601 |
+| Maksimum s | 0.7550 | 0.9790 |
+| Łączna liczba rekordów | 594 | 1077 |
+| Mediana liczby rekordów | 20 | 37 |
+| Bing / DuckDuckGo obecne | 30/30 / 30/30 | 30/30 / 30/30 |
+| Startpage obecny | 0/30 | 30/30 |
+| Raportowane unresponsive_engines | brak | brak |
+
+Obie metawyszukiwarki spełniły pomiarowe bramki transportu i czasu z 18.2 (>=29/30, P95 <=12 s). SearXNG szybszy w 25/30 par, Degoog w 5/30, bez remisów. Różnica median 70.75 ms. Degoog zwrócił o 81.31% więcej rekordów (1077 vs 594) i metadane wszystkich trzech źródeł; SearXNG w żadnej z 30 prób nie zwrócił rekordu z metadanymi Startpage, pomimo jego konfiguracji. Przyczyna nieustalona, brak raportu unresponsive_engines nie dowodzi pełnego sukcesu upstream. Nie jest to dowód większej trafności Degoog. Obserwacja 30/30 na engine nie dowodzi długookresowej dostępności ani SLA. RAM/CPU to próbki przed/po seriach, nie maksimum. Blind grading 0/1/2, MRR, Primary hit@3, Precision@3, aktualność i jakościowa bramka 24/30 nadal PENDING; nie odczytano top3 w tym odbiorze i nie przyznawano punktów. Przeprowadzić ocenę na zapisanych blind JSON, bez dodatkowych prób wyszukiwania i bez zmiany zbioru; nie przypisywać samej liczbie rekordów jakości. Nie wybierać dostawcy przed zakończeniem gradingu.
+
+**Dowody** w /srv/ai-data/platform/open-webui-native-v1/P4/search-benchmark/:
+- round-3-runtime.json: 1399 B, SHA256 48fbd6696553257da8543de6d19af492e5603f3180952dbec28347cfd5e9fdef.
+- results/round-3.jsonl: 448727 B, SHA256 4981a0a3d9f97c842b0f2ff475328c76992dcde87bb5c2b10d28365ba6bff5a0.
+- results/round-3-blind.json: 27088 B, SHA256 d9f792a92eee66f39fbd7a825717ea9edee214821e173e0f560abab5b698b358.
+- results/round-3-summary.json: 664 B, SHA256 e94192e18e8bbbb3b395a2a7d1b0e117a4298359a04cb823f9c960a58790cb36.
+
+ROUND3_COLLECTOR_EXIT=0, complete=true; zewnętrzna otoczka terminalowa ponownie zaraportowała exit1 po ROUND3_CONTAINERS_STOPPED, przyczyna niespójności nieustalona. Niezależnie potwierdzono kompletność 60 pomiarów, unikalne pary engine/QID w każdej serii, zachowane SHA256 wszystkich plików wynikowych serii 1/2, brak niezgodności query oraz cleanup. Końcowo 11:01:41 CET oba kontenery stopped, exit0, OOMKilled=false, restart=no, porty wolne; RM IDLE active=queued=0, blocked/recovery=false, WebUI HTTP200. Pięć konektorów, metadane config, group permissions i grants bez zmian; web.search.enable=false. Bez inferencji, dodatkowych embeddingów, zmian produkcyjnych, backupu, YubiKey i merge.
+
+Status P4.SEARCH.1 ALL_3_ROUNDS_TRANSPORT_PASS_60_OF_60; BLIND_GRADING_PENDING. Wszystkie zaplanowane serie zakończone. Następny etap: ocena jakości na zachowanych anonimowych wynikach według 18.2, potem porównanie i osobna decyzja operatora. P4.1 produkcyjna konfiguracja, test natywnych cytowań i uprawnienia nadal oczekują odbioru.
