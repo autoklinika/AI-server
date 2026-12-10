@@ -18,6 +18,7 @@ import time
 
 from backup import verify_target
 from common import atomic_text, file_sha256, git_head, machine_identity_hash, require
+import k3_openwebui as open_webui
 
 ERS_ROOT = Path("/srv/ai-data/knowledge/source-cache/EcuRepairService")
 HERMES_ROOT = Path("/srv/ai-data/hermes")
@@ -284,6 +285,9 @@ def create_backup(target_root: Path, tier: str, allow_local: bool) -> dict[str, 
     platform_archive = platform_stage / "config.tar.gz"
     create_tar(platform_archive, Path("/"), platform_sources, "rootfs")
     platform_rows = manifest_from_tar(platform_archive, "rootfs")
+    # Real daily/weekly/manual NAS sets inherit the encrypted WebUI scope.
+    # Local fixture mode must not copy live WebUI private data to a test target.
+    webui_meta = open_webui.make_bundle(platform_stage) if not allow_local and open_webui.installed() else None
 
     ers_snapshot = root / "ERS" / "snapshots" / tier / backup_id
     hermes_snapshot = root / "Hermes" / "snapshots" / tier / backup_id
@@ -360,6 +364,15 @@ def create_backup(target_root: Path, tier: str, allow_local: bool) -> dict[str, 
         "secrets_bundle_required_for_full_recovery": True,
     }
 
+    if webui_meta is not None:
+        platform_manifest["manifest_schema_version"] = 2
+        platform_manifest["open_webui"] = webui_meta
+        platform_manifest["source"] = {
+            **identity,
+            "k3_domains_sha256": file_sha256(Path(__file__)),
+            "k3_openwebui_sha256": file_sha256(Path(open_webui.__file__)),
+        }
+
     ers_manifest_dir = root / "ERS" / "manifests" / tier / backup_id
     hermes_manifest_dir = root / "Hermes" / "manifests" / tier / backup_id
     platform_manifest_dir = root / "Platform" / "manifests" / tier / backup_id
@@ -416,6 +429,11 @@ def load_verified_manifest(manifest_dir: Path) -> dict[str, object]:
     require(archive.is_file(), "snapshot archive missing")
     require(archive.stat().st_size == int(snapshot["bytes"]), "snapshot size mismatch")
     require(file_sha256(archive) == snapshot["sha256"], "snapshot checksum mismatch")
+    if manifest["domain"] == "PlatformConfig":
+        if int(manifest.get("manifest_schema_version", 1)) >= 2:
+            require("open_webui" in manifest, "encrypted WebUI scope missing")
+        if "open_webui" in manifest:
+            open_webui.verify_bundle(archive.parent, manifest["open_webui"])
     if manifest["domain"] == "Hermes":
         for name, meta in manifest["sqlite"].items():
             db = resolve_ref(manifest_dir, meta["path"])
@@ -442,6 +460,15 @@ def verify(manifest_dir: Path) -> dict[str, object]:
     }
     if manifest["domain"] == "Hermes":
         result["sqlite_databases"] = len(manifest["sqlite"])
+    if manifest["domain"] == "PlatformConfig" and "open_webui" in manifest:
+        meta = manifest["open_webui"]
+        result["open_webui"] = {
+            "status": "PASS", "ciphertext_verified": True,
+            "bundle_sha256": meta["bundle"]["sha256"],
+            "bundle_bytes": meta["bundle"]["bytes"],
+            "source_validation": meta["source_validation"],
+            "external_decrypt_required": True,
+        }
     return result
 
 
@@ -523,6 +550,13 @@ def restore_validate(
         "production_modified": False,
         "secrets_tested": False,
     }
+    if "open_webui" in manifests["PlatformConfig"]:
+        result["open_webui"] = {
+            "ciphertext_verified": True,
+            "source_validation": manifests["PlatformConfig"]["open_webui"]["source_validation"],
+            "external_decrypt_required": True,
+            "restore_decryption_tested": False,
+        }
     atomic_text(evidence / "result.json", json.dumps(result, indent=2, sort_keys=True) + "\n")
     atomic_text(evidence / "PASS", backup_id + "\n")
     return result
