@@ -299,3 +299,51 @@ needed and apply the recorded docker run recipe only on the recovery target.
 The offline drill does not start a second Degoog instance or prove live
 upstream availability. Re-audit this scope after any Degoog runtime/engine
 configuration change.
+
+### Open Terminal (P5.OT.3)
+
+The existing encrypted K3 Open WebUI payload covers both independent Docker
+workspaces under `/srv/ai-data/open-terminal/{admin,workshop}/workspace`,
+both private `terminal.env` files (0600), and native Machines configuration
+already in the consistent WebUI SQLite copy. The encrypted recovery manifest
+records the pinned official image digest, separate native Docker bridge/run
+recipes, and directory paths/modes (including empty directories). Recovery
+validates both key pairs locally without publishing values or their hashes,
+the exact administrator-only and Warsztat read ACLs, distinct keys, and
+all archived file digests. Old snapshots still validate their original scope.
+
+Before capture the existing K3 flow requires healthy utility power, idle RM,
+no active native shell/subprocess in either OT container, bounded ordinary
+workspace files, and the accepted Docker configuration. It briefly stops
+only the previously running OT containers, takes the consistent private
+copy, and restores exactly those previously running instances in a finally
+block with a health check, before validation and encryption. Other production
+services are not stopped. The idle check is a guard, not an atomic admission
+lock: avoid opening terminals/starting work while Stage K captures them.
+A busy or unsupported source fails the backup; never silently omit files.
+A hard kill/host failure during capture can leave an OT container stopped;
+check its state and manually start only the expected service if appropriate.
+No new services, timers, storage backend, or credential store.
+
+Backup admission cap: 1 GiB of logical regular-file bytes and 20,000
+files+directories per role. This is **not a live disk quota**. No live
+workspace file is automatically deleted; operators manage their own files.
+Symlinks, hardlinks, unreadable/special files, foreign ownership and
+unexpected scope are refused rather than silently skipped. Existing K5
+retention is inherited (30 daily, 12 weekly; manual copies managed separately).
+A cap/busy failure is reported by the existing K5 failure workflow.
+The intended recovery policy is native Docker `unless-stopped` (the pilot
+source may still have `no` before production durability acceptance).
+
+Use the existing hardware recovery drill:
+
+    python3 deploy/stage-k/k3_openwebui.py /mnt/AI_Platform/Platform/manifests/<tier>/<backup_id> --yubikey
+
+For real disaster recovery, restore each role only to its own recorded
+directory, owner corresponding to container UID/GID 1000, directory modes
+from the encrypted manifest and file modes from its file records.
+Recreate the distinct bridges and containers with the pinned recipe and
+private env files; never publish key values. Perform offline drill first;
+check health, native deny-all egress and role access before exposing either
+machine to users. The drill validates files/SQLite/Chroma/recipes and
+credential consistency; it does not boot a duplicate production instance.

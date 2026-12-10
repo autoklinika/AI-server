@@ -7,13 +7,14 @@ consistent copies are restricted to a private RAM-filesystem directory.
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
 import os
 import re
+import runpy
 from pathlib import Path, PurePosixPath
 import shutil
 import sqlite3
@@ -22,6 +23,7 @@ import subprocess
 import tarfile
 import tempfile
 import time
+import urllib.request
 
 from common import atomic_text, file_sha256, require
 from k3_recipients import yubikey_metadata
@@ -51,6 +53,18 @@ DEGOOG_REQUIRED = ("default-engines.json", "plugin-settings.json", "repos.json",
                    "server-settings.json", "settings-tokens.json")
 DEGOOG_ENGINES = {"degoog-org-official-extensions-" + name + "-engine"
                   for name in ("bing", "duckduckgo", "startpage")}
+OT_ROOT = Path("/srv/ai-data/open-terminal")
+OT_IMAGE = "ghcr.io/open-webui/open-terminal@sha256:371f9de22a06a5d3edef4a8b001d44d9c842cdf7417c6513f8be6ade097556b8"
+OT_ROLES = (("admin", "P5.OT.1", 18883, "p5-ot-admin"),
+            ("workshop", "P5.OT.2", 18884, "p5-ot-workshop"))
+# Backup admission bounds, NOT live disk quotas or automatic file deletion.
+OT_MAX_BYTES = 1024**3
+OT_MAX_ENTRIES = 20000
+OT_ENV = {"OPEN_TERMINAL_MULTI_USER": "false", "OPEN_TERMINAL_ALLOWED_DOMAINS": "",
+          "OPEN_TERMINAL_ENABLE_BROWSER": "false", "OPEN_TERMINAL_ENABLE_DESKTOP": "false",
+          "OPEN_TERMINAL_ENABLE_AGENTS": "false", "OPEN_TERMINAL_ENABLE_NOTEBOOKS": "false",
+          "OPEN_TERMINAL_BROWSER_NO_SANDBOX": "false",
+          "OPEN_TERMINAL_CORS_ALLOWED_ORIGINS": "https://ai-server.tail759e12.ts.net:10443"}
 CHROMA_SMOKE = r"""
 import json, math, sys
 import chromadb
@@ -283,6 +297,288 @@ def validate_degoog(tree: Path, manifest: dict, web: sqlite3.Connection) -> dict
             "disk_bus_excluded": True}
 
 
+def ot_inventory(rootfs: Path) -> tuple[list[Path], dict, dict]:
+    """Strict bounded inventory of both workspaces, including empty directories.
+
+    Private directory metadata belongs only to the encrypted recovery manifest.
+    The archived file data are restricted to ordinary files; do not silently
+    skip links, special files, cross-filesystem mounts or oversized workspaces.
+    """
+    base = rootfs / OT_ROOT.relative_to("/")
+    if not base.exists() and not base.is_symlink():
+        return [], {}, {}
+    require(base.is_dir() and not base.is_symlink(), "unsafe Open Terminal root")
+    require({p.name for p in base.iterdir()} == {r[0] for r in OT_ROLES},
+            "unexpected Open Terminal role directory")
+    live = rootfs == Path("/")
+    files, dirs, counts = [], {}, {}
+    for role, _, _, _ in OT_ROLES:
+        role_dir = base / role
+        ws = role_dir / "workspace"
+        env = role_dir / "terminal.env"
+        for d in (role_dir, ws):
+            st = d.lstat()
+            require(stat.S_ISDIR(st.st_mode), "unsafe Open Terminal directory")
+            if live:
+                require(st.st_uid == os.getuid() and stat.S_IMODE(st.st_mode) == 0o700,
+                        "unsafe Open Terminal private directory mode")
+        require({p.name for p in role_dir.iterdir()} == {"workspace", "terminal.env"},
+                "unclassified Open Terminal role state")
+        st = regular(env)
+        if live:
+            require(st.st_uid == os.getuid() and stat.S_IMODE(st.st_mode) == 0o600,
+                    "unsafe Open Terminal environment mode")
+        require(0 < st.st_size <= 1024 and st.st_nlink == 1, "invalid Open Terminal environment file")
+        files.append(env)
+        dev = ws.lstat().st_dev
+        dirs[role] = oct(stat.S_IMODE(role_dir.lstat().st_mode))
+        total, number, ndirs = 0, 0, 0
+        def walk_error(exc):
+            raise exc
+        for current, subdirs, names in os.walk(ws, followlinks=False, onerror=walk_error):
+            d = Path(current)
+            st = d.lstat()
+            require(stat.S_ISDIR(st.st_mode) and st.st_dev == dev, "unsafe Open Terminal workspace directory")
+            if live:
+                require(st.st_uid == os.getuid(), "Open Terminal directory ownership mismatch")
+            dirs[d.relative_to(base).as_posix()] = oct(stat.S_IMODE(st.st_mode))
+            ndirs += 1
+            require(ndirs + number <= OT_MAX_ENTRIES, "Open Terminal workspace entry limit exceeded")
+            for name in subdirs:
+                st = (d / name).lstat()
+                require(stat.S_ISDIR(st.st_mode) and st.st_dev == dev, "Open Terminal symlink or mount refused")
+            for name in names:
+                f = d / name
+                st = regular(f)
+                require(st.st_dev == dev and st.st_nlink == 1, "Open Terminal hardlink or mount refused")
+                if live:
+                    require(st.st_uid == os.getuid(), "Open Terminal file ownership mismatch")
+                total += st.st_size
+                number += 1
+                require(total <= OT_MAX_BYTES and ndirs + number <= OT_MAX_ENTRIES,
+                        "Open Terminal workspace backup limit exceeded")
+                files.append(f)
+        counts[role] = {"workspace_files": number, "workspace_bytes": total,
+                        "workspace_directories": ndirs}
+    return sorted(files), dict(sorted(dirs.items())), counts
+
+
+def ot_spec() -> dict:
+    """Desired native Docker recreation recipe. Keys stay in the role env files."""
+    instances = []
+    for role, scope, port, machine in OT_ROLES:
+        n = "ai-open-terminal-" + role
+        role_root = OT_ROOT / role
+        cmd = ["docker", "run", "-d", "--name", n, "--label", "ai-platform.scope=" + scope,
+               "--restart", "unless-stopped", "--network", n,
+               "--publish", f"127.0.0.1:{port}:8000", "--cpus", "2",
+               "--memory", "2g", "--memory-swap", "2g", "--pids-limit", "256",
+               "--cap-add", "NET_ADMIN", "--cap-drop", "NET_RAW",
+               "--log-opt", "max-size=10m", "--log-opt", "max-file=3",
+               "--mount", f"type=bind,source={role_root}/workspace,target=/home/user",
+               "--env-file", str(role_root / "terminal.env")]
+        for k, v in OT_ENV.items():
+            cmd.extend(["-e", k + "=" + v])
+        cmd.append(OT_IMAGE)
+        instances.append({"role": role, "machine_id": machine, "name": n, "port": port,
+                          "network_create": ["docker", "network", "create", "--driver", "bridge",
+                              "--label", "ai-platform.scope=" + scope, "--opt",
+                              "com.docker.network.bridge.host_binding_ipv4=127.0.0.1", n],
+                          "docker_run": cmd})
+    return {"image": OT_IMAGE, "instances": instances,
+            "workspace_backup_max_bytes_each": OT_MAX_BYTES, "workspace_max_entries_each": OT_MAX_ENTRIES,
+            "root_mode": "0o700", "workspace_mode": "0o700", "env_mode": "0o600",
+            "retention": "inherit Stage K daily/weekly; no automatic workspace deletion",
+            "restart_policy": "unless-stopped"}
+
+
+def ot_inspect(name: str, field: str):
+    return json.loads(subprocess.check_output(
+        ["docker", "inspect", "--format", "{{json " + field + "}}", name], text=True, timeout=15))
+
+
+def ot_recipe() -> dict:
+    """Confirm accepted Docker scope and allowlisted, non-secret environment."""
+    for role, scope, port, _ in OT_ROLES:
+        n = "ai-open-terminal-" + role
+        h = ot_inspect(n, ".HostConfig")
+        require(ot_inspect(n, ".Config.Image") == OT_IMAGE
+                and ot_inspect(n, ".Config.Labels").get("ai-platform.scope") == scope
+                and h["RestartPolicy"]["Name"] in ("no", "unless-stopped")
+                and h["Memory"] == h["MemorySwap"] == 2*1024**3 and h["NanoCpus"] == 2*10**9
+                and h["PidsLimit"] == 256 and h["NetworkMode"] == n
+                and h["CapAdd"] == ["CAP_NET_ADMIN"] and h["CapDrop"] == ["CAP_NET_RAW"]
+                and not h["Privileged"] and not h["Devices"] and not h["DeviceRequests"]
+                and not h["PidMode"] and h["IpcMode"] == "private" and not h["SecurityOpt"]
+                and h["LogConfig"] == {"Type": "json-file", "Config": {"max-file": "3", "max-size": "10m"}}
+                and h["PortBindings"] == {"8000/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(port)}]}
+                and ot_inspect(n, ".AppArmorProfile") == "docker-default",
+                "Open Terminal runtime differs from accepted recovery recipe")
+        mounts = ot_inspect(n, ".Mounts")
+        require(len(mounts) == 1 and mounts[0]["Type"] == "bind"
+                and mounts[0]["Source"] == str(OT_ROOT / role / "workspace")
+                and mounts[0]["Destination"] == "/home/user" and mounts[0]["RW"]
+                and mounts[0]["Propagation"] == "rprivate",
+                "unexpected Open Terminal bind mount")
+        # No secret-bearing Config.Env output. The template permits only OT_ENV keys.
+        conditions = " ".join('(eq (index $p 0) "' + k + '")' for k in OT_ENV)
+        fmt = '{{range .Config.Env}}{{ $p := split . "=" }}{{if or ' + conditions + '}}{{println .}}{{end}}{{end}}'
+        env = subprocess.check_output(["docker", "inspect", "--format", fmt, n],
+                                      text=True, timeout=15).splitlines()
+        require({v for v in env if v} == {k+"="+v for k,v in OT_ENV.items()},
+                "Open Terminal environment differs from accepted recipe")
+        fields = {"driver": ".Driver", "ipv6": ".EnableIPv6", "internal": ".Internal",
+                  "options": ".Options", "labels": ".Labels", "containers": ".Containers"}
+        fmt = "{" + ",".join(json.dumps(k)+":{{json "+v+"}}" for k,v in fields.items()) + "}"
+        network = json.loads(subprocess.check_output(
+            ["docker", "network", "inspect", "--format", fmt, n], text=True, timeout=15))
+        require(network["driver"] == "bridge" and not network["ipv6"] and not network["internal"]
+                and network["options"] == {"com.docker.network.bridge.host_binding_ipv4":"127.0.0.1"}
+                and network["labels"].get("ai-platform.scope") == scope
+                and all(c["Name"] == n for c in (network["containers"] or {}).values()),
+                "Open Terminal bridge scope differs")
+    return ot_spec()
+
+
+def ot_idle_gate() -> None:
+    u = runpy.run_path("/usr/local/lib/ai-ups-rm/coordinator.py")
+    require(u["classify"](u["nut_snapshot"]()) == "ON_LINE"
+            and not Path("/run/ai-ups-rm/power_failure").exists(), "Open Terminal backup UPS gate")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open("http://127.0.0.1:11435/health", timeout=5) as response:
+        h = json.load(response)
+    s = h["scheduler"]
+    require(h["resource_manager"]["state"] == "IDLE" and s["active_count"] == s["queued_count"] == 0
+            and not s["admission_blocked"] and not h["gpu_residency"]["recovery_required"]
+            and not h["maintenance"], "Open Terminal backup requires idle RM")
+    # Refuse to interrupt native shell sessions or subprocesses.
+    for role, _, _, _ in OT_ROLES:
+        n = "ai-open-terminal-" + role
+        if ot_inspect(n, ".State.Running"):
+            names = subprocess.check_output(["docker", "top", n, "-eo", "pid,comm"],
+                                            text=True, timeout=10).splitlines()[1:]
+            require(sorted(x.split(None, 1)[-1].strip() for x in names) == ["open-terminal", "sudo", "tini"],
+                    "Open Terminal busy; backup refused without stopping active shell/process")
+
+
+@contextmanager
+def ot_quiesced():
+    """Use native Docker stop/start; restore only previously running instances."""
+    if not OT_ROOT.exists() and not OT_ROOT.is_symlink():
+        yield
+        return
+    ot_inventory(Path("/"))  # Check the size and file types before downtime.
+    ot_recipe()
+    ot_idle_gate()
+    stopped = []
+    try:
+        for role, _, _, _ in OT_ROLES:
+            n = "ai-open-terminal-" + role
+            if ot_inspect(n, ".State.Running"):
+                # Recheck both scopes before each stop. Never stop another service.
+                ot_idle_gate()
+                stopped.append((n, role))
+                subprocess.run(["docker", "stop", "--timeout", "10", n], check=True,
+                               stdout=subprocess.DEVNULL, timeout=25)
+                require(not ot_inspect(n, ".State.Running"), "Open Terminal stop not confirmed")
+        require(all(not ot_inspect("ai-open-terminal-"+r, ".State.Running") for r,_,_,_ in OT_ROLES),
+                "Open Terminal source is not quiescent")
+        yield
+    finally:
+        failures = []
+        for n, role in stopped:
+            try:
+                if not ot_inspect(n, ".State.Running"):
+                    subprocess.run(["docker", "start", n], check=True,
+                                   stdout=subprocess.DEVNULL, timeout=30)
+                port = next(p for r,_,p,_ in OT_ROLES if r == role)
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                for attempt in range(15):
+                    try:
+                        with opener.open(f"http://127.0.0.1:{port}/health", timeout=2) as res:
+                            require(res.status == 200, "Open Terminal health")
+                        break
+                    except Exception:
+                        if attempt == 14:
+                            raise
+                        time.sleep(1)
+            except Exception:
+                failures.append(n)
+        require(not failures, "Open Terminal restart/health gate failed; check both native containers")
+
+
+def validate_ot(tree: Path, manifest: dict, web: sqlite3.Connection) -> dict | None:
+    """Offline validation of workspace, native ACL, recipe and credential pairs."""
+    base = tree / "rootfs" / OT_ROOT.relative_to("/")
+    record = manifest.get("open_terminal_integration")
+    if record is None:
+        require(not base.exists() and not base.is_symlink(), "unrecorded Open Terminal recovery scope")
+        return None  # Older snapshots keep their exact validation result.
+    require(isinstance(record, dict) and record.get("recipe") == ot_spec(),
+            "invalid Open Terminal recovery recipe")
+    dirs = record.get("directories")
+    require(isinstance(dirs, dict) and len(dirs) <= 2*(OT_MAX_ENTRIES+1),
+            "invalid Open Terminal directory manifest")
+    # The existing archive format contains regular files only. Recreate empty
+    # directories in the private recovery tree; original modes are metadata.
+    for rel, mode in sorted(dirs.items()):
+        path = PurePosixPath(rel)
+        require(not path.is_absolute() and ".." not in path.parts and path.as_posix() == rel
+                and bool(path.parts) and path.parts[0] in {r[0] for r in OT_ROLES}
+                and (len(path.parts) == 1 or path.parts[1] == "workspace")
+                and re.fullmatch(r"0o[0-7]{1,4}", mode) is not None
+                and 0 <= int(mode, 8) <= 0o7777, "unsafe Open Terminal directory metadata")
+        target = base / path
+        require(not target.is_symlink(), "unsafe Open Terminal recovery directory")
+        target.mkdir(parents=True, exist_ok=True)
+    for role, _, _, _ in OT_ROLES:
+        require(dirs.get(role) == dirs.get(role+"/workspace") == "0o700",
+                "invalid private Open Terminal directory mode")
+    files, found_dirs, counts = ot_inventory(tree / "rootfs")
+    require(set(found_dirs) == set(dirs) and bool(files), "Open Terminal recovery directory set mismatch")
+    rows = {r["path"]:r for r in manifest["files"]}
+    require(all(p.relative_to(tree).as_posix() in rows for p in files),
+            "Open Terminal files missing from manifest")
+    def cfg(key):
+        row = web.execute("select value from config where key=?", (key,)).fetchone()
+        return json.loads(row[0]) if row else None
+    machines = cfg("machines.connections")
+    require(isinstance(machines,list) and len(machines)==2, "Open Terminal native machine count mismatch")
+    group = web.execute('select id from "group" where name=?', ("Warsztat",)).fetchall()
+    require(len(group)==1, "Open Terminal recovery group missing")
+    keys = []
+    for role, _, port, machine in OT_ROLES:
+        env = base / role / "terminal.env"
+        require(rows[env.relative_to(tree).as_posix()]["mode"] == "0o600", "invalid Open Terminal recovery env mode")
+        # Read the key only to compare inside this private validation process.
+        lines = env.read_text().splitlines()
+        require(len(lines)==1 and lines[0].startswith("OPEN_TERMINAL_API_KEY="),
+                "invalid Open Terminal recovery environment")
+        key = lines[0].partition("=")[2]
+        require(len(key)>=48, "invalid Open Terminal recovery key")
+        keys.append(key)
+        grants = [] if role=="admin" else [{"principal_type":"group","principal_id":group[0][0],"permission":"read"}]
+        matching = [m for m in machines if m.get("id")==machine]
+        require(len(matching)==1, "Open Terminal recovery machine absent")
+        m=matching[0]
+        expected={"id":machine,"name":"Open Terminal - "+("Administrator" if role=="admin" else "Warsztat"),
+                  "enabled":True,"url":f"http://127.0.0.1:{port}","path":"/openapi.json",
+                  "auth_type":"bearer","forward_cookies":False,"server_type":"terminal",
+                  "config":{"chat_uploads":"filesystem","working_directory_context":True,
+                            "user_shell_tools":"auto","access_grants":grants}}
+        require({k:v for k,v in m.items() if k!="key"}==expected,
+                "Open Terminal native configuration or ACL mismatch")
+        require(hmac.compare_digest(str(m.get("key") or ""),key), "Open Terminal credential pair mismatch")
+    require(not hmac.compare_digest(*keys), "Open Terminal keys are not distinct")
+    require(cfg("code_interpreter.enable") is False and cfg("code_execution.enable") is False,
+            "unexpected legacy interpreter configuration")
+    return {"status":"PASS","recipe_validated":True,"image":OT_IMAGE,
+            "credential_pairs_match":True,"distinct_keys":True,"native_acl_validated":True,
+            "workspace":counts,"workspace_backup_max_bytes_each":OT_MAX_BYTES,
+            "workspace_max_entries_each":OT_MAX_ENTRIES,"recovery_restart_policy":"unless-stopped",
+            "environment_in_encrypted_bundle":True}
+
+
 def sources() -> list[Path]:
     files = [ROOT / f for f in (*FIXED, *DBS)]
     for name in REQUIRED_TREES:
@@ -307,7 +603,7 @@ def sources() -> list[Path]:
         st = regular(ROOT / name)
         require(stat.S_IMODE(st.st_mode) == 0o600 and st.st_uid == os.getuid(),
                 "unsafe WebUI private source permissions")
-    return sorted(set(files + magazyn_sources(Path("/")) + degoog_sources(Path("/"))))
+    return sorted(set(files + magazyn_sources(Path("/")) + degoog_sources(Path("/")) + ot_inventory(Path("/"))[0]))
 
 
 def fingerprint(paths: list[Path]) -> dict[str, tuple[int, ...]]:
@@ -359,8 +655,15 @@ def selected_env(file: Path) -> dict[str, str]:
 
 
 def capture(tree: Path) -> dict:
+    with ot_quiesced():
+        return capture_quiesced(tree)
+
+
+def capture_quiesced(tree: Path) -> dict:
     paths = sources()
     recipe = degoog_recipe() if DEGOOG_ENV in paths else None
+    ot_files, ot_dirs, ot_counts = ot_inventory(Path("/"))
+    ot = {"recipe": ot_recipe(), "directories": ot_dirs} if ot_files else None
     versions = fingerprint(paths)
     need = sum(p.stat().st_size for p in paths)
     require(shutil.disk_usage(RAM_ROOT).free > need * 2 + 64 * 1024**2, "insufficient private staging space")
@@ -380,6 +683,12 @@ def capture(tree: Path) -> dict:
                 shutil.copy2(p, target, follow_symlinks=False)
         if sources() != paths or fingerprint(paths) != versions or (recipe is not None and degoog_recipe() != recipe):
             raise SnapshotChanged("durable file set changed during capture")
+        if ot is not None:
+            current_files, current_dirs, current_counts = ot_inventory(Path("/"))
+            if current_files != ot_files or current_dirs != ot_dirs or current_counts != ot_counts or ot_recipe() != ot["recipe"]:
+                raise SnapshotChanged("Open Terminal workspace changed during capture")
+            require(all(not ot_inspect("ai-open-terminal-"+r, ".State.Running") for r,_,_,_ in OT_ROLES),
+                    "Open Terminal restarted during capture")
         for c, version in connections.values():
             if c.execute("PRAGMA data_version").fetchone()[0] != version:
                 raise SnapshotChanged("SQLite source changed during capture")
@@ -400,7 +709,8 @@ def capture(tree: Path) -> dict:
                           "sha256": file_sha256(f), "mode": oct(stat.S_IMODE(st.st_mode))})
     manifest = {"schema": 1, "created_at": datetime.now(timezone.utc).isoformat(),
                 "webui_root": str(ROOT), "files": items,
-                "magazyn_integration": MAG_VERIFIER in paths, "degoog_integration": recipe}
+                "magazyn_integration": MAG_VERIFIER in paths, "degoog_integration": recipe,
+                "open_terminal_integration": ot}
     (tree / "recovery.json").write_text(json.dumps(manifest, sort_keys=True) + "\n")
     return manifest
 
@@ -503,6 +813,7 @@ def validate_tree(tree: Path, *, native_chroma: bool = True) -> dict:
         web, chroma = dbs
         magazyn = validate_magazyn(tree, manifest, web)
         degoog = validate_degoog(tree, manifest, web)
+        ot = validate_ot(tree, manifest, web)
         roles = dict(web.execute("select role,count(*) from user group by role"))
         counts = {t: web.execute('select count(*) from "' + t + '"').fetchone()[0]
                   for t in ("chat", "chat_message", "group", "group_member", "access_grant", "model", "file")}
@@ -544,6 +855,7 @@ def validate_tree(tree: Path, *, native_chroma: bool = True) -> dict:
                     "native restored Chroma collection/query mismatch")
     return {**({"magazyn_integration": magazyn} if magazyn is not None else {}),
             **({"degoog_integration": degoog} if degoog is not None else {}),
+            **({"open_terminal_integration": ot} if ot is not None else {}),
             "status": "PASS", "file_count": len(rows), "source_bytes": sum(r["bytes"] for r in rows),
             "sqlite_integrity": {"webui": "ok", "chroma": "ok"}, "roles": roles,
             "table_counts": counts, "uploads": uploads, "indexed_uploads": indexed,
