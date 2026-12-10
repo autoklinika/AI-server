@@ -278,3 +278,24 @@ podmianą istniejącej bazy zatrzymać Open WebUI i wykonać osobny rollback bac
 Dopiero po tym uruchomić usługę i wykonać health, login obu ról, odczyt własnej
 rozmowy, RAG i test ACL. Odtworzenie całego hosta nadal wymaga istniejącego
 systemu Stage K, runtime AI Platform, modeli i zgodnej infrastruktury.
+
+### Degoog (P4.1)
+
+Existing daily/weekly/manual K3 encrypted Open WebUI payload also includes
+`/srv/ai-data/degoog/degoog.env` (0600) and all durable regular files under
+`/srv/ai-data/degoog/data`. The transient `data/bus` directory is excluded.
+No second backup service, timer, recipient set or plaintext archive is used.
+The encrypted recovery manifest records the pinned Docker image and accepted
+loopback-only docker run arguments; source capture verifies the live recipe,
+and offline recovery verifies the file hashes, private env mode, native
+SearXNG compatibility and WebUI configuration, without publishing secrets.
+Legacy snapshots remain verifiable but do not cover Degoog.
+
+Use the existing `k3_openwebui.py <platform_manifest> --yubikey` recovery drill.
+For an actual disaster recovery (not performed by the drill), restore the
+verified files with the recorded owner/modes; Degoog root and data directory
+must be 0700, env 0600. Recreate empty data/bus and data/themes directories as
+needed and apply the recorded docker run recipe only on the recovery target.
+The offline drill does not start a second Degoog instance or prove live
+upstream availability. Re-audit this scope after any Degoog runtime/engine
+configuration change.

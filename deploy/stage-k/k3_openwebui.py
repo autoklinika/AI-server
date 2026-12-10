@@ -44,6 +44,13 @@ MAG_UNIT = UNIT.parent / "magazyn-webgui.service"
 MAG_DROP = MAG_UNIT.parent / (MAG_UNIT.name + ".d") / "zz-openwebui-read.conf"
 MAG_VERIFIER = MAG_ROOT / "private/openwebui-read.env"
 MAG_ID = "magazyn-read-pilot"
+DEGOOG_ROOT = Path("/srv/ai-data/degoog")
+DEGOOG_ENV = DEGOOG_ROOT / "degoog.env"
+DEGOOG_DATA = DEGOOG_ROOT / "data"
+DEGOOG_REQUIRED = ("default-engines.json", "plugin-settings.json", "repos.json",
+                   "server-settings.json", "settings-tokens.json")
+DEGOOG_ENGINES = {"degoog-org-official-extensions-" + name + "-engine"
+                  for name in ("bing", "duckduckgo", "startpage")}
 CHROMA_SMOKE = r"""
 import json, math, sys
 import chromadb
@@ -141,6 +148,141 @@ def magazyn_sources(rootfs: Path) -> list[Path]:
     return sorted(set(files))
 
 
+def degoog_sources(rootfs: Path) -> list[Path]:
+    """Degoog durable state in the existing encrypted bundle; disk bus is transient."""
+    base = rootfs / DEGOOG_ROOT.relative_to("/")
+    if not base.exists() and not base.is_symlink():
+        return []
+    env, data = base / "degoog.env", base / "data"
+    require(base.is_dir() and not base.is_symlink() and data.is_dir()
+            and not data.is_symlink(), "partial or unsafe Degoog installation")
+    st = regular(env)
+    require(st.st_size > 0, "empty Degoog environment")
+    if rootfs == Path("/"):
+        for path, mode in ((base, 0o700), (data, 0o700), (env, 0o600)):
+            info = path.lstat()
+            require(info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == mode,
+                    "unsafe Degoog private source permissions")
+    for name in DEGOOG_REQUIRED:
+        regular(data / name)
+    for name in ("engines", "favicon", "store"):
+        require((data / name).is_dir() and not (data / name).is_symlink(),
+                "required Degoog extension directory missing")
+    files = [env]
+    for path in sorted(data.iterdir()):
+        require(not path.is_symlink(), "Degoog symlink refused")
+        if path.name == "bus":
+            require(path.is_dir(), "invalid Degoog transient disk bus")
+        elif path.is_dir():
+            files += walk(path)
+        else:
+            regular(path)
+            files.append(path)
+    return sorted(files)
+
+
+def degoog_spec(image: str) -> dict:
+    require(re.fullmatch(r"ghcr[.]io/degoog-org/degoog@sha256:[0-9a-f]{64}", image)
+            is not None, "Degoog image must be pinned to a digest")
+    return {"image": image, "root_mode": "0o700", "data_mode": "0o700",
+            "excluded": ["data/bus"], "recreate_directories": ["data/bus", "data/themes"],
+            "docker_run": ["docker", "run", "-d", "--name", "ai-degoog",
+                "--label", "ai-platform.scope=P4.1", "--restart", "unless-stopped",
+                "--memory", "2g", "--cpus", "2", "--pids-limit", "256",
+                "--cap-drop", "NET_RAW", "--security-opt", "no-new-privileges:true",
+                "--publish", "127.0.0.1:18882:4444",
+                "--mount", "type=bind,source=" + str(DEGOOG_DATA) + ",target=/app/data",
+                "--env-file", str(DEGOOG_ENV),
+                "-e", "DEGOOG_WIZARD=false", "-e", "DEGOOG_CACHE_TTL_MS=1",
+                "-e", "DEGOOG_CACHE_SHORT_TTL_MS=1", image]}
+
+
+def degoog_recipe() -> dict:
+    # Inspect only the non-secret deployment parameters, not Config.Env.
+    fields = {"image": ".Config.Image", "restart": ".HostConfig.RestartPolicy.Name",
+              "memory": ".HostConfig.Memory", "cpus": ".HostConfig.NanoCpus",
+              "pids": ".HostConfig.PidsLimit", "cap_drop": ".HostConfig.CapDrop",
+              "security": ".HostConfig.SecurityOpt", "network": ".HostConfig.NetworkMode",
+              "privileged": ".HostConfig.Privileged", "devices": ".HostConfig.Devices",
+              "device_requests": ".HostConfig.DeviceRequests", "cap_add": ".HostConfig.CapAdd",
+              "ports": ".HostConfig.PortBindings", "mounts": ".Mounts",
+              "scope": '(index .Config.Labels "ai-platform.scope")'}
+    fmt = "{" + ",".join(json.dumps(k) + ":{{json " + v + "}}" for k, v in fields.items()) + "}"
+    info = json.loads(subprocess.check_output(
+        ["docker", "inspect", "--format", fmt, "ai-degoog"], text=True, timeout=15))
+    require(info["restart"] == "unless-stopped" and info["memory"] == 2*1024**3
+            and info["cpus"] == 2000000000 and info["pids"] == 256
+            and info["cap_drop"] == ["CAP_NET_RAW"] and info["security"] == ["no-new-privileges:true"]
+            and info["network"] == "bridge" and not info["privileged"] and not info["devices"]
+            and not info["device_requests"] and not info["cap_add"] and info["scope"] == "P4.1"
+            and info["ports"] == {"4444/tcp": [{"HostIp": "127.0.0.1", "HostPort": "18882"}]},
+            "Degoog runtime differs from accepted recovery recipe")
+    mounts = info["mounts"]
+    require(len(mounts) == 1 and mounts[0]["Type"] == "bind"
+            and mounts[0]["Source"] == str(DEGOOG_DATA) and mounts[0]["Destination"] == "/app/data"
+            and mounts[0]["RW"], "unexpected Degoog mount")
+    # Go template emits only these three approved non-secret variables.
+    env_fmt = '{{range .Config.Env}}{{ $p := split . "=" }}{{if or (eq (index $p 0) "DEGOOG_WIZARD") (eq (index $p 0) "DEGOOG_CACHE_TTL_MS") (eq (index $p 0) "DEGOOG_CACHE_SHORT_TTL_MS")}}{{println .}}{{end}}{{end}}'
+    safe_env = subprocess.check_output(["docker", "inspect", "--format", env_fmt, "ai-degoog"],
+                                       text=True, timeout=15).splitlines()
+    require({x for x in safe_env if x} == {"DEGOOG_WIZARD=false", "DEGOOG_CACHE_TTL_MS=1",
+                                           "DEGOOG_CACHE_SHORT_TTL_MS=1"},
+            "Degoog environment differs from accepted recovery recipe")
+    return degoog_spec(info["image"])
+
+
+def validate_degoog(tree: Path, manifest: dict, web: sqlite3.Connection) -> dict | None:
+    if "degoog_integration" not in manifest:
+        return None  # Preserve older snapshot validation results.
+    files = degoog_sources(tree / "rootfs")
+    recipe = manifest["degoog_integration"]
+    if recipe is None:
+        require(not files, "unrecorded Degoog recovery scope")
+        return None
+    require(bool(files) and isinstance(recipe, dict) and isinstance(recipe.get("image"), str)
+            and recipe == degoog_spec(recipe["image"]), "invalid Degoog recovery scope or recipe")
+    rows = {r["path"]: r for r in manifest["files"]}
+    env_rel = (Path("rootfs") / DEGOOG_ENV.relative_to("/")).as_posix()
+    require(env_rel in rows and rows[env_rel]["mode"] == "0o600",
+            "unsafe Degoog recovery environment mode")
+    env = tree / env_rel
+    env_rows = [line.partition("=") for line in env.read_text().splitlines()
+                if line.strip() and not line.lstrip().startswith("#")]
+    require(len(env_rows) == 1 and env_rows[0][0] == "DEGOOG_SETTINGS_PASSWORDS"
+            and bool(env_rows[0][1] and env_rows[0][2].strip()),
+            "invalid Degoog recovery environment")
+    require(all(p.relative_to(tree).as_posix() in rows for p in files),
+            "Degoog recovery file missing from manifest")
+    data = tree / "rootfs" / DEGOOG_DATA.relative_to("/")
+    settings = json.loads((data / "server-settings.json").read_text())["settings"]
+    engines = json.loads((data / "default-engines.json").read_text())
+    require(set(engines) == DEGOOG_ENGINES and all(v is True for v in engines.values()),
+            "unexpected Degoog default engines")
+    for name in DEGOOG_REQUIRED:
+        require(isinstance(json.loads((data / name).read_text()), dict),
+                "invalid Degoog recovery JSON")
+    require(settings.get("searxApiEnabled") is True
+            and settings.get("streamingAutoRetry") is False,
+            "Degoog native compatibility or retry configuration changed")
+    def cfg(key):
+        row = web.execute("select value from config where key=?", (key,)).fetchone()
+        return json.loads(row[0]) if row else None
+    require(cfg("web.search.engine") == "searxng"
+            and cfg("web.search.searxng_query_url") == "http://127.0.0.1:18882/api/search",
+            "WebUI and Degoog recovery configuration mismatch")
+    group = web.execute('select permissions from "group" where name=?', ("Warsztat",)).fetchone()
+    group_permissions = json.loads(group[0] or "{}") if group else None
+    permission_digest = (hashlib.sha256(json.dumps(group_permissions, sort_keys=True,
+        separators=(",", ":"), ensure_ascii=False).encode()).hexdigest() if group else None)
+    return {"status": "PASS", "files": len(files), "image": recipe["image"],
+            "workshop_permission_sha256": permission_digest,
+            "environment_in_encrypted_bundle": True, "recipe_validated": True,
+            "searx_api_enabled": True, "auto_retry": False,
+            "default_engines": sorted(DEGOOG_ENGINES), "webui_search_enabled": cfg("web.search.enable"),
+            "webui_confirmation_enabled": cfg("web.search.confirmation.enable"),
+            "disk_bus_excluded": True}
+
+
 def sources() -> list[Path]:
     files = [ROOT / f for f in (*FIXED, *DBS)]
     for name in REQUIRED_TREES:
@@ -165,7 +307,7 @@ def sources() -> list[Path]:
         st = regular(ROOT / name)
         require(stat.S_IMODE(st.st_mode) == 0o600 and st.st_uid == os.getuid(),
                 "unsafe WebUI private source permissions")
-    return sorted(set(files + magazyn_sources(Path("/"))))
+    return sorted(set(files + magazyn_sources(Path("/")) + degoog_sources(Path("/"))))
 
 
 def fingerprint(paths: list[Path]) -> dict[str, tuple[int, ...]]:
@@ -218,6 +360,7 @@ def selected_env(file: Path) -> dict[str, str]:
 
 def capture(tree: Path) -> dict:
     paths = sources()
+    recipe = degoog_recipe() if DEGOOG_ENV in paths else None
     versions = fingerprint(paths)
     need = sum(p.stat().st_size for p in paths)
     require(shutil.disk_usage(RAM_ROOT).free > need * 2 + 64 * 1024**2, "insufficient private staging space")
@@ -235,7 +378,7 @@ def capture(tree: Path) -> dict:
                 sqlite_copy(connections[p][0], target)
             else:
                 shutil.copy2(p, target, follow_symlinks=False)
-        if sources() != paths or fingerprint(paths) != versions:
+        if sources() != paths or fingerprint(paths) != versions or (recipe is not None and degoog_recipe() != recipe):
             raise SnapshotChanged("durable file set changed during capture")
         for c, version in connections.values():
             if c.execute("PRAGMA data_version").fetchone()[0] != version:
@@ -257,7 +400,7 @@ def capture(tree: Path) -> dict:
                           "sha256": file_sha256(f), "mode": oct(stat.S_IMODE(st.st_mode))})
     manifest = {"schema": 1, "created_at": datetime.now(timezone.utc).isoformat(),
                 "webui_root": str(ROOT), "files": items,
-                "magazyn_integration": MAG_VERIFIER in paths}
+                "magazyn_integration": MAG_VERIFIER in paths, "degoog_integration": recipe}
     (tree / "recovery.json").write_text(json.dumps(manifest, sort_keys=True) + "\n")
     return manifest
 
@@ -359,6 +502,7 @@ def validate_tree(tree: Path, *, native_chroma: bool = True) -> dict:
             dbs.append(db)
         web, chroma = dbs
         magazyn = validate_magazyn(tree, manifest, web)
+        degoog = validate_degoog(tree, manifest, web)
         roles = dict(web.execute("select role,count(*) from user group by role"))
         counts = {t: web.execute('select count(*) from "' + t + '"').fetchone()[0]
                   for t in ("chat", "chat_message", "group", "group_member", "access_grant", "model", "file")}
@@ -399,6 +543,7 @@ def validate_tree(tree: Path, *, native_chroma: bool = True) -> dict:
             require(smoke["collections"] == collections and smoke["query_pass"] == smoke["nonempty_collections"],
                     "native restored Chroma collection/query mismatch")
     return {**({"magazyn_integration": magazyn} if magazyn is not None else {}),
+            **({"degoog_integration": degoog} if degoog is not None else {}),
             "status": "PASS", "file_count": len(rows), "source_bytes": sum(r["bytes"] for r in rows),
             "sqlite_integrity": {"webui": "ok", "chroma": "ok"}, "roles": roles,
             "table_counts": counts, "uploads": uploads, "indexed_uploads": indexed,
