@@ -1,7 +1,7 @@
 # AI Platform — Open WebUI Native V1
 
-**ROADMAP V0.80 | 2026-12-10**  
-**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; CRT.1 ADMIN_READ_CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.OCR.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; OCR.1 NATIVE_IMAGE_RM_PASS_TRANSCRIPTION_FAIL; porównanie Qwen3-VL: RM_PASS_TRANSCRIPTION_FAIL; pomocniczy odczyt obrazów Qwen4 ACCEPTED_WITH_LIMITATIONS, dokładny OCR DEFERRED_BY_OPERATOR; P2.ADM.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; ADM.1 CONFIG_AND_NATIVE_READ_PASS_WITH_DOCUMENTED_LIMITATIONS; ADM.2 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.VIS.0 STATIC_AUDIT_COMPLETE_LIVE_BLOCKED; VIS-1 DEFERRED_BY_OPERATOR (do odpowiedniego etapu Vision Core i potwierdzenia kontraktu odczytowego); P3.0 NATIVE_AUDIT_PASS_PLAN_READY; P3.1 EXTENDED_NATIVE_PILOT_CANCELLED_BY_OPERATOR; P3 NATIVE_CONFIG_ACCEPTED_WITH_LIMITATIONS; P4.0 AUDIT_PASS; P4.SEARCH.1 SETUP_REPAIRED_PAIRED_SMOKE_PASS; REVISED_BENCHMARK_PENDING.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
+**ROADMAP V0.81 | 2026-12-10**  
+**Status: P1/P2 PASS; P2.KS i P2.ERS (odczyt) CLOSED/PASS_WITH_ACCEPTED_LIMITATIONS; KS.2 DEFERRED; aktualna konfiguracja obu konektorów Stage K BACKUP/RESTORE PASS; P2.MAG.0 AUDIT_PASS_PLAN_READY; MAG.1A IMPLEMENTATION_PASS_NOT_DEPLOYED; MAG.1B CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; MAG.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.CRT.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; CRT.1 ADMIN_READ_CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.2 CLOSED/PASS_WITH_DOCUMENTED_LIMITATIONS; CRT.3 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.OCR.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; OCR.1 NATIVE_IMAGE_RM_PASS_TRANSCRIPTION_FAIL; porównanie Qwen3-VL: RM_PASS_TRANSCRIPTION_FAIL; pomocniczy odczyt obrazów Qwen4 ACCEPTED_WITH_LIMITATIONS, dokładny OCR DEFERRED_BY_OPERATOR; P2.ADM.0 AUDIT_PASS_DRAFT_NOT_DEPLOYED; ADM.1 CONFIG_AND_NATIVE_READ_PASS_WITH_DOCUMENTED_LIMITATIONS; ADM.2 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED do 2026-12-10; P2.VIS.0 STATIC_AUDIT_COMPLETE_LIVE_BLOCKED; VIS-1 DEFERRED_BY_OPERATOR (do odpowiedniego etapu Vision Core i potwierdzenia kontraktu odczytowego); P3.0 NATIVE_AUDIT_PASS_PLAN_READY; P3.1 EXTENDED_NATIVE_PILOT_CANCELLED_BY_OPERATOR; P3 NATIVE_CONFIG_ACCEPTED_WITH_LIMITATIONS; P4.0 AUDIT_PASS; P4.SEARCH.1 ROUND_1_TRANSPORT_PASS_20_OF_20; ROUNDS_2_3_AND_BLIND_GRADING_PENDING.** Operator zaakceptował kierunek: Open WebUI jako główny interfejs AI Platform i rzeczywisty asystent warsztatowy, z integracją siedmiu wybranych obszarów: Knowledge Service, ECU Repair Service (ERS), Magazyn, CRT, OCR, Platform API i Vision. Zapis decyzji nie jest zgodą na wdrożenie ani zmianę produkcji.
 
 ## 1. Cel i niezmienniki
 
@@ -166,7 +166,7 @@ Open WebUI koordynuje rozmowę i wywołania narzędzi; każda usługa pozostaje 
 | P2.ADM | Platform API — ADM-1, administracyjny odczyt | ADM.1 CONFIG_AND_NATIVE_READ_PASS_WITH_DOCUMENTED_LIMITATIONS; ADM.2 BACKUP_PASS_HARDWARE_RESTORE_DEFERRED |
 | P2.VIS | Vision — VIS-1, odczyt wyników po osobnym audycie i odbiorze | VIS.0 STATIC_AUDIT_COMPLETE_LIVE_BLOCKED; VIS-1 DEFERRED_BY_OPERATOR, NOT_DEPLOYED |
 | P3 | Pamięć, foldery, notatki, instrukcje projektowe | P3.0 AUDIT_PASS; P3.1 EXTENDED_NATIVE_PILOT_CANCELLED_BY_OPERATOR; NATIVE_CONFIG_ACCEPTED_WITH_LIMITATIONS |
-| P4 | Web Search i cytowania, prywatność zapytań | P4.0 AUDIT_PASS; P4.SEARCH.1 SETUP_REPAIRED_PAIRED_SMOKE_PASS; REVISED_BENCHMARK_PENDING |
+| P4 | Web Search i cytowania, prywatność zapytań | P4.0 AUDIT_PASS; P4.SEARCH.1 ROUND_1_TRANSPORT_PASS_20_OF_20; ROUNDS_2_3_AND_BLIND_GRADING_PENDING |
 | P5 | Natywny interpreter kodu, wykresy/artefakty, bez zbędnych usług | Do ustalenia |
 | P6 | Asystenci specjalistyczni: ECU Expert jako priorytet, następnie AI Platform Administrator i funkcje Vision po odbiorze; bez integracji WVC | Do ustalenia |
 | P7 | OpenAPI/MCP, ERS-2/3, ewentualne MAG-2, CRT-2 i VIS-2 w osobnych kontrolowanych podetapach | Do ustalenia |
@@ -1332,3 +1332,53 @@ Degoog: trzy oficjalne silniki zainstalowane normalnie przez uwierzytelniony /ap
 **Stan końcowy 08:37 Europe/Warsaw:** oba testowe kontenery zatrzymane exit0, porty 18881/18882 wolne; restart=no. Testowe pliki i przypięte obrazy zachowane do benchmarku, nie uruchamiają się przy starcie. Kontrola odczytowa: digest 5 konektorów, metadanych config, group permission i grant identyczne z 18.1/18.3, web.search.enable=false; RM IDLE active=queued=0, blocked/recovery=false; WebUI HTTP200. Nie uruchomiono Qwen4/embeddingów, nie zmieniono produkcji, nie wykonano backupu ani operacji YubiKey.
 
 Status P4.SEARCH.1 SETUP_REPAIRED_PAIRED_SMOKE_PASS; REVISED_BENCHMARK_PENDING. Zrewidowany protokół do zatwierdzenia: w obu metawyszukiwarkach zamrozić Bing, DuckDuckGo, Startpage z dokładnymi wersjami i ustawieniami powyżej, kolektor V2; pozostały korpus Q01–Q10, trzy serie, kolejność par, 60 logicznych zapytań, progi jakości/niezawodności/czasu, zasady bezpieczeństwa i rejestrowanie błędów bez zmian z 18.2. Przed każdą serią potwierdzić preflight, wersje i konfigurację, odnotować aktywne/nieobecne upstream, zachować wszystkie dowody. Nie wykorzystywać wyniku smoke do punktacji ani optymalizacji zestawu pod poszczególne query. Po 3 seriach przeprowadzić grading i decyzję; jeśli bramka nie przejdzie, nie aktywować usługi produkcyjnej. P4.1, natywne cytowania i ACL nadal oczekują odrębnego odbioru. Bez merge.
+
+### 18.5 P4.SEARCH.1 — seria pomiarowa 1/3 (2026-12-10)
+
+Operator zatwierdził zrewidowany benchmark V0.80 i wykonanie pierwszej serii. Bez wdrożenia produkcyjnego, bez dalszych automatycznych serii. Korpus, kolejność par, 4 s pauzy, timeout 25 s, bramki i kryteria oceny z 18.2 pozostają bez zmian. Wyłącznie kolektor V2 9ed9c12075bd93145b43533d61fadff44fe72e98cf77e0664f227fe5215608c8. Wyłącznie źródła Bing, DuckDuckGo i Startpage, konfiguracja z 18.4.
+
+**Preflight:** 08:53 Europe/Warsaw: selftest PASS, RAM >=8 GiB dostępne, porty 18881/18882 wolne, konfiguracja produkcji i ACL zgodne z 18.4, UPS OL, RM IDLE bez kolejki/blokady/recovery/maintenance. Oba zatrzymane kontenery: zgodne digest obrazów, scope, loopback-only, restart=no, 2 CPU/2 GiB, bez privileged/host network/GPU, wyłącznie testowe mounty. Początkowa próba odczytu settings.yml z hosta nie powiodła się z powodu uprawnień pliku; odczyt przez docker cp (bez zmiany uprawnień) potwierdził SHA256 5e972dcfcd1db608c50fa1c41aa1c623d07a622511d3cfd21146223c9351ff80. Repo Degoog HEAD a429a95f3eeda0b40d640fe07fc7796f8ceec9ff; zainstalowane Bing 1.1.0, DuckDuckGo 1.2.0, Startpage 1.4.2, native auth ochrony settings włączony, searxApiEnabled=true, streamingAutoRetry=false, indexer=false, apiKeySearchEnabled=false, honeypot=true, default-engines dokładnie trzy ID. Każdy engine fetch, score=1, disabled=false; safeSearch moderate dla Bing/DDG, on dla Startpage. Bez aktualizacji silników, proxy i dodatkowych transportów. Brak świadomego ogrzewania cache; nowe uruchomienie obu kontenerów, cache Degoog TTL=1 ms z 18.4. Niezależny odczyt publicznego GitHub REST releases/latest dla Q10 o 07:54:14 UTC zwrócił tag v1.1.1, published_at 2026-12-04T08:21:49Z, prerelease=false, URL https://github.com/ggml-org/llama.cpp/releases/tag/v1.1.1. Zachować jako rzeczywisty zapis API z momentu serii, do niezależnego sprawdzenia podczas gradingu; nie utożsamiać samego zwróconego URL z udowodnioną aktualnością odpowiedzi wyszukiwarki.
+
+**Rzeczywisty pomiar:** runtime start 2026-12-10T07:54:15.817837+00:00 (08:54:15 CET), complete=true, stop_reason=null, completion 07:55:49.345448 UTC. Kolejność Q10, Q06, Q01, Q05, Q04, Q07, Q09, Q02, Q03, Q08, naprzemienne A/B i B/A. Dokładnie 20 zapisanych logicznych prób, każdy engine/QID wystąpił raz, obie metawyszukiwarki wszystkie 10 zapytań HTTP200 z poprawnym niepustym kontraktem, 0 błędów/timeoutów, 0 niezgodności zwróconego query. Żadnych dodatkowych prób ani modyfikacji konfiguracji podczas pomiaru. Rozdzielić sukces metawyszukiwarki od poprawności poszczególnych źródeł i trafności.
+
+| QID | SearXNG wall s | Degoog wall s |
+|---|---:|---:|
+| Q01 | 0.5917 | 0.6412 |
+| Q02 | 0.6427 | 0.6151 |
+| Q03 | 0.5744 | 0.6400 |
+| Q04 | 0.5699 | 0.5915 |
+| Q05 | 0.6387 | 0.7520 |
+| Q06 | 0.6464 | 0.6730 |
+| Q07 | 0.6047 | 0.6894 |
+| Q08 | 0.6799 | 0.6953 |
+| Q09 | 0.6153 | 0.7382 |
+| Q10 | 0.7547 | 0.9601 |
+
+| Metryka | SearXNG | Degoog |
+|---|---:|---:|
+| HTTP200 + poprawny niepusty kontrakt | 10/10 | 10/10 |
+| Błędy/timeouty API | 0 | 0 |
+| Minimum s | 0.5699 | 0.5915 |
+| Mediana s | 0.6270 | 0.6812 |
+| Średnia s | 0.63184 | 0.69958 |
+| P95 nearest-rank s (przy n=10 maksimum) | 0.7547 | 0.9601 |
+| Łączna liczba zwróconych rekordów | 199 | 368 |
+| Mediana liczby rekordów | 20 | 37 |
+| Bing obecny w metadanych wyników | 10/10 | 10/10 |
+| DuckDuckGo obecny w metadanych wyników | 10/10 | 10/10 |
+| Startpage obecny w metadanych wyników | 0/10 | 10/10 |
+| Raportowane unresponsive_engines | brak | brak |
+| RAM początkowa/końcowa próbka MiB | 82.1 / 90.44 | 32.22 / 46.29 |
+| CPU początkowa/końcowa próbka % | 0.00 / 0.10 | 0.42 / 0.14 |
+
+SearXNG szybszy w 9/10 par; różnica mediany 0.0542 s. Wskazany RAM/CPU to jedynie chwilowe próbki przed/po serii, nie pomiar szczytu obciążenia. Degoog zwraca więcej rekordów i metadane wszystkich trzech źródeł. SearXNG mimo skonfigurowania Startpage nie zwrócił żadnego rekordu z jego metadanymi. Nie ustalono przyczyny, brak raportowanych błędów nie potwierdza pełnego sukcesu upstream; różnica rzeczywistego udziału źródeł jest ograniczeniem porównania, nie przypisywać jej wyłącznie rankingowi. Liczba wyników nie stanowi dowodu jakości. Nie zmieniać ustawień/silników między seriami. 10 prób nie jest ostatecznym testem 29/30 ani dowodem SLA. Blind grading 0/1/2, MRR, Primary hit@3, Precision@3 i aktualność dokumentów pozostają PENDING po zakończeniu trzech serii. Nie ujawniano w tym odbiorze treści top3 poszczególnych prób i nie przyznawano punktów na podstawie samych metadanych.
+
+**Dowody** w /srv/ai-data/platform/open-webui-native-v1/P4/search-benchmark/:
+- round-1-runtime.json: 1399 B, SHA256 d77bfdee147fcb3882314554631eff7ce2a238d94d29f7d0417fb67c41df64a8.
+- results/round-1.jsonl: 460389 B, SHA256 9c9985742dea034ddb7d326cfb5786ab058c8398c61539c46cd522aec03506d1.
+- results/round-1-blind.json: 26774 B, SHA256 471c6eb5181f9bb09bca1306efa917a2d4fa69da241b078b6fbfac54f5bc4c3b.
+- results/round-1-summary.json: 652 B, SHA256 d9e40ea2977977577875b30a8f784fc83deb5947321fc35d2e4e52e726ccf395.
+
+Kolektor zakończony ROUND1_COLLECTOR_EXIT=0, complete=true; zewnętrzna otoczka terminalowa zaraportowała exit1 po komunikacie ROUND1_CONTAINERS_STOPPED, przyczyna niespójnego exit statusu nieustalona. Nie powtarzano serii. Niezależny odczyt 20 wierszy, zgodnych QID, summary, plików evidence i stanu kontenerów potwierdził kompletność pomiaru i cleanup. Końcowo 08:56:35 CET: oba kontenery stopped, exit0, OOMKilled=false, restart=no, porty 18881/18882 nie nasłuchują; RM IDLE, active=queued=0, blocked/recovery=false, WebUI HTTP200. Config key/updated_at, pięć konektorów z pominięciem wartości klucza Magazynu, uprawnienia grup i grants identyczne z 18.4, web.search.enable=false. Brak inferencji, dodatkowych embeddingów, zmian produkcyjnych, backupu, YubiKey i merge.
+
+Status P4.SEARCH.1 ROUND_1_TRANSPORT_PASS_20_OF_20; ROUNDS_2_3_AND_BLIND_GRADING_PENDING. Seria 1 ukończona i zachowana. Dwie kolejne serie wyłącznie na jawne polecenie operatora, w osobnych oknach czasowych, z tą samą konfiguracją i kolektorem V2. Po trzech seriach ślepa ocena źródeł i decyzja. Nie wybierać dostawcy ani aktywować Web Search na podstawie samego wyniku serii 1.
