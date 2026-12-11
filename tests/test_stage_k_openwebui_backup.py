@@ -129,6 +129,21 @@ class MagazynIntegrationTests(unittest.TestCase):
             self.assertNotIn(hashlib.sha256(c["key"].encode()).hexdigest(), json.dumps(result))
             self.assertIsNone(webui.validate_magazyn(tree, {}, db))  # legacy result unchanged
 
+    def test_new_reva_scope_digest_excludes_custom_headers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            db, manifest, c = self.fixture(tree)
+            manifest["reva_integration"] = {"fixture": True}
+            reva = {"info":{"id":"reva-ghidra"},"headers":{"X-API-Key":"c"*64}}
+            def result():
+                db.execute("update config set value=?",(json.dumps([c,reva]),))
+                return webui.validate_magazyn(tree,manifest,db)
+            first=result()
+            reva["headers"]["X-API-Key"]="d"*64
+            self.assertEqual(first,result())
+            reva["info"]["name"]="changed nonsecret metadata"
+            self.assertNotEqual(first,result())
+
     def test_mismatched_credential_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp)

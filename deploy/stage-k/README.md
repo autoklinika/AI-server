@@ -347,3 +347,45 @@ private env files; never publish key values. Perform offline drill first;
 check health, native deny-all egress and role access before exposing either
 machine to users. The drill validates files/SQLite/Chroma/recipes and
 credential consistency; it does not boot a duplicate production instance.
+
+### ReVa / Ghidra (P7.GHIDRA.4.3)
+
+The existing encrypted K3 Open WebUI payload includes the private, synthetic
+ReVa workspace and runtime, the server input paired with the native MCP
+connector, and the exact Docker 29 OCI image export. No new timer or backup
+service. The image is exported into the existing private RAM staging tree
+using native Docker save; the OCI manifest, config and every referenced layer
+are verified against their digests. The saved Docker image is not rebuilt
+from a mutable upstream package repository. Image material is included in each
+retained snapshot (extra storage and backup time); the existing RAM admission
+and retention rules apply.
+
+The image/recipe and the six-tool private connector are checked offline.
+The credential pair is checked only in the private recovery tree; reports
+contain no credential value or digest of the ReVa header. The legacy Magazyn
+safe configuration digest field additionally omits ReVa headers in new
+captures; old bundles retain their original semantics. Logs, evidence and
+Ghidra's regenerable home/cache are excluded; recreate an empty private state
+directory on disaster recovery. Preserve the recorded directory modes and
+ownership, including empty project directories. ReVa's private input is only
+in the encrypted WebUI payload.
+
+The existing UPS/RM idle gate and native Docker stop/start provide a clean
+project snapshot. No MCP work may be started during capture; the idle check
+is not an atomic admission lock and does not prove that independent direct
+MCP clients are idle. ReVa is restarted only if it was previously running,
+and readiness is checked without sending credentials. A hard kill or host
+failure during capture may require manually starting previously running
+containers. An already stopped instance is preserved as stopped. The 1 GiB
+and 20,000-entry workspace/runtime bounds are backup admission limits, not
+disk quotas. Scope is the accepted synthetic project, not original ECU
+projects.
+
+For disaster recovery, use the existing hardware restore validation and
+recorded recovery.json recipe. The saved image can be loaded by compatible
+Docker with native image load; recreate the dedicated internal IPv4 bridge
+and container from the recorded recipe only after verifying the private
+recovered files, ownership and modes. No image loading, service startup or
+production replacement is performed during the offline hardware validation.
+The actual cold boot/rebuild of a separate host and strict server-side
+read-only ReVa capability remain outside the scope of this validation.

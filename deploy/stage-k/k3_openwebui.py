@@ -24,6 +24,7 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+import urllib.error
 
 from common import atomic_text, file_sha256, require
 from k3_recipients import yubikey_metadata
@@ -65,6 +66,15 @@ OT_ENV = {"OPEN_TERMINAL_MULTI_USER": "false", "OPEN_TERMINAL_ALLOWED_DOMAINS": 
           "OPEN_TERMINAL_ENABLE_AGENTS": "false", "OPEN_TERMINAL_ENABLE_NOTEBOOKS": "false",
           "OPEN_TERMINAL_BROWSER_NO_SANDBOX": "false",
           "OPEN_TERMINAL_CORS_ALLOWED_ORIGINS": "https://ai-server.tail759e12.ts.net:10443"}
+REVA_ROOT = Path("/srv/ai-data/tools/reva-ghidra")
+REVA_NAME = "ai-reva-ghidra"
+REVA_NETWORK = "ai-reva-ghidra-net"
+REVA_IMAGE = "sha256:54ea326856c3cec47d3678b8f4eeef5b95902a5af85f32367d6a0e34cb41c0c4"
+REVA_URL = "http://172.30.251.2:8080/mcp/message"
+REVA_TOOLS = {"list-project-files", "get-functions", "get-function-count",
+              "get-decompilation", "find-cross-references", "get-memory-blocks"}
+REVA_MAX_BYTES = 1024**3
+REVA_MAX_ENTRIES = 20000
 CHROMA_SMOKE = r"""
 import json, math, sys
 import chromadb
@@ -579,6 +589,302 @@ def validate_ot(tree: Path, manifest: dict, web: sqlite3.Connection) -> dict | N
             "environment_in_encrypted_bundle":True}
 
 
+
+def reva_spec():
+    mounts = [("runtime", "/runtime", False), ("private/api-key", "/run/secrets/reva-api-key", False),
+              ("workspace", "/work", True), ("state", "/home/node", True)]
+    cmd = ["docker", "run", "-d", "--pull=never", "--name", REVA_NAME,
+           "--label", "ai-platform.scope=P7.GHIDRA.4.1", "--restart", "unless-stopped",
+           "--init", "--cpus", "2", "--memory", "4g", "--memory-swap", "4g",
+           "--pids-limit", "256", "--user", "1000:1000", "--read-only",
+           "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true",
+           "--network", REVA_NETWORK, "--ip", "172.30.251.2",
+           "--tmpfs", "/tmp:rw,nosuid,nodev,size=1073741824,mode=1777",
+           "--log-driver", "json-file", "--log-opt", "max-size=5m", "--log-opt", "max-file=2",
+           "--ipc", "private", "--shm-size", "64m",
+           "--workdir", "/work", "--entrypoint", "python3", "-e", "JAVA_TOOL_OPTIONS=-Xmx2g"]
+    for source, target, rw in mounts:
+        cmd += ["--mount", f"type=bind,source={REVA_ROOT/source},target={target}" + ("" if rw else ",readonly")]
+    return {"image": REVA_IMAGE, "image_archive": "recovery/image.tar",
+            "network_create": ["docker", "network", "create", "--driver", "bridge", "--internal",
+                               "--ipv6=false", "--subnet", "172.30.251.0/29", "--gateway", "172.30.251.1",
+                               "--opt", "com.docker.network.bridge.name=br-reva-p731", REVA_NETWORK],
+            "docker_run": cmd + [REVA_IMAGE, "-B", "/runtime/start-reva.py"],
+            "restart_policy": "unless-stopped", "recreate_empty_state": True,
+            "workspace_backup_max_bytes": REVA_MAX_BYTES, "max_entries": REVA_MAX_ENTRIES}
+
+
+def reva_inventory(rootfs):
+    """Only accepted synthetic workspace, runtime and private input; no logs/cache."""
+    base = rootfs / REVA_ROOT.relative_to("/")
+    if not base.exists() and not base.is_symlink():
+        return [], {}, 0
+    live = rootfs == Path("/")
+    require(base.is_dir() and not base.is_symlink(), "unsafe ReVa root")
+    allowed = {"runtime", "private", "workspace"} | ({"state", "evidence"} if live else {"recovery"})
+    require({p.name for p in base.iterdir()} <= allowed, "unclassified ReVa state")
+    for name in ("runtime", "private", "workspace"):
+        require(stat.S_ISDIR((base/name).lstat().st_mode), "unsafe ReVa source directory")
+    if live:
+        require(base.lstat().st_uid == os.getuid() and stat.S_IMODE(base.lstat().st_mode) == 0o700,
+                "unsafe ReVa root permissions")
+    else:
+        require(stat.S_ISDIR((base/"recovery").lstat().st_mode)
+                and {p.name for p in (base/"recovery").iterdir()} == {"image.tar"},
+                "unexpected ReVa recovery image scope")
+    require({p.name for p in (base/"private").iterdir()} == {"api-key"}, "unexpected ReVa private scope")
+    project = base / "workspace/project"
+    require(stat.S_ISDIR(project.lstat().st_mode) and {p.name for p in (base/"workspace").iterdir()} == {"project"}
+            and (project/"ReVaTriCoreProbe.gpr").is_file()
+            and (project/"ReVaTriCoreProbe.rep").is_dir(), "ReVa synthetic project missing")
+    require(not any(p.name.endswith((".lock", ".lock~")) for p in project.rglob("*")),
+            "ReVa workspace not cleanly closed")
+    for rel in ("runtime/start-reva.py", "runtime/image.lock", "runtime/reva.properties"):
+        require((base/rel).is_file(), "ReVa runtime missing")
+    if live:
+        for name in ("runtime", "private", "workspace", "state"):
+            st = (base/name).lstat()
+            require(stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
+                    and stat.S_IMODE(st.st_mode) == 0o700, "unsafe ReVa private directory")
+    dirs, files, total = {}, [], 0
+    for name in ("runtime", "workspace", "private"):
+        top = base/name
+        require(top.is_dir() and not top.is_symlink(), "unsafe ReVa source directory")
+        dev = top.lstat().st_dev
+        for current, subdirs, names in os.walk(top, followlinks=False, onerror=lambda e: (_ for _ in ()).throw(e)):
+            d = Path(current)
+            for x in [d] + [d/n for n in subdirs]:
+                st = x.lstat()
+                require(stat.S_ISDIR(st.st_mode) and st.st_dev == dev, "ReVa link or mount refused")
+                if live:
+                    require(st.st_uid == os.getuid(), "ReVa directory owner mismatch")
+            dirs[d.relative_to(base).as_posix()] = oct(stat.S_IMODE(d.lstat().st_mode))
+            for n in names:
+                f = d/n
+                st = regular(f)
+                require(st.st_nlink == 1 and st.st_dev == dev, "ReVa hardlink or mount refused")
+                if live:
+                    require(st.st_uid == os.getuid(), "ReVa source owner mismatch")
+                files.append(f)
+                total += st.st_size
+            require(len(files)+len(dirs) <= REVA_MAX_ENTRIES and total <= REVA_MAX_BYTES,
+                    "ReVa backup admission bound exceeded")
+    if live:
+        require(stat.S_IMODE(regular(base/"private/api-key").st_mode) == 0o600, "unsafe ReVa private input mode")
+    require((base/"runtime/image.lock").read_text().strip() == REVA_IMAGE, "ReVa image lock mismatch")
+    return sorted(files), dict(sorted(dirs.items())), total
+
+
+def reva_recipe():
+    n = REVA_NAME
+    h = ot_inspect(n, ".HostConfig")
+    require(ot_inspect(n, ".Image") == REVA_IMAGE
+            and h["RestartPolicy"]["Name"] == "unless-stopped"
+            and h["NanoCpus"] == 2*10**9 and h["Memory"] == h["MemorySwap"] == 4*1024**3
+            and h["PidsLimit"] == 256 and h["ShmSize"] == 64*1024**2
+            and h["Init"] is True and h["ReadonlyRootfs"]
+            and not h["Privileged"] and not h["Devices"] and not h["DeviceRequests"]
+            and not h["CapAdd"] and h["CapDrop"] == ["ALL"]
+            and h["SecurityOpt"] == ["no-new-privileges:true"] and not h["PortBindings"]
+            and not h["PidMode"] and h["IpcMode"] == "private"
+            and h["NetworkMode"] == REVA_NETWORK
+            and h["Tmpfs"] == {"/tmp":"rw,nosuid,nodev,size=1073741824,mode=1777"}
+            and h["LogConfig"] == {"Type":"json-file","Config":{"max-size":"5m","max-file":"2"}}
+            and ot_inspect(n, ".AppArmorProfile") == "docker-default"
+            and ot_inspect(n, ".Config.User") == "1000:1000"
+            and ot_inspect(n, ".Config.WorkingDir") == "/work"
+            and ot_inspect(n, ".Config.Entrypoint") == ["python3"]
+            and ot_inspect(n, ".Config.Cmd") == ["-B", "/runtime/start-reva.py"],
+            "ReVa runtime differs from recovery recipe")
+    mounts = ot_inspect(n, ".Mounts")
+    expected = {(str(REVA_ROOT/a), b, rw) for a,b,rw in
+                [("runtime","/runtime",False),("private/api-key","/run/secrets/reva-api-key",False),
+                 ("workspace","/work",True),("state","/home/node",True)]}
+    require(len(mounts) == 4 and all(m["Type"] == "bind" and m["Propagation"] == "rprivate" for m in mounts)
+            and {(m["Source"],m["Destination"],m["RW"]) for m in mounts} == expected,
+            "unexpected ReVa mounts")
+    networks = ot_inspect(n, ".NetworkSettings.Networks")
+    require(set(networks) == {REVA_NETWORK} and
+            (networks[REVA_NETWORK].get("IPAMConfig") or {}).get("IPv4Address") == "172.30.251.2",
+            "ReVa static address mismatch")
+    fields = {"driver":".Driver","ipv6":".EnableIPv6","internal":".Internal",
+              "ipam":".IPAM.Config","options":".Options","containers":".Containers"}
+    fmt = "{" + ",".join(json.dumps(k)+":{{json "+v+"}}" for k,v in fields.items()) + "}"
+    net = json.loads(subprocess.check_output(["docker","network","inspect","--format",fmt,REVA_NETWORK],
+                                              text=True, timeout=15))
+    require(net["driver"] == "bridge" and not net["ipv6"] and net["internal"]
+            and net["options"] == {"com.docker.network.bridge.name":"br-reva-p731"}
+            and len(net["ipam"]) == 1 and net["ipam"][0]["Subnet"] == "172.30.251.0/29"
+            and net["ipam"][0]["Gateway"] == "172.30.251.1"
+            and all(c["Name"] == n for c in (net["containers"] or {}).values()), "ReVa network mismatch")
+    fmt = '{{range .Config.Env}}{{ $p := split . "=" }}{{if eq (index $p 0) "JAVA_TOOL_OPTIONS"}}{{println .}}{{end}}{{end}}'
+    require(subprocess.check_output(["docker","inspect","--format",fmt,n], text=True, timeout=15).strip()
+            == "JAVA_TOOL_OPTIONS=-Xmx2g", "ReVa Java memory mismatch")
+    return reva_spec()
+
+
+def reva_image_path(tree):
+    return tree/"rootfs"/REVA_ROOT.relative_to("/")/"recovery/image.tar"
+
+
+def reva_save_image(tree):
+    if not REVA_ROOT.exists() and not REVA_ROOT.is_symlink():
+        return
+    reva_recipe()
+    ot_idle_gate()
+    size = int(subprocess.check_output(["docker","image","inspect","--format","{{.Size}}",REVA_IMAGE],
+                                        text=True, timeout=15))
+    require(shutil.disk_usage(RAM_ROOT).free > 3*size+64*1024**2, "insufficient private ReVa image staging space")
+    path = reva_image_path(tree)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["docker","image","save","--output",str(path),REVA_IMAGE],
+                   check=True, stdout=subprocess.DEVNULL, timeout=180)
+    os.chmod(path,0o600)
+
+
+def reva_validate_image(path):
+    """Validate the exact saved Docker image without loading or running it."""
+    regular(path)
+    with tarfile.open(path, "r:") as archive:
+        members = archive.getmembers()
+        names = {m.name for m in members}
+        require(len(names) == len(members) and all(
+            not PurePosixPath(m.name).is_absolute() and ".." not in PurePosixPath(m.name).parts
+            and (m.isfile() or m.isdir()) for m in members), "unsafe ReVa image archive")
+        def small_json(name):
+            m = archive.getmember(name)
+            require(m.isfile() and m.size <= 1024**2, "invalid ReVa image metadata")
+            with archive.extractfile(m) as f:
+                return f.read()
+        # Docker 29 containerd image store uses the OCI manifest digest as ID,
+        # not the config digest used by the classic image store.
+        require(json.loads(small_json("oci-layout")) == {"imageLayoutVersion":"1.0.0"},
+                "unsupported ReVa OCI layout")
+        index = json.loads(small_json("index.json"))
+        descriptors = index.get("manifests")
+        require(index.get("schemaVersion")==2 and isinstance(descriptors,list) and len(descriptors)==1
+                and descriptors[0].get("digest")==REVA_IMAGE
+                and descriptors[0].get("mediaType")=="application/vnd.oci.image.manifest.v1+json",
+                "ReVa OCI image ID mismatch")
+        def verify_blob(descriptor, metadata=False):
+            digest=descriptor.get("digest")
+            require(isinstance(digest,str) and re.fullmatch(r"sha256:[a-f0-9]{64}",digest),
+                    "invalid ReVa OCI digest")
+            name="blobs/sha256/"+digest.split(":",1)[1]
+            m=archive.getmember(name)
+            require(m.isfile() and m.size==descriptor.get("size") and m.size>0,
+                    "invalid ReVa OCI blob size")
+            if metadata:
+                raw=small_json(name)
+                actual=hashlib.sha256(raw).hexdigest()
+            else:
+                with archive.extractfile(m) as f:
+                    actual=hashlib.file_digest(f,"sha256").hexdigest()
+                raw=None
+            require("sha256:"+actual==digest,"ReVa OCI blob digest mismatch")
+            return name,raw
+        _, raw=verify_blob(descriptors[0],metadata=True)
+        oci=json.loads(raw)
+        require(oci.get("schemaVersion")==2,"invalid ReVa OCI manifest")
+        config_name,config=verify_blob(oci["config"],metadata=True)
+        layers=oci["layers"]
+        require(bool(layers) and len(layers)==len(json.loads(config)["rootfs"]["diff_ids"]),
+                "ReVa image layer count mismatch")
+        layer_names=[verify_blob(layer)[0] for layer in layers]
+        manifest=json.loads(small_json("manifest.json"))
+        require(isinstance(manifest,list) and len(manifest)==1
+                and manifest[0]["Config"]==config_name and manifest[0]["Layers"]==layer_names,
+                "ReVa Docker archive and OCI manifest disagree")
+
+
+@contextmanager
+def reva_quiesced():
+    if not REVA_ROOT.exists() and not REVA_ROOT.is_symlink():
+        yield
+        return
+    reva_recipe()
+    ot_idle_gate()
+    running = ot_inspect(REVA_NAME, ".State.Running")
+    try:
+        if running:
+            subprocess.run(["docker","stop","--timeout","30",REVA_NAME], check=True,
+                           stdout=subprocess.DEVNULL, timeout=45)
+        require(not ot_inspect(REVA_NAME, ".State.Running")
+                and ot_inspect(REVA_NAME, ".State.ExitCode") == 0
+                and not ot_inspect(REVA_NAME, ".State.OOMKilled"), "ReVa clean stop not confirmed")
+        reva_inventory(Path("/"))
+        yield
+    finally:
+        if running:
+            if not ot_inspect(REVA_NAME, ".State.Running"):
+                subprocess.run(["docker","start",REVA_NAME], check=True, stdout=subprocess.DEVNULL, timeout=30)
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            for attempt in range(30):
+                try:
+                    opener.open(REVA_URL, timeout=2).close()
+                except urllib.error.HTTPError as e:
+                    if e.code == 401:
+                        break
+                except OSError:
+                    pass
+                if attempt == 29:
+                    raise RuntimeError("ReVa restart readiness gate failed")
+                time.sleep(1)
+
+
+def validate_reva(tree, manifest, web):
+    # Old snapshots must retain their exact prior validation semantics.
+    if "reva_integration" not in manifest:
+        return None
+    rootfs = tree/"rootfs"
+    base = rootfs/REVA_ROOT.relative_to("/")
+    record = manifest["reva_integration"]
+    matches = web.execute("select j.value from config c, json_each(c.value) j "
+                          "where c.key='tool_server.connections' and json_extract(j.value,'$.info.id')='reva-ghidra'").fetchall()
+    if record is None:
+        require(not matches and not base.exists(), "unrecorded ReVa recovery scope")
+        return None
+    require(len(matches)==1 and record["recipe"] == reva_spec(), "ReVa recovery recipe or connector mismatch")
+    dirs = record["directories"]
+    require(isinstance(dirs,dict) and len(dirs) <= REVA_MAX_ENTRIES, "invalid ReVa directory manifest")
+    for rel,mode in sorted(dirs.items()):
+        p = PurePosixPath(rel)
+        require(not p.is_absolute() and ".." not in p.parts and p.as_posix()==rel and p.parts
+                and p.parts[0] in {"runtime","private","workspace"}
+                and re.fullmatch(r"0o[0-7]{1,4}",mode), "unsafe ReVa recovery directory")
+        (base/p).mkdir(parents=True,exist_ok=True)
+    require(all(dirs.get(n)=="0o700" for n in ("runtime","private","workspace")), "invalid ReVa recovery directory modes")
+    files, found, total = reva_inventory(rootfs)
+    require(set(found)==set(dirs), "ReVa recovery directory mismatch")
+    rows = {r["path"]:r for r in manifest["files"]}
+    image = reva_image_path(tree)
+    require(all(f.relative_to(tree).as_posix() in rows for f in files+[image]), "ReVa recovery files incomplete")
+    key_path = base/"private/api-key"
+    require(rows[key_path.relative_to(tree).as_posix()]["mode"] == "0o600", "ReVa private recovery mode")
+    c = json.loads(matches[0][0])
+    cfg = c.get("config") or {}
+    filters = cfg.get("function_name_filter_list")
+    if isinstance(filters,str):
+        filters = [x.strip() for x in filters.split(",")]
+    require(c.get("type") == "mcp" and c.get("url") == REVA_URL and c.get("auth_type") == "none"
+            and not c.get("forward_cookies") and not c.get("key")
+            and cfg.get("enable") is True and cfg.get("access_grants") == []
+            and isinstance(filters,list) and len(filters)==6 and set(filters)==REVA_TOOLS,
+            "ReVa native connector ACL/filter mismatch")
+    # Compare only within the private encrypted snapshot/restore; never report values.
+    headers = c.get("headers")
+    require(isinstance(headers,dict) and len(headers)==1, "ReVa connector header mismatch")
+    name,value = next(iter(headers.items()))
+    key = key_path.read_text().strip()
+    require(name.lower()=="x-api-key" and isinstance(value,str) and re.fullmatch(r"[a-f0-9]{64}",key)
+            and hmac.compare_digest(key,value), "ReVa private credential pair mismatch")
+    reva_validate_image(image)
+    return {"status":"PASS", "image":REVA_IMAGE, "image_archive_validated":True,
+            "recipe_validated":True, "native_acl_validated":True, "credential_pair_matches":True,
+            "workspace_and_runtime_files":len(files), "durable_bytes_excluding_image":total,
+            "directory_count":len(dirs), "restart_policy":"unless-stopped", "state_recreated_empty":True}
+
+
 def sources() -> list[Path]:
     files = [ROOT / f for f in (*FIXED, *DBS)]
     for name in REQUIRED_TREES:
@@ -603,7 +909,7 @@ def sources() -> list[Path]:
         st = regular(ROOT / name)
         require(stat.S_IMODE(st.st_mode) == 0o600 and st.st_uid == os.getuid(),
                 "unsafe WebUI private source permissions")
-    return sorted(set(files + magazyn_sources(Path("/")) + degoog_sources(Path("/")) + ot_inventory(Path("/"))[0]))
+    return sorted(set(files + magazyn_sources(Path("/")) + degoog_sources(Path("/")) + ot_inventory(Path("/"))[0] + reva_inventory(Path("/"))[0]))
 
 
 def fingerprint(paths: list[Path]) -> dict[str, tuple[int, ...]]:
@@ -655,7 +961,8 @@ def selected_env(file: Path) -> dict[str, str]:
 
 
 def capture(tree: Path) -> dict:
-    with ot_quiesced():
+    reva_save_image(tree)
+    with ot_quiesced(), reva_quiesced():
         return capture_quiesced(tree)
 
 
@@ -664,6 +971,8 @@ def capture_quiesced(tree: Path) -> dict:
     recipe = degoog_recipe() if DEGOOG_ENV in paths else None
     ot_files, ot_dirs, ot_counts = ot_inventory(Path("/"))
     ot = {"recipe": ot_recipe(), "directories": ot_dirs} if ot_files else None
+    reva_files, reva_dirs, reva_bytes = reva_inventory(Path("/"))
+    reva = {"recipe": reva_spec(), "directories": reva_dirs} if reva_files else None
     versions = fingerprint(paths)
     need = sum(p.stat().st_size for p in paths)
     require(shutil.disk_usage(RAM_ROOT).free > need * 2 + 64 * 1024**2, "insufficient private staging space")
@@ -689,6 +998,10 @@ def capture_quiesced(tree: Path) -> dict:
                 raise SnapshotChanged("Open Terminal workspace changed during capture")
             require(all(not ot_inspect("ai-open-terminal-"+r, ".State.Running") for r,_,_,_ in OT_ROLES),
                     "Open Terminal restarted during capture")
+        if reva is not None:
+            require(not ot_inspect(REVA_NAME, ".State.Running"), "ReVa restarted during capture")
+            if reva_inventory(Path("/")) != (reva_files, reva_dirs, reva_bytes):
+                raise SnapshotChanged("ReVa workspace changed during capture")
         for c, version in connections.values():
             if c.execute("PRAGMA data_version").fetchone()[0] != version:
                 raise SnapshotChanged("SQLite source changed during capture")
@@ -710,7 +1023,7 @@ def capture_quiesced(tree: Path) -> dict:
     manifest = {"schema": 1, "created_at": datetime.now(timezone.utc).isoformat(),
                 "webui_root": str(ROOT), "files": items,
                 "magazyn_integration": MAG_VERIFIER in paths, "degoog_integration": recipe,
-                "open_terminal_integration": ot}
+                "open_terminal_integration": ot, "reva_integration": reva}
     (tree / "recovery.json").write_text(json.dumps(manifest, sort_keys=True) + "\n")
     return manifest
 
@@ -774,6 +1087,11 @@ def validate_magazyn(tree: Path, manifest: dict, web: sqlite3.Connection) -> dic
     # returned in source_validation or in the hardware recovery evidence.
     safe = json.loads(web.execute("select json_remove(value, ?) from config where key='tool_server.connections'",
                                  (f'$[{index}].key',)).fetchone()[0])
+    # Preserve the legacy field name and omit ReVa custom headers for new captures.
+    if manifest.get("reva_integration") is not None:
+        for connection in safe:
+            if (connection.get("info") or {}).get("id") == "reva-ghidra":
+                connection.pop("headers", None)
     digest = hashlib.sha256(json.dumps(safe, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
     release = rootfs / (MAG_ROOT / "releases").relative_to("/")
     return {"status": "PASS", "credential_pair_matches": True, "connector_config_sha256_without_magazyn_key": digest,
@@ -814,6 +1132,7 @@ def validate_tree(tree: Path, *, native_chroma: bool = True) -> dict:
         magazyn = validate_magazyn(tree, manifest, web)
         degoog = validate_degoog(tree, manifest, web)
         ot = validate_ot(tree, manifest, web)
+        reva = validate_reva(tree, manifest, web)
         roles = dict(web.execute("select role,count(*) from user group by role"))
         counts = {t: web.execute('select count(*) from "' + t + '"').fetchone()[0]
                   for t in ("chat", "chat_message", "group", "group_member", "access_grant", "model", "file")}
@@ -856,6 +1175,7 @@ def validate_tree(tree: Path, *, native_chroma: bool = True) -> dict:
     return {**({"magazyn_integration": magazyn} if magazyn is not None else {}),
             **({"degoog_integration": degoog} if degoog is not None else {}),
             **({"open_terminal_integration": ot} if ot is not None else {}),
+            **({"reva_integration": reva} if reva is not None else {}),
             "status": "PASS", "file_count": len(rows), "source_bytes": sum(r["bytes"] for r in rows),
             "sqlite_integrity": {"webui": "ok", "chroma": "ok"}, "roles": roles,
             "table_counts": counts, "uploads": uploads, "indexed_uploads": indexed,
