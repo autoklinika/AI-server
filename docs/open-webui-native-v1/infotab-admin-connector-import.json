@@ -1,0 +1,23 @@
+[
+  {
+    "type": "openapi",
+    "url": "http://192.168.1.100:18092",
+    "spec_type": "json",
+    "path": "openapi.json",
+    "auth_type": "none",
+    "key": "",
+    "headers": {},
+    "forward_cookies": false,
+    "config": {
+      "enable": true,
+      "access_grants": [],
+      "function_name_filter_list": "infotab_get_resources,infotab_get_services"
+    },
+    "info": {
+      "id": "infotab-admin-read-pilot",
+      "name": "InfoTAB - Administrator",
+      "description": "Prywatny odczyt telemetrii sprzętowej i stanu usług z istniejącego InfoTAB API."
+    },
+    "spec": "{\n  \"openapi\": \"3.1.0\",\n  \"info\": {\n    \"title\": \"InfoTAB - Administrator\",\n    \"version\": \"1\",\n    \"description\": \"Dwa istniejące odczyty InfoTAB. Tylko administrator w Open WebUI. Bez zmiany stanu, logów i poleceń hosta.\"\n  },\n  \"paths\": {\n    \"/resources\": {\n      \"get\": {\n        \"operationId\": \"infotab_get_resources\",\n        \"summary\": \"Telemetria sprzętowa hosta\",\n        \"description\": \"Odczytaj rzeczywiste temperatury CPU/Radeon/RTX/NVMe w °C, aktywność CPU i GPU w %, pamięć RAM i GPU w MiB oraz dostępne moce w W. Radeon ma pamięć UMA raportowaną przez sterownik; nie sumuj jej z RAM hosta ani VRAM RTX. Nie utożsamiaj zajętości pamięci z aktywną inferencją lub użyciem przez konkretny model. -- oznacza brak pomiaru, nie zero. Snapshot jest buforowany przez 3,5 s; brak czasu źródłowego w odpowiedzi. Zachowuj rzeczywiste wartości i jednostki, nie zgaduj. Użyj przy pytaniu o sprzęt, nie rutynowo.\",\n        \"responses\": {\n          \"200\": {\n            \"description\": \"Istniejąca odpowiedź InfoTAB: tekst ASCII, jeden klucz=wartość na linię.\",\n            \"content\": {\n              \"text/plain\": {\n                \"schema\": {\n                  \"type\": \"string\"\n                }\n              }\n            }\n          }\n        }\n      }\n    },\n    \"/services\": {\n      \"get\": {\n        \"operationId\": \"infotab_get_services\",\n        \"summary\": \"Stan usług z istniejącej listy InfoTAB\",\n        \"description\": \"Odczytaj stan usług z ustalonej listy InfoTAB: running, stopped lub unknown. Running nie dowodzi gotowości aplikacji; unknown nie jest PASS. Ollama, Ollama RTX i ComfyUI to usługi legacy, których stopped może być oczekiwane po migracji. To nie pełna lista systemd ani surowe logi. Nie wyprowadzaj stanu niewymienionych usług. Użyj przy pytaniu o stan usług.\",\n        \"responses\": {\n          \"200\": {\n            \"description\": \"Istniejąca odpowiedź InfoTAB: tekst ASCII, jeden klucz=wartość na linię.\",\n            \"content\": {\n              \"text/plain\": {\n                \"schema\": {\n                  \"type\": \"string\"\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}"
+  }
+]

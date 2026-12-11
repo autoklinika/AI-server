@@ -34,4 +34,40 @@ render(el,{tokens:10},'unknown-model');
 assert.equal(el.hidden,true);
 render(el,{tokens:10},null);
 assert.equal(el.hidden,true);
+// Workspace presets use the same estimator, capacity and threshold rules.
+for(const [id,label] of [
+ ['ecu-expert-radeon','ECU Expert — Radeon 64k'],
+ ['ecu-expert-rtx','ECU Expert — RTX 64k'],
+ ['ai-platform-administrator','AI Platform Administrator 64k']
+]){
+ render(el,null,id);
+ assert.equal(el.hidden,false);
+ assert.equal(nodes.label.textContent,label);
+ assert.equal(nodes.pct.textContent,'—');
+ assert.ok(n(nodes.count.textContent).includes('/65536'));
+ assert.equal(nodes.free.textContent,'Po pierwszej wiadomości');
+ assert.ok(!Object.hasOwn(nodes.track.attrs,'aria-valuenow'));
+ render(el,{tokens:16384},id);
+ assert.equal(nodes.pct.textContent,'≈ 25,0%');
+ assert.ok(n(nodes.count.textContent).includes('16384/65536'));
+ assert.equal(n(nodes.free.textContent),'Wolne:49152');
+ assert.equal(nodes.fill.style.width,'25%');
+ assert.equal(nodes.fill.style.backgroundColor,'#299866');
+ render(el,{estimated_tokens:49152,tokens:1},id);
+ assert.equal(nodes.pct.textContent,'≈ 75,0%');
+ assert.equal(nodes.fill.style.backgroundColor,'#d18a1c');
+ render(el,{tokens:60000},id);
+ assert.equal(nodes.fill.style.backgroundColor,'#dc5b56');
+ render(el,{tokens:70000},id);
+ assert.equal(nodes.fill.style.width,'100%');
+ assert.equal(nodes.free.textContent,'Wolne: 0');
+ assert.equal(nodes.track.attrs['aria-valuenow'],'100');
+ render(el,{tokens:10},null);
+ assert.equal(el.hidden,true);
+ render(el,{tokens:10},'unknown-model');
+ assert.equal(el.hidden,true);
+}
+render(el,{tokens:12480},RTX);
+assert.equal(el.hidden,false);
+assert.equal(nodes.label.textContent,'Qwen4 — RTX 64k');
 console.log('CONTEXT_GAUGE_LOGIC_PASS');

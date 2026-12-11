@@ -1,0 +1,174 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AI Platform - administrator read-only",
+    "version": "1",
+    "description": "Seven existing Platform API GET operations; administrator only in Open WebUI. No mutation, raw logs, terminal, new jobs, backup/restore execution or GPU control."
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "platform_get_health",
+        "summary": "platform_get_health",
+        "description": "Aktualna gotowość Platform API, RM, inference i rezydencja modeli na Radeon/RTX. Sprawdź readiness, kolejki, active/queued, recovery_required, native_model i native_warm. compatibility_health=not_probed nie oznacza sprawdzenia wszystkich usług. Nie podawaj procentowego użycia GPU, temperatury lub VRAM, jeśli brak pomiaru.",
+        "responses": {
+          "200": {
+            "description": "Istniejąca projekcja Platform API v1; schema_version i request_id oraz pola właściwe dla operacji.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/operations": {
+      "get": {
+        "operationId": "platform_get_operations",
+        "summary": "platform_get_operations",
+        "description": "Odczytaj istniejące podsumowanie wydania, miejsca na dyskach i monitoringu Stage K (daily/weekly). Podawaj czas ukończenia i ograniczenia danych. PASS harmonogramu/restore domen nie dowodzi odszyfrowania aktualnej kopii WebUI ani restore z YubiKey. Stan monitoringu NAS może być historyczny.",
+        "responses": {
+          "200": {
+            "description": "Istniejąca projekcja Platform API v1; schema_version i request_id oraz pola właściwe dla operacji.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/observability": {
+      "get": {
+        "operationId": "platform_get_observability",
+        "summary": "platform_get_observability",
+        "description": "Odczytaj aktualne zagregowane metryki Platform API i RM, kolejki per GPU, liczniki błędów, czasy oczekiwania/wykonania i stan rezydencji. Historia zadań jest ograniczona i nietrwała; nie jest to pełna statystyka historyczna ani procentowe obciążenie GPU. Nie uznawaj anulowanego zadania automatycznie za awarię.",
+        "responses": {
+          "200": {
+            "description": "Istniejąca projekcja Platform API v1; schema_version i request_id oraz pola właściwe dla operacji.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs": {
+      "get": {
+        "operationId": "platform_list_jobs",
+        "summary": "platform_list_jobs",
+        "description": "Pobierz istniejące aktywne, oczekujące i ostatnie zadania zakończone. Bez filtrowania i paginacji po stronie API; limit historii zakończonych wynosi 128. Użyj tylko gdy potrzebna jest lista konkretnych zadań, w pozostałych przypadkach wybierz observability. Podsumuj wynik i zachowaj prawdziwe job_id; nie traktuj bieżącego zadania asystenta jako awarii.",
+        "responses": {
+          "200": {
+            "description": "Istniejąca projekcja Platform API v1; schema_version i request_id oraz pola właściwe dla operacji.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job_id}": {
+      "get": {
+        "operationId": "platform_get_job",
+        "summary": "platform_get_job",
+        "description": "Odczytaj metadane jednego istniejącego zadania, używając dokładnego job_id z listy albo od operatora. Nie zgaduj identyfikatora. Wynik obejmuje stan, typ pracy, czasy, provider i node, ale nie zawiera promptu, odpowiedzi ani pełnego śladu GPU. HTTP 404 może oznaczać wygaśnięcie historii.",
+        "responses": {
+          "200": {
+            "description": "Istniejąca projekcja Platform API v1; schema_version i request_id oraz pola właściwe dla operacji.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono zadania w bieżącej historii."
+          }
+        },
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            },
+            "description": "Dokładny identyfikator istniejącego zadania, bez dodatkowych segmentów ścieżki."
+          }
+        ]
+      }
+    },
+    "/incidents": {
+      "get": {
+        "operationId": "platform_list_incidents",
+        "summary": "platform_list_incidents",
+        "description": "Pobierz listę incydentów z bieżącej, ograniczonej i nietrwałej historii Platform API. Używaj przy pytaniu o incydenty lub gdy potrzebny jest rzeczywisty incident_id, nie przy każdym raporcie zdrowia. Warning HTTP4xx i historyczny incident nie oznaczają aktualnej awarii. Nie zgaduj przyczyny; brak wpisu nie jest dowodem braku błędów.",
+        "responses": {
+          "200": {
+            "description": "Istniejąca projekcja Platform API v1; schema_version i request_id oraz pola właściwe dla operacji.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents/{incident_id}": {
+      "get": {
+        "operationId": "platform_get_incident",
+        "summary": "platform_get_incident",
+        "description": "Odczytaj jeden incydent wraz z dostępną osią zdarzeń i publicznymi metadanymi. Nie utożsamiaj śladu z dowodem przyczyny źródłowej. HTTP404 może oznaczać brak rekordu lub wygaśnięcie historii; nie zgaduj identyfikatora ani nie ponawiaj bez potrzeby.",
+        "responses": {
+          "200": {
+            "description": "Istniejąca projekcja Platform API v1; schema_version i request_id oraz pola właściwe dla operacji.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nie znaleziono incydentu w bieżącej historii."
+          }
+        },
+        "parameters": [
+          {
+            "name": "incident_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+              "title": "Incident Id"
+            },
+            "description": "Dokładny identyfikator z listy lub od operatora, bez dodatkowych segmentów ścieżki."
+          }
+        ]
+      }
+    }
+  }
+}
