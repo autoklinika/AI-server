@@ -37,7 +37,8 @@ assert.equal(el.hidden,true);
 // Workspace presets use the same estimator, capacity and threshold rules.
 for(const [id,label] of [
  ['ecu-expert-radeon','ECU Expert — Radeon 64k'],
- ['ecu-expert-rtx','ECU Expert — RTX 64k']
+ ['ecu-expert-rtx','ECU Expert — RTX 64k'],
+ ['ai-platform-administrator','AI Platform Administrator 64k']
 ]){
  render(el,null,id);
  assert.equal(el.hidden,false);
