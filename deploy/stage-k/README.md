@@ -348,6 +348,38 @@ check health, native deny-all egress and role access before exposing either
 machine to users. The drill validates files/SQLite/Chroma/recipes and
 credential consistency; it does not boot a duplicate production instance.
 
+### Open Terminal Administrator with QEMU TriCore (P7.QEMU)
+
+Only the administrator's image is extended; the existing workshop image,
+native Machines, keys, bridges, resource limits and workspaces stay unchanged.
+The accepted administrator image ID is
+`sha256:55b637880454a01096c4d3917a4f91918bb50152f29f7e0c626d3b58cabd1965`.
+It extends the previously pinned Open Terminal 0.19.0 image with the four
+verified QEMU 10.0.13 TriCore executables and their required existing libraries.
+No additional service or MCP endpoint is introduced.
+
+The encrypted K3 payload includes this custom admin image as
+`rootfs/srv/ai-data/platform/recovery/stage-k/open-terminal-admin-qemu.tar`
+inside the private recovery tree. The recipe records the exact administrator
+image ID and archive path while retaining the original workshop recipe.
+The native OCI archive verifier checks the image manifest, config and every
+layer against the expected digest. The archive is generated only for the
+accepted extended admin image; the original two-official-image recipe and
+legacy validation results remain unchanged. No persistent plaintext image
+archive is created by the backup job.
+
+In an actual disaster recovery, use Docker image load on the validated
+administrator archive before recreating the recorded admin container.
+The offline hardware drill validates the archive but does not load it or boot
+a second production instance. Each new backup carries this image as well as
+the ReVa image, increasing RAM staging, encryption time and NAS consumption.
+Existing UPS/RM idle gates, workspace admission bounds and retention apply.
+Do not start terminal or MCP work while Stage K captures the services.
+
+The QEMU acceptance is limited to the four exact headless TriCore variants
+and synthetic execution. It does not certify real ECU firmware, peripheral
+or NVM behavior, or the analytical accuracy of a model using these tools.
+
 ### ReVa / Ghidra (P7.GHIDRA.4.3)
 
 The existing encrypted K3 Open WebUI payload includes the private, synthetic
