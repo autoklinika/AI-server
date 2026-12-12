@@ -58,6 +58,63 @@ class OpenTerminalBackupTests(unittest.TestCase):
             self.assertNotIn(ms[1]["key"],json.dumps(res))
             self.assertEqual(res["recovery_restart_policy"],"unless-stopped")
 
+    def test_qemu_recipe_preserves_workshop_and_requires_exact_archive(self):
+        old = k.ot_spec()
+        new = k.ot_spec(True)
+        self.assertEqual(new["instances"][1], old["instances"][1])
+        self.assertEqual(new["instances"][0]["docker_run"][:-1], old["instances"][0]["docker_run"][:-1])
+        self.assertEqual(new["instances"][0]["docker_run"][-1], k.OT_QEMU_IMAGE)
+        self.assertEqual(new["admin_image_archive"], k.OT_QEMU_ARCHIVE.as_posix())
+        self.assertNotIn("admin_image", old)
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            base, manifest, db, _ = self.fixture(tree)
+            manifest["open_terminal_integration"]["recipe"] = new
+            with self.assertRaises(RuntimeError):
+                k.validate_ot(tree, manifest, db)
+            archive = tree / k.OT_QEMU_ARCHIVE
+            archive.parent.mkdir(parents=True)
+            archive.write_bytes(b"synthetic archive; validated separately")
+            manifest["files"].append({"path": k.OT_QEMU_ARCHIVE.as_posix(), "mode": "0o600"})
+            with patch.object(k, "reva_validate_image") as validate:
+                result = k.validate_ot(tree, manifest, db)
+                validate.assert_called_once_with(archive, expected_image=k.OT_QEMU_IMAGE)
+            self.assertTrue(result["admin_image_archive_validated"])
+            self.assertEqual(result["admin_image"], k.OT_QEMU_IMAGE)
+            with patch.object(k, "reva_validate_image", side_effect=RuntimeError("invalid digest")):
+                with self.assertRaisesRegex(RuntimeError, "invalid digest"):
+                    k.validate_ot(tree, manifest, db)
+            manifest["files"][-1]["mode"] = "0o644"
+            with self.assertRaises(RuntimeError):
+                k.validate_ot(tree, manifest, db)
+
+    def test_legacy_recipe_refuses_unrecorded_qemu_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            base, manifest, db, _ = self.fixture(tree)
+            archive = tree / k.OT_QEMU_ARCHIVE
+            archive.parent.mkdir(parents=True)
+            archive.write_bytes(b"unexpected archive")
+            with self.assertRaises(RuntimeError):
+                k.validate_ot(tree, manifest, db)
+
+    def test_qemu_capture_archives_only_custom_admin_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            with patch.object(k, "OT_ROOT", tree), patch.object(k, "ot_recipe", return_value=k.ot_spec()), \
+                    patch.object(k.subprocess, "run") as run:
+                k.ot_save_admin_image(tree)
+                run.assert_not_called()
+            with patch.object(k, "OT_ROOT", tree), patch.object(k, "ot_recipe", return_value=k.ot_spec(True)), \
+                    patch.object(k, "ot_idle_gate"), patch.object(k.subprocess, "check_output", return_value="1"), \
+                    patch.object(k.shutil, "disk_usage", return_value=MagicMock(free=2**40)), \
+                    patch.object(k.subprocess, "run") as run:
+                run.side_effect = lambda cmd, **kwargs: Path(cmd[-2]).write_bytes(b"fixture")
+                k.ot_save_admin_image(tree)
+                self.assertEqual(run.call_args.args[0],
+                                 ["docker", "image", "save", "--output", str(tree/k.OT_QEMU_ARCHIVE), k.OT_QEMU_IMAGE])
+                self.assertEqual((tree/k.OT_QEMU_ARCHIVE).stat().st_mode & 0o777, 0o600)
+
     def test_bad_key_or_acl_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             tree=Path(tmp)

@@ -56,6 +56,9 @@ DEGOOG_ENGINES = {"degoog-org-official-extensions-" + name + "-engine"
                   for name in ("bing", "duckduckgo", "startpage")}
 OT_ROOT = Path("/srv/ai-data/open-terminal")
 OT_IMAGE = "ghcr.io/open-webui/open-terminal@sha256:371f9de22a06a5d3edef4a8b001d44d9c842cdf7417c6513f8be6ade097556b8"
+OT_QEMU_IMAGE = "sha256:55b637880454a01096c4d3917a4f91918bb50152f29f7e0c626d3b58cabd1965"
+# Bundle-relative path only; the live role tree stays strictly unchanged.
+OT_QEMU_ARCHIVE = Path("rootfs/srv/ai-data/platform/recovery/stage-k/open-terminal-admin-qemu.tar")
 OT_ROLES = (("admin", "P5.OT.1", 18883, "p5-ot-admin"),
             ("workshop", "P5.OT.2", 18884, "p5-ot-workshop"))
 # Backup admission bounds, NOT live disk quotas or automatic file deletion.
@@ -373,7 +376,7 @@ def ot_inventory(rootfs: Path) -> tuple[list[Path], dict, dict]:
     return sorted(files), dict(sorted(dirs.items())), counts
 
 
-def ot_spec() -> dict:
+def ot_spec(admin_qemu: bool = False) -> dict:
     """Desired native Docker recreation recipe. Keys stay in the role env files."""
     instances = []
     for role, scope, port, machine in OT_ROLES:
@@ -389,13 +392,15 @@ def ot_spec() -> dict:
                "--env-file", str(role_root / "terminal.env")]
         for k, v in OT_ENV.items():
             cmd.extend(["-e", k + "=" + v])
-        cmd.append(OT_IMAGE)
+        cmd.append(OT_QEMU_IMAGE if admin_qemu and role == "admin" else OT_IMAGE)
         instances.append({"role": role, "machine_id": machine, "name": n, "port": port,
                           "network_create": ["docker", "network", "create", "--driver", "bridge",
                               "--label", "ai-platform.scope=" + scope, "--opt",
                               "com.docker.network.bridge.host_binding_ipv4=127.0.0.1", n],
                           "docker_run": cmd})
     return {"image": OT_IMAGE, "instances": instances,
+            **({"admin_image": OT_QEMU_IMAGE, "admin_image_archive": OT_QEMU_ARCHIVE.as_posix()}
+               if admin_qemu else {}),
             "workspace_backup_max_bytes_each": OT_MAX_BYTES, "workspace_max_entries_each": OT_MAX_ENTRIES,
             "root_mode": "0o700", "workspace_mode": "0o700", "env_mode": "0o600",
             "retention": "inherit Stage K daily/weekly; no automatic workspace deletion",
@@ -409,10 +414,13 @@ def ot_inspect(name: str, field: str):
 
 def ot_recipe() -> dict:
     """Confirm accepted Docker scope and allowlisted, non-secret environment."""
+    admin_qemu = ot_inspect("ai-open-terminal-admin", ".Config.Image") == OT_QEMU_IMAGE
     for role, scope, port, _ in OT_ROLES:
         n = "ai-open-terminal-" + role
         h = ot_inspect(n, ".HostConfig")
-        require(ot_inspect(n, ".Config.Image") == OT_IMAGE
+        image = OT_QEMU_IMAGE if admin_qemu and role == "admin" else OT_IMAGE
+        require(ot_inspect(n, ".Config.Image") == image
+                and (image != OT_QEMU_IMAGE or ot_inspect(n, ".Image") == OT_QEMU_IMAGE)
                 and ot_inspect(n, ".Config.Labels").get("ai-platform.scope") == scope
                 and h["RestartPolicy"]["Name"] in ("no", "unless-stopped")
                 and h["Memory"] == h["MemorySwap"] == 2*1024**3 and h["NanoCpus"] == 2*10**9
@@ -447,7 +455,29 @@ def ot_recipe() -> dict:
                 and network["labels"].get("ai-platform.scope") == scope
                 and all(c["Name"] == n for c in (network["containers"] or {}).values()),
                 "Open Terminal bridge scope differs")
-    return ot_spec()
+    return ot_spec(admin_qemu)
+
+
+def ot_save_admin_image(tree: Path) -> None:
+    """Archive only the accepted custom admin image, in the existing age bundle."""
+    if not OT_ROOT.exists() and not OT_ROOT.is_symlink():
+        return
+    recipe = ot_recipe()
+    if recipe == ot_spec():
+        return
+    require(recipe == ot_spec(True), "unexpected Open Terminal image recipe")
+    ot_idle_gate()
+    size = int(subprocess.check_output(
+        ["docker", "image", "inspect", "--format", "{{.Size}}", OT_QEMU_IMAGE],
+        text=True, timeout=15))
+    require(size > 0 and shutil.disk_usage(RAM_ROOT).free > 3*size+64*1024**2,
+            "insufficient private Open Terminal QEMU image staging space")
+    path = tree / OT_QEMU_ARCHIVE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    require(not path.exists(), "unexpected Open Terminal image archive")
+    subprocess.run(["docker", "image", "save", "--output", str(path), OT_QEMU_IMAGE],
+                   check=True, stdout=subprocess.DEVNULL, timeout=180)
+    os.chmod(path, 0o600)
 
 
 def ot_idle_gate() -> None:
@@ -521,11 +551,23 @@ def validate_ot(tree: Path, manifest: dict, web: sqlite3.Connection) -> dict | N
     """Offline validation of workspace, native ACL, recipe and credential pairs."""
     base = tree / "rootfs" / OT_ROOT.relative_to("/")
     record = manifest.get("open_terminal_integration")
+    archive = tree / OT_QEMU_ARCHIVE
     if record is None:
-        require(not base.exists() and not base.is_symlink(), "unrecorded Open Terminal recovery scope")
+        require(not base.exists() and not base.is_symlink()
+                and not archive.exists() and not archive.is_symlink(),
+                "unrecorded Open Terminal recovery scope")
         return None  # Older snapshots keep their exact validation result.
-    require(isinstance(record, dict) and record.get("recipe") == ot_spec(),
+    require(isinstance(record, dict) and record.get("recipe") in (ot_spec(), ot_spec(True)),
             "invalid Open Terminal recovery recipe")
+    admin_qemu = record["recipe"] == ot_spec(True)
+    if admin_qemu:
+        image_rows = [r for r in manifest["files"] if r["path"] == OT_QEMU_ARCHIVE.as_posix()]
+        require(len(image_rows) == 1 and image_rows[0]["mode"] == "0o600",
+                "Open Terminal QEMU archive absent or invalid mode")
+        reva_validate_image(archive, expected_image=OT_QEMU_IMAGE)
+    else:
+        require(not archive.exists() and not archive.is_symlink(),
+                "unrecorded Open Terminal QEMU image archive")
     dirs = record.get("directories")
     require(isinstance(dirs, dict) and len(dirs) <= 2*(OT_MAX_ENTRIES+1),
             "invalid Open Terminal directory manifest")
@@ -583,6 +625,8 @@ def validate_ot(tree: Path, manifest: dict, web: sqlite3.Connection) -> dict | N
     require(cfg("code_interpreter.enable") is False and cfg("code_execution.enable") is False,
             "unexpected legacy interpreter configuration")
     return {"status":"PASS","recipe_validated":True,"image":OT_IMAGE,
+            **({"admin_image": OT_QEMU_IMAGE, "admin_image_archive_validated": True}
+               if admin_qemu else {}),
             "credential_pairs_match":True,"distinct_keys":True,"native_acl_validated":True,
             "workspace":counts,"workspace_backup_max_bytes_each":OT_MAX_BYTES,
             "workspace_max_entries_each":OT_MAX_ENTRIES,"recovery_restart_policy":"unless-stopped",
@@ -742,8 +786,9 @@ def reva_save_image(tree):
     os.chmod(path,0o600)
 
 
-def reva_validate_image(path):
-    """Validate the exact saved Docker image without loading or running it."""
+def reva_validate_image(path, *, expected_image=None):
+    """Validate an exact saved Docker image without loading or running it."""
+    expected_image = REVA_IMAGE if expected_image is None else expected_image
     regular(path)
     with tarfile.open(path, "r:") as archive:
         members = archive.getmembers()
@@ -763,7 +808,7 @@ def reva_validate_image(path):
         index = json.loads(small_json("index.json"))
         descriptors = index.get("manifests")
         require(index.get("schemaVersion")==2 and isinstance(descriptors,list) and len(descriptors)==1
-                and descriptors[0].get("digest")==REVA_IMAGE
+                and descriptors[0].get("digest")==expected_image
                 and descriptors[0].get("mediaType")=="application/vnd.oci.image.manifest.v1+json",
                 "ReVa OCI image ID mismatch")
         def verify_blob(descriptor, metadata=False):
@@ -962,6 +1007,7 @@ def selected_env(file: Path) -> dict[str, str]:
 
 def capture(tree: Path) -> dict:
     reva_save_image(tree)
+    ot_save_admin_image(tree)
     with ot_quiesced(), reva_quiesced():
         return capture_quiesced(tree)
 
@@ -971,6 +1017,8 @@ def capture_quiesced(tree: Path) -> dict:
     recipe = degoog_recipe() if DEGOOG_ENV in paths else None
     ot_files, ot_dirs, ot_counts = ot_inventory(Path("/"))
     ot = {"recipe": ot_recipe(), "directories": ot_dirs} if ot_files else None
+    require((tree / OT_QEMU_ARCHIVE).is_file() == bool(ot and ot["recipe"] == ot_spec(True)),
+            "Open Terminal QEMU image archive/recipe mismatch during capture")
     reva_files, reva_dirs, reva_bytes = reva_inventory(Path("/"))
     reva = {"recipe": reva_spec(), "directories": reva_dirs} if reva_files else None
     versions = fingerprint(paths)

@@ -109,6 +109,11 @@ class RevaBackupTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 k.reva_validate_image(self.image)
 
+    def test_native_image_validator_accepts_only_explicit_expected_id(self):
+        k.reva_validate_image(self.image, expected_image=k.REVA_IMAGE)
+        with self.assertRaises(RuntimeError):
+            k.reva_validate_image(self.image, expected_image="sha256:"+"f"*64)
+
     def test_old_snapshot_unchanged(self):
         self.assertIsNone(k.validate_reva(self.tree,{},self.conn))
 
