@@ -100,9 +100,18 @@ K3 data/config = PASS. K3 encrypted secrets backup = PASS. Rzeczywisty external-
 
 ## K5 — scheduling / retention / monitoring
 
-Automatyczny backup jest rozdzielony na dwa poziomy:
-- `daily`: poniedziałek–sobota o 02:30; backup + pełna weryfikacja integralności;
-- `weekly`: niedziela o 03:30 w aktywnej konfiguracji hosta (lokalny drop-in DST-safe); backup + pełna weryfikacja + izolowany restore Knowledge, ERS/Hermes/Platform config oraz aktywnych adapterów LLM.
+Stage K uruchamia jeden planowy cykl o **01:30 UTC** każdego dnia.
+W Polsce jest to 02:30 zimą i 03:30 latem.
+
+- Od poniedziałku do soboty `daily` tworzy kopię i weryfikuje jej integralność.
+- W niedzielę `weekly` dodatkowo sprawdza odtworzenie Knowledge, ERS, Hermes,
+  jawnej konfiguracji platformy i aktywnych adapterów LLM w izolacji.
+  Dla zaszyfrowanego pakietu WebUI sprawdza integralność szyfrogramu.
+  Odtworzenie z kluczem zewnętrznym wymaga osobnej próby.
+
+Oba timery definiują godzinę w UTC. Przy migracji sprawdź, czy lokalne
+nadpisanie `dst-safe-hour.conf` nie zmienia niedzielnego terminu.
+[Procedura kontroli harmonogramu i RPO](../../docs/runbooks/AI_PLATFORM_STAGE_K_DR_RUNBOOK_PL.md#3-automatyczny-harmonogram).
 
 ### Backup aktywnych adapterów LLM
 

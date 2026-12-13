@@ -25,10 +25,39 @@ a nie lokalny fallback.
 
 ## 3. Automatyczny harmonogram
 
-User systemd użytkownika `harrypotter`, z `Linger=yes`:
-- poniedziałek–sobota 02:30 — daily backup + integrity verification;
-- niedziela 02:30 — weekly backup + integrity + real restore validation;
-- co godzinę — monitor backup/DR.
+Timery systemd użytkownika `harrypotter` działają z `Linger=yes`.
+Od 13.12.2026 oba terminy są wyrażone w UTC.
+
+| Cykl | OnCalendar | Zakres |
+|---|---|---|
+| daily | `Mon..Sat *-*-* 01:30:00 UTC` | Kopia i kontrola integralności |
+| weekly | `Sun *-*-* 01:30:00 UTC` | Kopia, kontrola integralności i izolowana walidacja odtworzenia w zakresie K5 |
+
+W Polsce cykl zaczyna się o 02:30 CET lub 03:30 CEST. Monitor działa co godzinę.
+K5 weryfikuje zaszyfrowany pakiet WebUI bez odszyfrowania. Odtworzenie
+z kluczem zewnętrznym wymaga osobnej próby.
+
+Przed zmianą oraz po wczytaniu konfiguracji sprawdź oba timery bez uruchamiania usług.
+
+```bash
+systemctl --user show ai-platform-stage-k-{daily,weekly}.timer \
+  -p Id -p ActiveState -p SubState -p DropInPaths -p TimersCalendar \
+  -p LastTriggerUSec -p NextElapseUSecRealtime
+```
+
+Każdy timer ma czekać na jeden termin zgodny z tabelą. Sprawdź również
+lokalne nadpisania, w tym dawny niedzielny `dst-safe-hour.conf`.
+Przy `Persistent=true` przed aktywacją porównaj pierwszy nowy termin po ostatnim
+wyzwoleniu z bieżącym czasem. Jeśli termin już minął, wstrzymaj zmianę
+ze względu na ryzyko natychmiastowego startu. Przy błędnym kalendarzu
+przywróć oba poprzednie pliki i ich nadpisania po tej samej kontroli,
+wykonaj `systemctl --user daemon-reload` i ponownie sprawdź terminy.
+
+Po pierwszym daily i weekly porównaj identyfikatory z raportów (§5)
+z manifestami na NAS i sprawdź wyniki weryfikacji. Między planowymi
+startami jest 24 h. Cel RPO z §10 oceniaj według wieku
+danych ostatniej potwierdzonej kopii. Opóźnienia i czas weryfikacji
+mogą spowodować przekroczenie celu.
 
 Daily po błędzie ponawia pracę po 5 minutach. Limit wynosi 3 uruchomienia
 w ciągu 6 godzin (pierwsza próba i dwa ponowienia); trwała awaria pozostawia
