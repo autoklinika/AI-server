@@ -113,7 +113,7 @@ class VentilationMetrics(StrictModel):
     points; unrelated top-level and alarm fields remain forbidden.
     """
 
-    mode: Literal["STOP", "MANUAL", "FAULT"]
+    mode: Literal["STOP", "MANUAL", "AUTO", "FAULT"]
     setpoints: FanSetpoints
     hardware_ready: bool
     output_state_known: bool
@@ -127,6 +127,7 @@ class VentilationMetrics(StrictModel):
     calendar: dict[str, Any] | None = None
     power_scheduler: dict[str, Any] | None = None
     shadow_automation: dict[str, Any] | None = None
+    active_auto: dict[str, Any] | None = None
     alert_v2: dict[str, Any] | None = None
 
 
