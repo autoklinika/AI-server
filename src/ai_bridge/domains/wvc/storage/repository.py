@@ -38,7 +38,11 @@ class VentilationTelemetryRepository:
                 )
             )
             if existing_batch is not None:
-                if existing_batch.payload_hash != payload_hash:
+                if existing_batch.payload_hash != payload_hash and not (
+                    all(sample.metrics.active_auto is None for sample in batch.samples)
+                    and existing_batch.payload_hash
+                    == self._payload_hash(batch, legacy_without_active_auto=True)
+                ):
                     raise BatchIdentityConflict(
                         "source_id/batch_id already exists with different payload"
                     )
@@ -97,9 +101,17 @@ class VentilationTelemetryRepository:
             )
 
     @staticmethod
-    def _payload_hash(batch: VentilationTelemetryBatch) -> str:
+    def _payload_hash(
+        batch: VentilationTelemetryBatch, *, legacy_without_active_auto: bool = False
+    ) -> str:
+        payload = batch.model_dump(mode="json")
+        if legacy_without_active_auto:
+            # Pre-AUTO batches were hashed before this optional field existed.
+            # This fallback is used only for replays with no AUTO state.
+            for sample in payload["samples"]:
+                sample["metrics"].pop("active_auto")
         canonical = json.dumps(
-            batch.model_dump(mode="json"),
+            payload,
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
