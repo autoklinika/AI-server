@@ -22,6 +22,7 @@ Lokalna platforma analityczna AI Bridge z jednym centralnym AI Gateway i Resourc
 | Wydanie DIRECT-V2, profile, szablony systemd i weryfikacja | [deploy/direct-v2/README.md](deploy/direct-v2/README.md) |
 | Zapis pochodzenia i sum kontrolnych | [deploy/direct-v2/source-manifest.json](deploy/direct-v2/source-manifest.json) |
 | Hermes, Open WebUI i integracja Magazynu | [integrations](integrations) |
+| Work Status V1 (WebUI Only) — odbiór 15.12.2026 | [WORK-STATUS-V1.md](docs/open-webui-native-v1/WORK-STATUS-V1.md) |
 | Vision/RADIO | [deploy/vision-radio](deploy/vision-radio) |
 | Qdrant | [deploy/stage-j/docker-compose.qdrant.yml](deploy/stage-j/docker-compose.qdrant.yml) |
 | Backupy | [deploy/stage-k](deploy/stage-k) |
