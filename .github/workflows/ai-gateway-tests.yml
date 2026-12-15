@@ -46,6 +46,8 @@ jobs:
         run: |
           node --check src/ai_bridge/control_center/static/app.js
           node --check integrations/open-webui/context-gauge/gauge.js
+          node --check integrations/open-webui/context-gauge/work-status.js
           (cd integrations/open-webui/context-gauge && node test-gauge.cjs)
+          (cd integrations/open-webui/context-gauge && node test-work-status.cjs)
       - name: Full active test suite (CPU and mocked native router)
         run: python -m pytest -ra --junitxml=pytest-results.xml
