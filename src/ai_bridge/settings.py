@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3.8:27b-p4-64k-gpu-p511"
     # WVC is domain-isolated: only the ventilation path may use this model.
     # The Gateway also enforces this value server-side for /clients/ventilation.
+    wvc_enabled: bool = True  # legacy deployments; standalone AI Platform sets false
     ventilation_model: str = "qwen3.8:27b-p4-64k-gpu-wvc-v1"
     ollama_analysis_timeout_seconds: float = Field(default=300.0, gt=0.0)
     # Physical Ollama models allowed only through the benchmark-only Platform API path.

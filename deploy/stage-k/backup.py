@@ -120,10 +120,14 @@ def fetch_snapshot_metadata(conn) -> dict[str, object]:
             "knowledge_document_versions",
             "knowledge_chunks",
             "knowledge_index_jobs",
-            "ventilation_ingest_batches",
-            "ventilation_telemetry_raw",
-            "ventilation_analysis_runs",
         )
+        if schema_version == crt_dr.WVC_RETIRED_REVISION:
+            cur.execute("SELECT to_regclass('public.ventilation_ingest_batches'), "
+                        "to_regclass('public.ventilation_telemetry_raw'), "
+                        "to_regclass('public.ventilation_analysis_runs')")
+            require(all(value is None for value in cur.fetchone()), "retired WVC tables still exist")
+        else:
+            tables += ("ventilation_ingest_batches", "ventilation_telemetry_raw", "ventilation_analysis_runs")
         counts: dict[str, int] = {}
         for table in tables:
             cur.execute(f"SELECT count(*) FROM {table}")
@@ -259,7 +263,7 @@ def create_backup(args) -> dict[str, Path]:
             snapshot_id = cur.fetchone()[0]
         metadata = fetch_snapshot_metadata(conn)
         crt_snapshot = None
-        if metadata["schema_version"] == crt_dr.REVISION:
+        if metadata["schema_version"] in crt_dr.CRT_REVISIONS:
             crt_snapshot = crt_dr.snapshot(conn)
             metadata["table_counts"].update({k: v["count"] for k, v in crt_snapshot["tables"].items()})
         ers_snapshot = fetch_ers_snapshot_metadata(conn)
@@ -388,10 +392,9 @@ def create_backup(args) -> dict[str, Path]:
             "secrets_included": False,
         }
 
-    manifest_sets = [
-        (knowledge_final, knowledge_manifest),
-        (wvc_final, wvc_manifest),
-    ]
+    manifest_sets = [(knowledge_final, knowledge_manifest)]
+    if wvc_counts:
+        manifest_sets.append((wvc_final, wvc_manifest))
     if ers_manifest is not None:
         manifest_sets.append((ers_final, ers_manifest))
 
@@ -418,7 +421,7 @@ def create_backup(args) -> dict[str, Path]:
         pass
     return {
         "knowledge": knowledge_final,
-        "wvc": wvc_final,
+        "wvc": wvc_final if wvc_counts else None,
         "ers": ers_final if ers_manifest is not None else None,
         "postgres": shared_pg,
     }
@@ -437,7 +440,7 @@ def main() -> None:
     print(json.dumps({
         "status": "PASS",
         "knowledge_set": str(result["knowledge"]),
-        "wvc_set": str(result["wvc"]),
+        "wvc_set": str(result["wvc"]) if result["wvc"] is not None else None,
         "ers_set": str(result["ers"]) if result["ers"] is not None else None,
         "postgres_set": str(result["postgres"]),
     }, sort_keys=True))

@@ -87,7 +87,8 @@ def create_app(settings: Settings | None = None, *, domains: tuple[DomainAdapter
             )
 
     for domain in (WVCAdapter(), ERSAdapter()) if domains is None else domains:
-        domain.install(app, resolved, database)
+        if domain.domain_id != "wvc" or resolved.wvc_enabled:
+            domain.install(app, resolved, database)
 
     app.mount(
         "/control",

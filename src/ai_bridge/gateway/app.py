@@ -468,6 +468,8 @@ def create_gateway_app(
 
     @app.middleware("http")
     async def ups_power_failure_gate(request: Request, call_next):
+        if not resolved.wvc_enabled and request.url.path.startswith("/clients/ventilation/"):
+            return JSONResponse(status_code=404, content={"error": "wvc_disabled"})
         if (resolved.gateway_maintenance and request.method == "POST"
                 and not request.url.path.endswith("/heartbeat")):
             return JSONResponse(status_code=503, content={"error": "maintenance"})

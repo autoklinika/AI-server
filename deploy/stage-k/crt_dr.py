@@ -7,6 +7,8 @@ import json
 from common import require
 
 REVISION = "0005_crt_projection"
+WVC_RETIRED_REVISION = "0006_wvc_retired"
+CRT_REVISIONS = {REVISION, WVC_RETIRED_REVISION}
 TABLES = ("crt_projects", "crt_sessions", "crt_session_artifacts", "crt_ers_links", "crt_ai_findings")
 
 
@@ -32,7 +34,7 @@ def snapshot(conn):
 
 def validate(postgres):
     crt = postgres.get("crt")
-    if postgres.get("schema_version") != REVISION:
+    if postgres.get("schema_version") not in CRT_REVISIONS:
         require(crt is None and not any(name.startswith("crt_") for name in postgres.get("table_counts", {})), "unexpected CRT backup contract")
         return
     require(isinstance(crt, dict), "missing CRT backup metadata")
