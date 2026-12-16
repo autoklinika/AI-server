@@ -54,7 +54,12 @@ def prune_k2(root: Path, tier: str, keep: int) -> list[str]:
     ids = complete_ids(knowledge, tier)
     expired = ids[keep:]
     for backup_id in expired:
-        for domain, manifests in K2_DOMAINS:
+        knowledge_manifest = json.loads(
+            (knowledge / tier / backup_id / "manifest.json").read_text()
+        )
+        wvc_required = knowledge_manifest["postgres"].get("schema_version") != "0006_wvc_retired"
+        pairs = K2_DOMAINS if wvc_required else K2_DOMAINS[:1]
+        for domain, manifests in pairs:
             mdir = root / domain / manifests / tier / backup_id
             require(mdir.is_dir(), f"missing paired K2 manifest: {mdir}")
             require((mdir / "COMPLETE").read_text().strip() == backup_id,
@@ -63,9 +68,6 @@ def prune_k2(root: Path, tier: str, keep: int) -> list[str]:
         require((dbdir / "ai_bridge.dump").is_file(),
                 f"paired K2 PostgreSQL dump missing: {backup_id}")
 
-        knowledge_manifest = json.loads(
-            (knowledge / tier / backup_id / "manifest.json").read_text()
-        )
         ers_required = any(
             str(name).startswith("ers_")
             for name in knowledge_manifest["postgres"]["table_counts"]
@@ -82,7 +84,7 @@ def prune_k2(root: Path, tier: str, keep: int) -> list[str]:
             require((ers_case_store / "COMPLETE").read_text().strip() == backup_id,
                     f"ERS Case Store COMPLETE mismatch: {backup_id}")
 
-        for domain, manifests in K2_DOMAINS:
+        for domain, manifests in pairs:
             remove_checked(root / domain / manifests / tier / backup_id, backup_id)
         if ers_case_store.exists():
             remove_checked(ers_case_store, backup_id)

@@ -23,13 +23,13 @@ def test_migration_roundtrip_preserves_stage_l(monkeypatch, tmp_path):
     before = set(inspect(engine).get_table_names())
     with engine.begin() as db:
         db.execute(text("UPDATE ers_case_counters SET next_value=19 WHERE counter_name='case'"))
-    command.upgrade(config, "head")
+    command.upgrade(config, crt_dr.REVISION)
     assert set(inspect(engine).get_table_names()) - before == set(crt_dr.TABLES)
     command.downgrade(config, "0004_ers_core_persistence")
     assert set(inspect(engine).get_table_names()) == before
     with engine.connect() as db:
         assert db.scalar(text("SELECT next_value FROM ers_case_counters WHERE counter_name='case'")) == 19
-    command.upgrade(config, "head")
+    command.upgrade(config, crt_dr.REVISION)
     assert set(crt_dr.TABLES) <= set(inspect(engine).get_table_names())
     engine.dispose()
 

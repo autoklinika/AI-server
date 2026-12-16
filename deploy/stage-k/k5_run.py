@@ -157,13 +157,15 @@ def run(tier: str) -> dict[str, object]:
                  str(k2["knowledge_set"])],
                 timeout=900,
             )
-            phase = "verify_wvc"
-            wvc_verify = run_json(
-                phase,
-                [sys.executable, str(STAGE_K / "verify_backup.py"),
-                 str(k2["wvc_set"])],
-                timeout=900,
-            )
+            wvc_verify = None
+            if k2.get("wvc_set"):
+                phase = "verify_wvc"
+                wvc_verify = run_json(
+                    phase,
+                    [sys.executable, str(STAGE_K / "verify_backup.py"),
+                     str(k2["wvc_set"])],
+                    timeout=900,
+                )
 
             ers_case_store_verify: dict[str, object] | None = None
             if k2.get("ers_set"):
