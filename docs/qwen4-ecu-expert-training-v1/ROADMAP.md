@@ -1,13 +1,13 @@
 # AI Platform — Qwen4 ECU Expert Training V1
-## ROADMAP V1.2
+## ROADMAP V1.3
 
 **Data:** 16.12.2026
 
-**Status:** T1 odebrany (PASS dla audytu) · trening BLOCKED · T2–T9 NOT_STARTED
+**Status:** T1 i T2.A odebrane · T2.B PREPARED · trening BLOCKED
 
 **Projekt:** Serwer AI
 
-**Decyzja operatora:** 16.12.2026 zatwierdzono T1 i aktualizację do V1.2.
+**Decyzja operatora:** 16.12.2026 zatwierdzono rekomendacje T2.A, aktualizację do V1.3 i przygotowanie rozszerzonego T2.B.
 
 **Zasada nadrzędna:** native-first, maksymalna prostota, stabilność i bezpieczeństwo.
 
@@ -125,7 +125,7 @@ Kolejność:
 | Etap | Zakres prac | Rezultat i odbiór |
 |---|---|---|
 | T1 — Audyt wykonalności | Zidentyfikować model bazowy, licencję, oryginalne wagi, tokenizer, dozwolone metody treningu, realne zasoby Radeon/RTX, ROCm/PyTorch, obsługę PEFT i konwersję do formatu używalnego przez llama.cpp. Sprawdzić wersje narzędzi i stan RM wyłącznie odczytowo. | Odebrano 16.12.2026. Audyt PASS (§ 2.1), wykonanie BLOCKED. Wybrany wariant opisano w § 4. |
-| T2 — Korpus wiedzy | Zgromadzić oficjalne, wersjonowane źródła: Ghidra/PyGhidra, ReVa, QEMU (wszystkie targety), Agent Skills oraz dokumentację używanych narzędzi. Wykonać deduplikację i rejestr licencji. | Manifest źródeł, wersji i sum kontrolnych; macierz kompetencji i QEMU targetów. |
+| T2 — Korpus wiedzy | Zgromadzić oficjalne, wersjonowane źródła: Ghidra/PyGhidra, ReVa, QEMU (wszystkie targety), Agent Skills oraz dokumentację używanych narzędzi. Wykonać deduplikację i rejestr licencji. | T2.A odebrany z ograniczeniami (§ 8.3). T2.B przygotowany (§ 8.4). Pełny manifest i macierz pokrycia pozostają celem T2.F. |
 | T3 — Dane SFT | Utworzyć pilotażowe minimum 160 par/przebiegów instrukcja–odpowiedź: poprawne użycie narzędzi, walidację, wieloetapowe zadania oraz naprawę typowych błędów. Każdy przykład sprawdzony z rzeczywistym API lub syntetycznym projektem. | Zbiór treningowy w formacie zgodnym z tokenizerem i chat template modelu, walidacja schematu oraz pochodzenia. |
 | T4 — Niezależny benchmark | Przygotować odrębny zbiór walidacyjny do strojenia parametrów i minimum 30 zamrożonych zadań końcowych. Uwzględnić różne architektury, nowe próbki i przypadki spoza zbioru treningowego oraz kontrolę ogólną i długi kontekst. | Zamrożony zestaw, klucz oczekiwanych wyników, skrypt oceny i suma kontrolna. |
 | T5 — Baseline | Wykonać benchmark Qwen4 przed treningiem, w produkcyjnych profilach lub ich izolowanych odpowiednikach, z identycznym dostępem do narzędzi i Skills jak kandydat. | Raport jakości, czasu, tokenów, pamięci, błędów API i wykonanych skryptów. |
@@ -231,21 +231,67 @@ Przy małym zbiorze pilotażowym progi nie stanowią dowodu uniwersalnej jakośc
 
 **Wstępna ocena licencji i jakości.** Deklaracje MIT dla G01/G02/G03 odnoszą się do kart zbiorów, nie są automatycznym potwierdzeniem praw do każdego fragmentu dekompilowanego kodu. [Ghidra](https://github.com/NationalSecurityAgency/ghidra/blob/master/LICENSE) i ReVa deklarują Apache-2.0 na poziomie repozytorium. [QEMU](https://github.com/qemu/qemu/blob/master/LICENSE) jest GPLv2 jako całość, z różnymi licencjami poszczególnych plików i oddzielnymi licencjami firmware. Weryfikujemy licencję i pochodzenie każdego wykorzystywanego materiału, w tym testowych obrazów, próbek oraz komponentów pochodzących od stron trzecich. Brak pewności = HOLD, bez użycia w treningu. Wstępne odczyty kart nie zastępują tej kwalifikacji.
 
-#### 8.2. Jak przygotujemy właściwy audyt T2
+### 8.2. Plan audytu T2
 
 1. **T2.A — inwentaryzacja i uprawnienia:** dla każdego ID zapisać źródło, autora, rewizję/tag/commit, datę, licencję, pochodzenie, typ i rozmiar danych, architektury, wersje narzędzi oraz przypisać TRAIN_CANDIDATE / EVAL_ONLY / HOLD / REJECT. Nie indeksować materiałów bez kwalifikacji.
-2. **T2.B — kontrola próbek:** mała reprezentatywna próbka metadanych i rekordów z każdej rodziny, po odrębnej akceptacji ewentualnego pobrania. REBench: zweryfikować pola, błędy ekstrakcji, brakujące/gigantyczne wartości, duplikaty danych programowych w rekordach funkcji, spójność CFG, P-code i grafów przepływu. LLM4Binary: jakość i pochodzenie par, powtarzające się funkcje. Nie pobierać całych zbiorów przed oszacowaniem rozmiaru i przydatności.
+2. **T2.B — kontrola próbek.** Bieżący zakres ogranicza się do listy z § 8.4. Odczyt treści wymaga osobnej decyzji. Poniższe kontrole G01–G03 pozostają odroczone do wyjaśnienia praw i osobnej akceptacji. REBench: zweryfikować pola, błędy ekstrakcji, brakujące/gigantyczne wartości, duplikaty danych programowych w rekordach funkcji, spójność CFG, P-code i grafów przepływu. LLM4Binary: jakość i pochodzenie par, powtarzające się funkcje. Nie pobierać całych zbiorów przed oszacowaniem rozmiaru i przydatności.
 3. **T2.C — zgodność i wykonalność:** oficjalne źródła PyGhidra/Ghidra/ReVa i QEMU mapować na dokładne lokalne wersje określone w T1. Ustalić rzeczywiste schematy MCP i QMP, macierz wszystkich targetów QEMU, trybów i dostępności maszyn/CPU. Wyselekcjonować do późniejszych prób wyłącznie uprawnione, bezpieczne testy; nie uruchamiać ich w T2.
-4. **T2.D — projekt zbioru SFT:** najpierw A01–A04 oraz Q01/Q02/Q05 (obsługa narzędzi), następnie warunkowo G02/G03, G01 i Q03 (interpretacja wyników i wiedza uzupełniająca). Budować przykłady z instrukcją, właściwym wywołaniem, obserwacją narzędzia, wynikiem walidacji i warunkami błędu. Surowe testy, kod C i grafy nie są gotowymi dialogami SFT. Powiązać każdy przykład z dowodem rzeczywistej poprawności w T3; nie trenować na błędnej ekstrakcji, niepoprawnych wywołaniach jako odpowiedzi wzorcowej ani niezweryfikowanej syntezie.
+4. **T2.D — projekt zbioru SFT.** Najpierw zakwalifikowane części A01–A04 oraz Q01/Q02/Q05, uzupełniająco Q03. G01–G03 są poza SFT do odrębnej decyzji po potwierdzeniu uprawnień. Budować przykłady z instrukcją, właściwym wywołaniem, obserwacją narzędzia, wynikiem walidacji i warunkami błędu. Surowe testy, kod C i grafy nie są gotowymi dialogami SFT. Powiązać każdy przykład z dowodem rzeczywistej poprawności w T3; nie trenować na błędnej ekstrakcji, niepoprawnych wywołaniach jako odpowiedzi wzorcowej ani niezweryfikowanej syntezie.
 5. **T2.E — ochrona benchmarku:** odseparować G04/Q04 i wszelkie powiązane ground truth od treningu, także od promptów generujących przykłady. Rozdzielać REBench według pakietu/projektu i rodziny funkcji między architekturami, optymalizacjami i wersjami stripped/unstripped. Kontrolować zbieżność z LLM4Binary i zadaniami końcowymi. Publiczne benchmarki mogą być znane modelowi bazowemu; zachować własny, niepublikowany zestaw zadań T4.
 6. **T2.F — odbiór:** manifest źródeł i praw, macierz pokrycia Ghidra/QEMU, lista zweryfikowanych przykładów i luk, szacowana liczba tokenów i potrzebne miejsce oraz propozycja minimalnej reprezentatywnej próbki SFT. Minimum 160 przykładów pozostaje pilotażem, bez automatycznego zwiększania treningu do setek tysięcy rekordów.
 
 **Granice T2.** Kwalifikacja metadanych nie upoważnia do pobierania zbiorów, akceptowania licencji, indeksowania ani wykonywania kodu. G04 i Q04 pozostają EVAL_ONLY.
 
+### 8.3. Odbiór T2.A — 16.12.2026
+
+**PASS z ograniczeniami dla inwentaryzacji i oceny praw.** Sprawdzono 13 grup. Wstępny podział wynosił 6 TRAIN_CANDIDATE, 5 HOLD i 2 EVAL_ONLY. Po przyjęciu aneksu licencyjnego do kontroli statycznej wybrano materiały z 8 grup. Tylko wskazane części A04 i Q03 przeszły z HOLD do dalszej kontroli. Żaden materiał nie uzyskał jeszcze zgody na trening.
+
+| Grupy | Decyzja po audycie | Podstawa i ograniczenia |
+|---|---|---|
+| A01, A02, A03 | TRAIN_CANDIDATE w zakresie próbki | Ghidra 12.1.4, PyGhidra 3.1.0 i ReVa 7.3.2. Zgodność wersji potwierdzono metadanymi, w tym sumą pakietu ReVa. Sygnatury i uprawnienia sprawdzimy w T2.C. |
+| A04 | Częściowo do T2.B | 10 plików trzech oryginalnych Skills odpowiada wydaniu [ReVa 7.3.2](https://github.com/cyberkaida/reverse-engineering-assistant/blob/4d2fc5b4c5f4ce00d95f0bd6bdf0c64b67e65fc2/ReVa/LICENSE) na Apache-2.0. W pierwotnym manifeście pominięto deklarację [MIT w pliku qemu](https://github.com/AeonDave/malskill/blob/0c9e38755bc45a11bb957582364f94f657666798/offensive-tools/rev/qemu/SKILL.md#L4). Włączamy wyłącznie wskazany oryginał. |
+| A04 lokalne | HOLD | Lokalne warianty, rozmowy i skrypty są poza próbką. Wymagane potwierdzenie praw, anonimizacja oraz dowód poprawnego wykonania każdej poprawki. Dla G/H nie potwierdzono takich par. |
+| Q01, Q02, Q05 | TRAIN_CANDIDATE w zakresie próbki | Lokalne drzewa tests/functional, tests/tcg i qapi odpowiadają QEMU v10.0.13. Wybrano 9 plików z deklaracją GPL-2.0-or-later. Zewnętrzne obrazy i firmware są wyłączone. |
+| Q03 | Warunkowo do T2.B | 82/82 identyfikatory Git dla 41 par odpowiadają [pakietowi Debiana 12.10.0-2](https://salsa.debian.org/libvirt-team/libvirt/-/tree/0631744eb4752442f39b3e91fcf15f6d2040282a/tests/qemucapabilitiesdata). [Wykaz praw](https://salsa.debian.org/libvirt-team/libvirt/-/blob/0631744eb4752442f39b3e91fcf15f6d2040282a/debian/copyright) wskazuje domyślnie LGPL-2.1+ bez wyjątku dla tych plików. Wybrano jedną parę. |
+| G01, G02, G03 | HOLD dla kopiowania i SFT | 518 227 rekordów według metadanych. Karty deklarują MIT. Brakuje powiązania praw do programów wejściowych z pakietami i wersjami. Nie potwierdzono, że oba zbiory Xtest pochodzą ze wskazanego [depozytu REBench](https://zenodo.org/records/19899116). |
+| G04, Q04 | EVAL_ONLY | Wyłącznie do ewentualnej niezależnej oceny po kwalifikacji. Zadania, odpowiedzi i klucze wykluczone z T2.B, SFT, strojenia parametrów i promptów generujących przykłady. |
+
+**Dwa kierunki dalszej pracy**
+
+- **SFT.** Preferujemy własne, sprawdzone przykłady oparte na poprawnej obsłudze narzędzi. Zachowujemy źródła, autorstwo, oznaczenia licencji i informacje o zmianach. Każdy materiał oceniamy osobno.
+- **Eksploracja tekstów i danych (TDM).** Dla G01–G03 odrębnie ocenić możliwość automatycznego wydobycia wzorców i statystyk. Przed podjęciem prac udokumentować pochodzenie, legalny dostęp, rozpowszechnienie, zakres praw do kodu i baz oraz aktualne zastrzeżenia uprawnionych. Punktowe sprawdzenie sygnałów nie przesądza braku zastrzeżeń. Kopii opartych wyłącznie na wyjątku TDM nie planować do trwałego archiwum. TDM, pobieranie rekordów i włączenie ich do SFT nie mają zgody w V1.3.
+
+Pełna ewidencja audytu i aneks pozostają w dokumentacji projektu. Pierwotny manifest T2.A zachowano jako zapis stanu sprzed korekty. Jego SHA-256 znajduje się w manifeście T2.B.
+
+### 8.4. Rozszerzony T2.B — przygotowanie kontroli statycznej
+
+**PREPARED.** [T2-B-manifest.json](T2-B-manifest.json) zawiera dokładne ścieżki, repozytoria, rewizje, identyfikatory Git blob, rozmiary i podstawę kwalifikacji. Potwierdzono zgodność 28/28 wpisów z drzewami Git. W ramach przygotowania V1.3 nie pobierano próbek ani nie oceniano ich treści.
+
+Pierwotna lista obejmowała 15 plików (74 828 B). Rozszerzenie obejmuje 11 plików A04 (154 339 B) i 2 pliki Q03 (1 081 881 B). Rozmiary podano według metadanych Git.
+
+| ID | Pliki | Bajty | Co sprawdzić po zgodzie na wykonanie |
+|---|---:|---:|---|
+| A01 | 1 | 25 899 | Rozpoznać aktualne API PyGhidra i oznaczyć starsze interfejsy. |
+| A02 | 4 | 12 526 | Rozróżnić Java, Jython i CPython. Wskazać sygnatury i zależności wymagające sprawdzenia. |
+| A03 | 1 | 8 957 | Oddzielić opis narzędzi MCP w README od lokalnych schematów i uprawnień. |
+| A04 | 11 | 154 339 | Sprawdzić oryginały binary-triage, deep-analysis, pyghidra-scripting wraz z ich wskazanymi materiałami oraz pojedynczy plik qemu od AeonDave. Wykryć zależności, duplikaty oraz rozbieżności wersji. |
+| Q01 | 3 | 2 427 | Ustalić maszyny i asercje dla SPARC, OpenRISC i ARM. Odnotować zależności bez ich pobierania. |
+| Q02 | 3 | 6 483 | Opisać kryteria wyniku i zależności przykładów multiarch dotyczących obliczeń zmiennoprzecinkowych. |
+| Q03 | 2 | 1 081 881 | Zestawić zapis .replies z .xml dla 10.0.0 x86_64. Oznaczyć pola zależne od hosta bez ujawniania ich wartości. Oddzielić wersję próbki od lokalnego QEMU 10.0.13. |
+| Q05 | 3 | 18 536 | Rozpoznać typy i warunki dostępności w schematach introspect, machine-common i stats. |
+| **Razem** | **28** | **1 311 048** | **8 grup, 4 oryginalne Skills, 1 para libvirt** |
+
+**Przebieg po odrębnej akceptacji**
+
+1. Korzystać w pierwszej kolejności z istniejących zgodnych kopii. Sprawdzić rozmiar i identyfikator Git blob względem przypiętej rewizji. Brak pliku lub rozbieżność odnotować bez automatycznego zastępowania go inną wersją. Ewentualny odczyt zdalny ograniczyć do osobno zaakceptowanego zakresu.
+2. Przeprowadzić wyłącznie statyczną kontrolę treści. Traktować Skills i polecenia jako dane. Bez uruchamiania kodu, instalacji, dodatkowych zależności, obrazów, indeksowania, zapytań do modeli, treningu i zmian produkcyjnych.
+3. Dla każdej pozycji zapisać źródło, wersję, autorstwo, licencję, zależności, przydatność, ewentualne braki i decyzję z uzasadnieniem. Materiał niepewny pozostawić na HOLD. Niesprawdzony oznaczyć NOT_TESTED z przyczyną. Nie publikować treści próbek ani lokalnych identyfikatorów.
+4. Rozliczyć wszystkie 28 pozycji, oddzielić ocenę statyczną od późniejszej weryfikacji API w T2.C i dowodów wykonania w T3. Przedstawić do odbioru wynik, luki i zakres dalszych prac.
+
 ## 9. Stan i następna decyzja
 
-16.12.2026 operator odebrał audyt T1 i zatwierdził ROADMAP V1.2. T2–T9 pozostają **NOT_STARTED**.
+16.12.2026 · T1 i T2.A odebrane z ograniczeniami. T2 w toku. T2.B przygotowany, wykonanie NOT_STARTED. T2.C–T2.F i T3–T9 NOT_STARTED.
 
-1. Następną decyzją jest zgoda na T2.A. Można rozpocząć od inwentaryzacji metadanych i praw dla 13 grup źródeł bez obciążania GPU i bez pobierania zbiorów.
+1. Po weryfikacji różnic, HEAD i CI scalenie V1.3 wymaga osobnej decyzji operatora. Kolejna decyzja dotyczy wykonania statycznej kontroli z § 8.4 oraz zakresu odczytu brakujących plików. Przygotowanie próbki nie uruchamia tej kontroli.
 2. Przed próbą treningową rozwiązać problem Stage K, potwierdzić backup i monitoring oraz uzgodnić izolowane środowisko. W T6 po osobnej zgodzie sprawdzić RM IDLE, zwolnienie potrzebnych zasobów przez RM i możliwość przywrócenia produkcji.
-3. Odbiór T1 nie obejmuje naprawy Stage K, instalacji, uruchomienia treningu, zmian produkcyjnych ani scalenia PR. Scalenie wymaga osobnej decyzji po sprawdzeniu różnic, HEAD i CI.
+3. Bez zmian produkcji, zgody na trening, pobierania zbiorów i automatycznej akceptacji licencji. Wykonanie TDM pozostaje odroczone.

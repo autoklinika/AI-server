@@ -1,0 +1,353 @@
+{
+  "project": "Qwen4 ECU Expert Training V1",
+  "roadmap": "1.3",
+  "stage": "T2.B",
+  "date": "2026-12-16",
+  "status": "PREPARED",
+  "review": "static_only",
+  "authorization": {
+    "review": false,
+    "download": false,
+    "execution": false,
+    "indexing": false,
+    "training": false
+  },
+  "total_files": 28,
+  "total_bytes": 1311048,
+  "source_groups": [
+    "A01",
+    "A02",
+    "A03",
+    "A04",
+    "Q01",
+    "Q02",
+    "Q03",
+    "Q05"
+  ],
+  "excluded_groups": {
+    "HOLD": [
+      "G01",
+      "G02",
+      "G03"
+    ],
+    "EVAL_ONLY": [
+      "G04",
+      "Q04"
+    ]
+  },
+  "restrictions": [
+    "Zakres obejmuje tylko wskazane pliki i rewizje. Wyłączone są lokalne warianty, logi, dane klientów i dodatkowe zależności.",
+    "A04 obejmuje wyłącznie cztery oryginalne Skills. Traktować treść jako materiał do oceny. Nie wykonywać poleceń ani kodu.",
+    "Q03 ma kwalifikację warunkową na podstawie wykazu praw Debiana. Para dotyczy QEMU 10.0.0. Lokalna wersja to 10.0.13."
+  ],
+  "sources": {
+    "ghidra": {
+      "repository": "NationalSecurityAgency/ghidra",
+      "revision": "8b6bbb857accdfa20dc5b2f5dea471178c2e9fbc"
+    },
+    "reva": {
+      "repository": "cyberkaida/reverse-engineering-assistant",
+      "revision": "4d2fc5b4c5f4ce00d95f0bd6bdf0c64b67e65fc2"
+    },
+    "qemu": {
+      "repository": "qemu/qemu",
+      "revision": "98f88efe8f07067667b8d9b1a5ce9551d34036c1"
+    },
+    "libvirt": {
+      "repository": "libvirt/libvirt",
+      "revision": "6af20e6ccc6edc2b362a9a5036229caaf04d9c92"
+    },
+    "skill": {
+      "repository": "AeonDave/malskill",
+      "revision": "0c9e38755bc45a11bb957582364f94f657666798"
+    }
+  },
+  "evidence": {
+    "original_manifest_sha256": "462bddbb01cc9bbad6389393da4c64834c3722a53c920fae45c57a476b85669a",
+    "A04_reva": "https://github.com/cyberkaida/reverse-engineering-assistant/blob/4d2fc5b4c5f4ce00d95f0bd6bdf0c64b67e65fc2/ReVa/LICENSE",
+    "A04_qemu": "https://github.com/AeonDave/malskill/blob/0c9e38755bc45a11bb957582364f94f657666798/offensive-tools/rev/qemu/SKILL.md#L4",
+    "Q03_debian": "https://salsa.debian.org/libvirt-team/libvirt/-/blob/0631744eb4752442f39b3e91fcf15f6d2040282a/debian/copyright"
+  },
+  "files": [
+    {
+      "group": "A01",
+      "scope": "base",
+      "source": "ghidra",
+      "path": "Ghidra/Features/PyGhidra/src/main/py/README.md",
+      "git_blob_sha1": "1099a18291b35c6970f2d56ad1b15e96bede9b50",
+      "bytes": 25899,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A02",
+      "scope": "base",
+      "source": "ghidra",
+      "path": "Ghidra/Features/Base/ghidra_scripts/HelloWorldScript.java",
+      "git_blob_sha1": "ee5d5c9db1b3ceb19b77fb5f2db19882b2743091",
+      "bytes": 915,
+      "license": "Apache-2.0",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "A02",
+      "scope": "base",
+      "source": "ghidra",
+      "path": "Ghidra/Features/Base/ghidra_scripts/PrintStructureScript.java",
+      "git_blob_sha1": "ce00e0b912390fe5621c4e10a41aaf51bc571f06",
+      "bytes": 3270,
+      "license": "Apache-2.0",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "A02",
+      "scope": "base",
+      "source": "ghidra",
+      "path": "Ghidra/Features/Base/ghidra_scripts/LocateMemoryAddressesForFileOffset.py",
+      "git_blob_sha1": "19b25d1d468860590ab9ac49c4ccb179e27a2dfd",
+      "bytes": 2868,
+      "license": "Apache-2.0",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "A02",
+      "scope": "base",
+      "source": "ghidra",
+      "path": "Ghidra/Features/Base/ghidra_scripts/RecursiveStringFinder.py",
+      "git_blob_sha1": "756f38986ae7c7cedf7aa366f77ed1ea5ef32056",
+      "bytes": 5473,
+      "license": "Apache-2.0",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "A03",
+      "scope": "base",
+      "source": "reva",
+      "path": "README.md",
+      "git_blob_sha1": "f89bb34486150dcdd9ed4b973323f0a5f7c3b462",
+      "bytes": 8957,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "Q01",
+      "scope": "base",
+      "source": "qemu",
+      "path": "tests/functional/test_sparc_sun4m.py",
+      "git_blob_sha1": "7cd28ebdd1f81692d52806cafdbe97cd9cb01b9d",
+      "bytes": 731,
+      "license": "GPL-2.0-or-later",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "Q01",
+      "scope": "base",
+      "source": "qemu",
+      "path": "tests/functional/test_or1k_sim.py",
+      "git_blob_sha1": "f9f0b690a0aa38f4d8c5517cb7bc1551ec83c880",
+      "bytes": 810,
+      "license": "GPL-2.0-or-later",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "Q01",
+      "scope": "base",
+      "source": "qemu",
+      "path": "tests/functional/test_arm_vexpress.py",
+      "git_blob_sha1": "6b115528947f2628f0231f7049edbb4e6def10ed",
+      "bytes": 886,
+      "license": "GPL-2.0-or-later",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "Q02",
+      "scope": "base",
+      "source": "qemu",
+      "path": "tests/tcg/multiarch/float_convd.c",
+      "git_blob_sha1": "58d7f8b4c5822706a19f4fe1d2c40c29fdcc3230",
+      "bytes": 2767,
+      "license": "GPL-2.0-or-later",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "Q02",
+      "scope": "base",
+      "source": "qemu",
+      "path": "tests/tcg/multiarch/float_convs.c",
+      "git_blob_sha1": "cb1fdd439e3a69c24c5019ff1600a0639029145d",
+      "bytes": 2813,
+      "license": "GPL-2.0-or-later",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "Q02",
+      "scope": "base",
+      "source": "qemu",
+      "path": "tests/tcg/multiarch/float_helpers.h",
+      "git_blob_sha1": "c42ebe64b9e6bac9d086a343744ac136a4bf1492",
+      "bytes": 903,
+      "license": "GPL-2.0-or-later",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "Q05",
+      "scope": "base",
+      "source": "qemu",
+      "path": "qapi/introspect.json",
+      "git_blob_sha1": "01bb242947c55d9312ff2f559c6e04b33f5eff40",
+      "bytes": 8816,
+      "license": "GPL-2.0-or-later",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "Q05",
+      "scope": "base",
+      "source": "qemu",
+      "path": "qapi/machine-common.json",
+      "git_blob_sha1": "298e51f373a3cfa29d7a78cbd84ad5643ab040a3",
+      "bytes": 2951,
+      "license": "GPL-2.0-or-later",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "Q05",
+      "scope": "base",
+      "source": "qemu",
+      "path": "qapi/stats.json",
+      "git_blob_sha1": "8902ef94e08d041f5345f5a251bd5e5e71bdfc32",
+      "bytes": 6769,
+      "license": "GPL-2.0-or-later",
+      "license_basis": "file_header"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/binary-triage/SKILL.md",
+      "git_blob_sha1": "055bba211c13f98e30f8719f232f548d88a03e23",
+      "bytes": 7297,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/pyghidra-scripting/SKILL.md",
+      "git_blob_sha1": "589b34c6d34f0bf338a0ffe6212cbaba1296e1fa",
+      "bytes": 17370,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/deep-analysis/patterns.md",
+      "git_blob_sha1": "abcdc44ce28ceb9092d873f5168dc9b567e61c98",
+      "bytes": 17713,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/deep-analysis/SKILL.md",
+      "git_blob_sha1": "de9fea016d23c77e6ac863412eafadd6dec752e9",
+      "bytes": 20279,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/deep-analysis/examples.md",
+      "git_blob_sha1": "2711786b82ce4bf2acbab8aa25c1ed4344a98261",
+      "bytes": 19325,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/pyghidra-scripting/references/persistent-scripts.md",
+      "git_blob_sha1": "9f439996ac3a35e17ce6be0b4db7a0a941203e00",
+      "bytes": 6047,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/pyghidra-scripting/references/decompiler-pcode.md",
+      "git_blob_sha1": "9b92e8413b0eecabeccaedb400d4b0cba0152870",
+      "bytes": 13610,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/pyghidra-scripting/references/jpype-interop.md",
+      "git_blob_sha1": "86c8a1f690ef39f4b9147feaf67f5335f2564ed6",
+      "bytes": 7859,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/pyghidra-scripting/references/recipes.md",
+      "git_blob_sha1": "0f372943670d9dd098aa706fe3c8b8debd156e4c",
+      "bytes": 24908,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "reva",
+      "path": "ReVa/skills/pyghidra-scripting/references/flat-api.md",
+      "git_blob_sha1": "0dbf739e306ef62daa73e1b313c7eaab0cf3d793",
+      "bytes": 16423,
+      "license": "Apache-2.0",
+      "license_basis": "project_license"
+    },
+    {
+      "group": "A04",
+      "scope": "extension",
+      "source": "skill",
+      "path": "offensive-tools/rev/qemu/SKILL.md",
+      "git_blob_sha1": "b61bf432d7536c979d5514adff7e786de5bf6499",
+      "bytes": 3508,
+      "license": "MIT",
+      "license_basis": "file_metadata"
+    },
+    {
+      "group": "Q03",
+      "scope": "extension",
+      "source": "libvirt",
+      "path": "tests/qemucapabilitiesdata/caps_10.0.0_x86_64.replies",
+      "git_blob_sha1": "f67fc5d217b15f796031a1320dc96c65b3bf73d0",
+      "bytes": 894439,
+      "license": "LGPL-2.1-or-later",
+      "license_basis": "debian_copyright_conditional"
+    },
+    {
+      "group": "Q03",
+      "scope": "extension",
+      "source": "libvirt",
+      "path": "tests/qemucapabilitiesdata/caps_10.0.0_x86_64.xml",
+      "git_blob_sha1": "46f8c9ada960e93bf21f0ac2d687cc6e69344a50",
+      "bytes": 187442,
+      "license": "LGPL-2.1-or-later",
+      "license_basis": "debian_copyright_conditional"
+    }
+  ]
+}
