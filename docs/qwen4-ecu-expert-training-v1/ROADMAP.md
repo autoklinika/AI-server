@@ -1,8 +1,8 @@
 # AI Platform — Qwen4 ECU Expert Training V1
-## ROADMAP V1.0
+## ROADMAP V1.1
 
 **Data:** 16.12.2026  
-**Status:** DRAFT / do akceptacji  
+**Status:** DRAFT / do akceptacji (V1.1: rozszerzona baza audytu źródeł)  
 **Projekt:** Serwer AI  
 **Rozpoczęcie prac:** po akceptacji etapu T1  
 **Zasada nadrzędna:** native-first, maksymalna prostota, stabilność i bezpieczeństwo.
@@ -179,9 +179,42 @@ Przy małym zbiorze pilotażowym progi nie stanowią dowodu uniwersalnej jakośc
 - Oficjalne źródło konkretnego checkpointu Qwen4 — do ustalenia w T1.
 - Aktualne Agent Skills — istniejące, zaakceptowane źródła i lokalny katalog; wersje do zamrożenia w T2.
 
+### 8.1. T2 — audyt materiałów treningowych (V1.1)
+
+**Ustalenie operatora, 16.12.2026:** bazę audytu rozszerzamy o poniższe publiczne zbiory i oficjalne materiały. Priorytetem jest nauka samodzielnej obsługi Ghidry/PyGhidry, ReVa i całego QEMU, nie tylko rozpoznawanie kodu maszynowego. Nie zidentyfikowano gotowego, kompleksowego zbioru uczącego obu narzędzi od początku do końca. Poniżej wstępna kwalifikacja na podstawie publicznych kart, dokumentacji i podglądów; bez pobierania danych, wykonania testów ani ostatecznej kwalifikacji licencyjnej.
+
+| ID | Źródło | Zweryfikowany zakres / ograniczenie | Rola w projekcie |
+|---|---|---|---|
+| G01 | [LLM4Binary/decompile-ghidra-100k](https://huggingface.co/datasets/LLM4Binary/decompile-ghidra-100k) | Karta: 100 000 par pseudokod–kod źródłowy, deklaracja MIT; pochodzenie kodu źródłowego i jego licencje do sprawdzenia. Nie są to przebiegi obsługi Ghidry. | Kandydat uzupełniający SFT interpretacji dekompilacji. |
+| G02 | [REBench ARM / O0](https://huggingface.co/datasets/Xtest/arm_O0/blob/main/README.md) | Karta deklaruje MIT i ekstrakcję Ghidra 11.x. Dane funkcji, m.in. kod, asembler, P-code i grafy. Wersja API nie jest zgodna automatycznie z naszą Ghidrą 12.x. | Priorytetowy kandydat do nauki interpretacji artefaktów; wymagana kontrola jakości i pochodzenia. |
+| G03 | [REBench MIPS / O1](https://huggingface.co/datasets/Xtest/mips_O1) | Karta: około 157 tys. rekordów, deklaracja MIT. Podgląd zawiera również błędne wartości JSON dotyczące iteracji po strukturach Java/Python. Nie traktować ich jako wzorców poprawnego API. | Jak G02; wadliwe pola i rekordy odfiltrować lub użyć wyłącznie jako zweryfikowane zadania naprawcze. |
+| G04 | [AgentRE-Bench](https://github.com/agentrebench/AgentRE-Bench) | Repozytorium i benchmark zadań wieloetapowej analizy binarnej; repo deklaruje MIT, prawa do poszczególnych próbek i zależności wymagają sprawdzenia. | Wyłącznie kandydat do oceny T4/T5/T7; zadania, rozwiązania i ground truth poza treningiem. |
+| Q01 | [QEMU Functional Tests](https://github.com/qemu/qemu/tree/master/tests/functional) ([dokumentacja](https://www.qemu.org/docs/master/devel/testing/functional.html)) | Oficjalny zestaw testów konfiguracji i działania qemu-system oraz qemu-user. Część testów pobiera zewnętrzne obrazy/firmware. | Priorytetowe źródło przykładów SFT z prawdziwymi asercjami; przypisać wersję, architekturę, maszynę, tryb, zależności. |
+| Q02 | [QEMU TCG Tests](https://github.com/qemu/qemu/tree/master/tests/tcg) ([dokumentacja testów](https://www.qemu.org/docs/master/devel/testing/main.html)) | Oficjalne testy emulacji TCG i uruchamiania kodu gościa, w trybie systemowym i user-mode zależnie od targetu. | Priorytetowe źródło przykładów wieloarchitekturowych, instrukcji i kontroli wyniku; bez założenia pełnej obsługi wszystkich trybów. |
+| Q03 | [libvirt QEMU Capabilities](https://github.com/libvirt/libvirt/tree/master/tests/qemucapabilitiesdata) ([opis testów](https://libvirt.org/testing.html)) | Dane testowe sondowania możliwości QEMU; szczegółowy format odpowiedzi i prawa do plików sprawdzić w przypiętej rewizji; nie zakładać, że fixture stanowi walidację operacji fizycznej. | Kandydat uzupełniający SFT rozumienia wymiany QMP i różnic pomiędzy wersjami/architekturami. Nie wdrażamy libvirt jako dodatkowej warstwy. |
+| Q04 | [Terminal-Bench / CAMEL migrated](https://huggingface.co/datasets/camel-ai/terminal-bench-core_migrated) | Podgląd zawiera zadania, środowiska, testy i rozwiązania. Karta migracji nie daje dostatecznych podstaw do zatwierdzenia licencji ani pełnego pokrycia QEMU. | Wyłącznie kandydat do oceny T4/T5/T7; kwalifikować interesujące zadania, nie importować rozwiązań do treningu. |
+| Q05 | [QEMU QMP Reference](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html) | Oficjalna referencja schematu komend, odpowiedzi, błędów i zdarzeń. Dopasować do realnej wersji runtime. | Priorytetowe źródło wiedzy i zweryfikowanych przykładów SFT; dokumentacja referencyjna pozostaje również dostępna w runtime. |
+| A01 | [Oficjalne PyGhidra API](https://github.com/NationalSecurityAgency/ghidra/tree/master/Ghidra/Features/PyGhidra/src/main/py), [README API](https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/Features/PyGhidra/src/main/py/README.md), [Ghidra Java API](https://ghidra.re/ghidra_docs/api/) | Aktualny upstream opisuje CPython/JPype, nowsze API oraz starsze interfejsy. Dopasować sygnatury i stubs do używanej wersji Ghidry. | Najwyższy priorytet dla poprawnych wywołań, cyklu życia projektu i diagnostyki błędów. |
+| A02 | [Oficjalne skrypty Ghidry](https://github.com/NationalSecurityAgency/ghidra/tree/master/Ghidra/Features/Base/ghidra_scripts) | Kandydat do przeglądu plików w przypiętej wersji. Rozróżnić Java, Jython i CPython/PyGhidra; nie przenosić kodu automatycznie między środowiskami. | Najwyższy priorytet dla wykonywalnych przykładów API i testów skryptów. |
+| A03 | [ReVa MCP](https://github.com/cyberkaida/reverse-engineering-assistant) | Oficjalny upstream, repo deklaruje Apache-2.0; przypiąć zainstalowaną wersję i lokalnie dostępne schematy narzędzi oraz ACL. | Najwyższy priorytet dla natywnego tool calling, obsługi wyników i naprawy błędów. |
+| A04 | Lokalne błędne skrypty ECU Expert oraz rzeczywiście zweryfikowane poprawki; zaakceptowane Agent Skills | Odtworzyć z istniejących danych odczytowo, sprawdzić uprawnienia, usunąć sekrety i dane klientów. Bez publikowania surowych danych. | Najwyższy priorytet dla praktycznej nauki: błąd → diagnoza → poprawna operacja → dowód wyniku. |
+
+**Wstępna ocena licencji i jakości.** Deklaracje MIT dla G01/G02/G03 odnoszą się do kart zbiorów, nie są automatycznym potwierdzeniem praw do każdego fragmentu dekompilowanego kodu. [Ghidra](https://github.com/NationalSecurityAgency/ghidra/blob/master/LICENSE) i ReVa deklarują Apache-2.0 na poziomie repozytorium. [QEMU](https://github.com/qemu/qemu/blob/master/LICENSE) jest GPLv2 jako całość, z różnymi licencjami poszczególnych plików i oddzielnymi licencjami firmware. Weryfikujemy licencję i pochodzenie każdego wykorzystywanego materiału, w tym testowych obrazów, próbek oraz komponentów pochodzących od stron trzecich. Brak pewności = HOLD, bez użycia w treningu. Wstępne odczyty kart nie zastępują tej kwalifikacji.
+
+#### 8.2. Jak przygotujemy właściwy audyt T2
+
+1. **T2.A — inwentaryzacja i uprawnienia:** dla każdego ID zapisać źródło, autora, rewizję/tag/commit, datę, licencję, pochodzenie, typ i rozmiar danych, architektury, wersje narzędzi oraz przypisać TRAIN_CANDIDATE / EVAL_ONLY / HOLD / REJECT. Nie indeksować materiałów bez kwalifikacji.
+2. **T2.B — kontrola próbek:** mała reprezentatywna próbka metadanych i rekordów z każdej rodziny, po odrębnej akceptacji ewentualnego pobrania. REBench: zweryfikować pola, błędy ekstrakcji, brakujące/gigantyczne wartości, duplikaty danych programowych w rekordach funkcji, spójność CFG, P-code i grafów przepływu. LLM4Binary: jakość i pochodzenie par, powtarzające się funkcje. Nie pobierać całych zbiorów przed oszacowaniem rozmiaru i przydatności.
+3. **T2.C — zgodność i wykonalność:** oficjalne źródła PyGhidra/Ghidra/ReVa i QEMU mapować na dokładne lokalne wersje określone w T1. Ustalić rzeczywiste schematy MCP i QMP, macierz wszystkich targetów QEMU, trybów i dostępności maszyn/CPU. Wyselekcjonować do późniejszych prób wyłącznie uprawnione, bezpieczne testy; nie uruchamiać ich w T2.
+4. **T2.D — projekt zbioru SFT:** najpierw A01–A04 oraz Q01/Q02/Q05 (obsługa narzędzi), następnie warunkowo G02/G03, G01 i Q03 (interpretacja wyników i wiedza uzupełniająca). Budować przykłady z instrukcją, właściwym wywołaniem, obserwacją narzędzia, wynikiem walidacji i warunkami błędu. Surowe testy, kod C i grafy nie są gotowymi dialogami SFT. Powiązać każdy przykład z dowodem rzeczywistej poprawności w T3; nie trenować na błędnej ekstrakcji, niepoprawnych wywołaniach jako odpowiedzi wzorcowej ani niezweryfikowanej syntezie.
+5. **T2.E — ochrona benchmarku:** odseparować G04/Q04 i wszelkie powiązane ground truth od treningu, także od promptów generujących przykłady. Rozdzielać REBench według pakietu/projektu i rodziny funkcji między architekturami, optymalizacjami i wersjami stripped/unstripped. Kontrolować zbieżność z LLM4Binary i zadaniami końcowymi. Publiczne benchmarki mogą być znane modelowi bazowemu; zachować własny, niepublikowany zestaw zadań T4.
+6. **T2.F — odbiór:** manifest źródeł i praw, macierz pokrycia Ghidra/QEMU, lista zweryfikowanych przykładów i luk, szacowana liczba tokenów i potrzebne miejsce oraz propozycja minimalnej reprezentatywnej próbki SFT. Minimum 160 przykładów pozostaje pilotażem, bez automatycznego zwiększania treningu do setek tysięcy rekordów.
+
+**Granice:** T1 pozostaje pierwszym etapem audytu wykonalności sprzętowej i kompatybilności. Rozszerzenie ROADMAP jest planem audytu źródeł, nie odbiorem T1/T2 i nie zgodą na pobieranie pełnych zbiorów, instalacje, uruchamianie cudzych skryptów/firmware ani trening. Ostateczne decyzje po wynikach audytu i akceptacji operatora. Wszystkie etapy pozostają NOT_STARTED. Bez zmian produkcyjnych.
+
 ## 9. Punkt startowy
 
 **T1 — audyt wykonalności.** Status: NOT_STARTED. Kolejne etapy: NOT_STARTED.
 
-Pierwsza decyzja użytkownika: zaakceptować ROADMAP V1.0 oraz zezwolić na odczytowy audyt T1. Nie pobierać wag, nie instalować bibliotek, nie rozpoczynać treningu ani nie modyfikować usług i konfiguracji przed przedłożeniem wyników audytu oraz odrębną zgodą.
+Pierwsza decyzja użytkownika: zaakceptować ROADMAP V1.1 oraz zezwolić na odczytowy audyt T1. Nie pobierać wag, nie instalować bibliotek, nie rozpoczynać treningu ani nie modyfikować usług i konfiguracji przed przedłożeniem wyników audytu oraz odrębną zgodą.
 
