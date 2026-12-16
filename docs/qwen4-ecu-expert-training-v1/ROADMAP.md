@@ -1,10 +1,14 @@
 # AI Platform — Qwen4 ECU Expert Training V1
-## ROADMAP V1.1
+## ROADMAP V1.2
 
-**Data:** 16.12.2026  
-**Status:** DRAFT / do akceptacji (V1.1: rozszerzona baza audytu źródeł)  
-**Projekt:** Serwer AI  
-**Rozpoczęcie prac:** po akceptacji etapu T1  
+**Data:** 16.12.2026
+
+**Status:** T1 odebrany (PASS dla audytu) · trening BLOCKED · T2–T9 NOT_STARTED
+
+**Projekt:** Serwer AI
+
+**Decyzja operatora:** 16.12.2026 zatwierdzono T1 i aktualizację do V1.2.
+
 **Zasada nadrzędna:** native-first, maksymalna prostota, stabilność i bezpieczeństwo.
 
 ---
@@ -19,7 +23,9 @@ Najważniejszy rezultat: więcej poprawnie wykonanych zadań, mniej błędnych w
 
 ### Uzasadnienie
 
-Dotychczasowy audyt ECU Expert wskazał 6 prób, 154 wywołania narzędzi, 24 skrypty i 66,7% błędów w badanym zakresie. Odnotowano 16 błędów PyGhidra; dominującym problemem była znajomość API. Są to dane historyczne z wcześniejszego audytu, a nie zamrożony benchmark treningowy. W T1 należy odzyskać raport i ustalić dokładne mianowniki metryk. 
+W lokalnym raporcie `ECU-Expert-Qwen4-H-20261216.md` próba G obejmuje 52 wywołania i 3 nieudane skrypty na 4, a H obejmuje 41 wywołań i 3 nieudane skrypty na 5. Łącznie to **93 wywołania z ukrytym katalogiem i 6 nieudanych skryptów na 9 (66,7%)**. Mianownikiem są uruchomienia skryptów. Raport koryguje wcześniejsze podsumowanie G/H (50%).
+
+Dla szerszej serii historycznej (6 prób, 154 wywołania, 24 skrypty, 16 błędów PyGhidra) nie odzyskano pełnego zestawienia pozwalającego zweryfikować mianownik i zasady liczenia błędów. Zbieżność procentowa z G/H nie potwierdza tych danych. Obie serie pozostają poza pomiarem bazowym T5.
 
 Zmiana kwantyzacji może wpływać na jakość generacji, ale nie jest traktowana jako substytut nauki poprawnej obsługi narzędzi.
 
@@ -27,21 +33,36 @@ Zmiana kwantyzacji może wpływać na jakość generacji, ale nie jest traktowan
 
 ## 2. Stan wyjściowy i wymagania
 
-| Obszar | Stan wyjściowy do potwierdzenia w T1 |
+| Obszar | Stan po audycie T1 |
 |---|---|
 | Host | AI Platform, Ubuntu 26.04 LTS |
-| Radeon | iGPU, do 96 GB pamięci współdzielonej; 128 GB RAM hosta |
+| Radeon | iGPU gfx1150, 96 GiB przydzielone z pamięci hosta (128 GB). Nie sumować obu wartości. |
 | RTX | RTX 5060 Ti 16 GB, eGPU |
-| Runtime | llama.cpp ROCm/CUDA, ostatnio b13171 |
-| Model | Qwen4; dokładny checkpoint bazowy, tokenizer, architektura i licencja do weryfikacji |
+| Runtime | llama.cpp b13171, Radeon ROCm i RTX CUDA |
+| Model | Qwen4-35B-A3B Q4_K_M, GGUF v3, `qwen4exp`, Apache-2.0 (§ 2.1) |
 | Produkcja | Radeon 524 288 tokenów; RTX 65 536 tokenów |
 | Integracja | Open WebUI, Gateway, RM, Open Terminal, ReVa, Ghidra/PyGhidra, QEMU |
-| Backup | istniejący Stage K |
+| Backup | Stage K, dzienny przebieg i monitor w stanie FAIL (§ 2.1) |
 | Oryginały | bez zmian w wagach modelu, obrazach firmware, projektach Ghidry i danych produkcyjnych |
 
-Nie zakładamy, że środowisko obsługujące inferencję GGUF obsługuje również trening. Nie zakładamy też, że 96 GB pamięci współdzielonej wystarczy do wybranej konfiguracji treningowej. Obie kwestie są przedmiotem T1.
+Szczytowe zużycie pamięci przy obliczaniu gradientów pozostaje niezmierzone.
 
 **Wymaganie bezwzględne:** zachowanie produkcyjnego kontekstu 524 288 tokenów na Radeonie. Długość sekwencji treningowej będzie dobierana do realnych zasobów; krótka sekwencja treningowa nie jest dowodem zachowania jakości przy długim kontekście.
+
+### 2.1. Odbiór T1 — 16.12.2026
+
+**PASS dla audytu odczytowego. Wykonanie treningu pozostaje BLOCKED.** Zakres obejmował metadane, dokumentację, dostępne środowiska i stan usług. Bez instalacji, pobierania wag, benchmarków, zmian konfiguracji i uruchamiania treningu.
+
+| Sprawdzenie | Wynik | Dowód i ograniczenie |
+|---|---|---|
+| Baza i pochodzenie | PASS | [Qwen/Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) oraz lokalne metadane deklarują Apache-2.0. Skrypt pobierania wskazuje [ggml-org, rewizja 06c1bf24](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/06c1bf24df22f0045948928730f4ac8169a81f30). Odczyt nagłówków nie weryfikuje sum całych wag. Prawa do danych kwalifikujemy oddzielnie w T2. |
+| GGUF i tokenizer | PASS | Trzy części 0–2, łącznie 30,64 GiB bez projektora obrazu. Zliczono 882/882 tensory, w tym 324 F32, 304 Q8_0, 133 BF16, 120 Q4_K i 1 IQ4_NL. Tokenizer GPT-2 z pretokenizerem Qwen4, 248 320 pozycji i osadzony szablon rozmowy. Zgodność tokenizacji w trenerze wymaga próby. |
+| Pamięć | PASS dla inwentaryzacji | Radeon ma 96 GiB przydziału, system widzi ok. 30 GiB RAM. Same wagi w pełnym BF16 przy [ok. 56 mld parametrów z PLE](https://huggingface.co/blog/qwen4) to ok. 104 GiB przed aktywacjami. Pełna baza BF16 nie mieści się na jednym z tych GPU. RTX 16 GB nie pomieści również całego Q4_K_M. |
+| Narzędzia | PASS dla identyfikacji | QEMU 10.0.13, Ghidra 12.1.4. Identyfikator uruchomionego obrazu ReVa odpowiada lokalnemu obrazowi oznaczonemu 7.3.2. W T2.C potwierdzić wersję samego rozszerzenia, PyGhidra, schematy oraz macierz dostępnych targetów. |
+| RM i runtime | PASS dla odczytu | RM IDLE, 0 aktywnych i 0 oczekujących zadań, brak aktywnej inferencji w chwili kontroli. Przed próbą ponownie sprawdzić RM oraz dostępność pamięci. Obsługa opcji `--lora` w b13171 nie dowodzi zgodności konkretnego adaptera. |
+| Środowisko | BLOCKED | Istniejący obraz treningowy P5 (ROCm 7.2.1, PyTorch 2.9.1, Transformers 5.17.0) nie zawiera Unsloth i nie został zakwalifikowany do tej ścieżki GGUF. Nie modyfikować środowisk P5, Vision ani produkcji. |
+| Stage K | BLOCKED | Dzienny przebieg 16.12 zakończył się `domain_backup failed rc=1`, monitor zgłasza FAIL. Poprzedni tygodniowy PASS z 13.12 nie rozstrzyga bieżącej awarii. Przed próbą wymagane wyjaśnienie błędu i potwierdzony poprawny backup oraz monitoring. |
+| Trening i integracja | NOT_TESTED | Odczyt podzielonego GGUF przez Unsloth na gfx1150, gradienty, koszt pamięci, zapis i wznowienie, eksport oraz ładowanie adaptera, jakość i kontekst 524 288 z adapterem. |
 
 ---
 
@@ -60,7 +81,7 @@ Nie zakładamy, że środowisko obsługujące inferencję GGUF obsługuje równi
 
 ### QEMU — pełny zakres wieloarchitekturowy
 
-- Macierz pokrycia wszystkich architektur gości dostępnych w dokumentacji **wybranej wersji QEMU** i odpowiadających im trybów emulacji. Wykaz architektur oraz dostępnych binariów tworzymy automatycznie w T1/T2; bez zamrażania przypadkowej, niepełnej listy.
+- Macierz pokrycia wszystkich architektur gości dostępnych w dokumentacji **wybranej wersji QEMU** i odpowiadających im trybów emulacji. Wykaz architektur oraz dostępnych binariów tworzymy automatycznie w T2.C; bez zamrażania przypadkowej, niepełnej listy.
 - Przykładowe rodziny: x86/x86_64, ARM/AArch64, RISC-V, PowerPC, MIPS, SPARC, m68k, AVR, TriCore, s390x, Alpha, Xtensa, LoongArch oraz pozostałe cele wykazane w macierzy.
 - Model ma nauczyć się sprawdzać, czy dana architektura, maszyna, CPU, akcelerator oraz tryb są rzeczywiście obsługiwane. Nie wolno zakładać, że każdy target obsługuje System Mode i User Mode.
 - Nauka: identyfikacja właściwego programu QEMU, mapowanie pamięci, pipeline uruchomienia, parametry maszyny i CPU, praca z obrazami, QMP/HMP, GDB, analiza stanu, tracing, testy i obsługa błędów.
@@ -74,7 +95,16 @@ Ta sama zasada wieloarchitekturowa dotyczy Ghidry i PyGhidry. ReVa ma być używ
 
 ## 4. Metoda treningu
 
-**Wariant pierwszy: SFT (Supervised Fine-Tuning), wykorzystujący LoRA; QLoRA jako wariant rezerwowy, wyłącznie po potwierdzeniu wsparcia.**
+**Pierwszy wybór po T1 to SFT z Packed GGUF LoRA bezpośrednio na Q4_K_M na Radeonie gfx1150.** Zamrażamy wagi bazowe i trenujemy osobny adapter tekstowy. Klasyczne QLoRA i LoRA na BF16 pozostają w rezerwie, po osobnej ocenie pamięci i zgodności.
+
+| Element | Kandydat do izolowanego pilota T6 |
+|---|---|
+| Środowisko | Python 3.12, [Unsloth v0.1.935-beta](https://github.com/unslothai/unsloth/releases/tag/v0.1.935-beta), PyTorch z ROCm, Transformers 5.18, PEFT i TRL SFTTrainer. Przed instalacją potwierdzić wzajemną zgodność wersji i pakietów dla gfx1150. |
+| Ustawienia początkowe | `gguf_packed=True`, rank 16, sekwencja 1024 tokeny, batch 1, gradient checkpointing. Eksperci MoE pozostają aktywni w obliczeniach, ich wagi są zamrożone i nie dostają adapterów. |
+| Najmniejsza próba | Sprawdzić trzy części GGUF i typy tensorów, porównać tokenizację i szablon. Wykonać pojedynczy krok, sprawdzić skończoną stratę i niezerowe, skończone gradienty adaptera, zmianę jego wag, pamięć oraz wznowienie z checkpointu. W razie niezgodności zatrzymać próbę. |
+| Wynik | Oddzielny adapter LoRA GGUF do załadowania przez `llama.cpp b13171 --lora`. Sprawdzić eksport, zgodność nazw i wymiarów tensorów oraz wczytanie i powrót do samej bazy w izolacji. Zachować oryginalny GGUF bez scalania i ponownej kwantyzacji. |
+
+[Przykład Unsloth dla Qwen4](https://github.com/unslothai/notebooks/blob/main/nb/Qwen4_%2835B_A3B%29-GGUF_Conversational_IQ2_XXS.ipynb) używa innej kwantyzacji i GPU. [Deklaracja wsparcia AMD](https://www.amd.com/en/developer/resources/technical-articles/2026/train-and-run-models-on-amd-gpus-with-unsloth.html) obejmuje gfx1150. Zgodność całego zestawu z lokalnym Q4_K_M wymaga pomiaru.
 
 SFT uczy praktycznego zachowania na sprawdzonych przykładach: wykonania operacji, prawidłowego wywołania narzędzia, obsługi jego wyniku i poprawy błędu. LoRA jest metodą dostrajania parametrów za pomocą adaptera; nie zastępuje SFT jako celu treningowego.
 
@@ -94,7 +124,7 @@ Kolejność:
 
 | Etap | Zakres prac | Rezultat i odbiór |
 |---|---|---|
-| T1 — Audyt wykonalności | Zidentyfikować model bazowy, licencję, oryginalne wagi, tokenizer, dozwolone metody treningu, realne zasoby Radeon/RTX, ROCm/PyTorch, obsługę PEFT i konwersję do formatu używalnego przez llama.cpp. Sprawdzić wersje narzędzi i stan RM wyłącznie odczytowo. | Raport PASS / BLOCKED oraz propozycja najprostszego natywnego wariantu. Brak instalacji i zmian produkcji. |
+| T1 — Audyt wykonalności | Zidentyfikować model bazowy, licencję, oryginalne wagi, tokenizer, dozwolone metody treningu, realne zasoby Radeon/RTX, ROCm/PyTorch, obsługę PEFT i konwersję do formatu używalnego przez llama.cpp. Sprawdzić wersje narzędzi i stan RM wyłącznie odczytowo. | Odebrano 16.12.2026. Audyt PASS (§ 2.1), wykonanie BLOCKED. Wybrany wariant opisano w § 4. |
 | T2 — Korpus wiedzy | Zgromadzić oficjalne, wersjonowane źródła: Ghidra/PyGhidra, ReVa, QEMU (wszystkie targety), Agent Skills oraz dokumentację używanych narzędzi. Wykonać deduplikację i rejestr licencji. | Manifest źródeł, wersji i sum kontrolnych; macierz kompetencji i QEMU targetów. |
 | T3 — Dane SFT | Utworzyć pilotażowe minimum 160 par/przebiegów instrukcja–odpowiedź: poprawne użycie narzędzi, walidację, wieloetapowe zadania oraz naprawę typowych błędów. Każdy przykład sprawdzony z rzeczywistym API lub syntetycznym projektem. | Zbiór treningowy w formacie zgodnym z tokenizerem i chat template modelu, walidacja schematu oraz pochodzenia. |
 | T4 — Niezależny benchmark | Przygotować odrębny zbiór walidacyjny do strojenia parametrów i minimum 30 zamrożonych zadań końcowych. Uwzględnić różne architektury, nowe próbki i przypadki spoza zbioru treningowego oraz kontrolę ogólną i długi kontekst. | Zamrożony zestaw, klucz oczekiwanych wyników, skrypt oceny i suma kontrolna. |
@@ -176,7 +206,7 @@ Przy małym zbiorze pilotażowym progi nie stanowią dowodu uniwersalnej jakośc
 - ReVa: https://github.com/cyberkaida/reverse-engineering-assistant
 - Hugging Face PEFT: https://huggingface.co/docs/transformers/peft
 - AMD ROCm: https://rocm.docs.amd.com/
-- Oficjalne źródło konkretnego checkpointu Qwen4 — do ustalenia w T1.
+- Checkpoint Qwen4 i źródło GGUF wskazano w § 2.1. Przed T6 potwierdzić sumy plików oraz przypiąć zgodną rewizję konfiguracji i tokenizera.
 - Aktualne Agent Skills — istniejące, zaakceptowane źródła i lokalny katalog; wersje do zamrożenia w T2.
 
 ### 8.1. T2 — audyt materiałów treningowych (V1.1)
@@ -210,11 +240,12 @@ Przy małym zbiorze pilotażowym progi nie stanowią dowodu uniwersalnej jakośc
 5. **T2.E — ochrona benchmarku:** odseparować G04/Q04 i wszelkie powiązane ground truth od treningu, także od promptów generujących przykłady. Rozdzielać REBench według pakietu/projektu i rodziny funkcji między architekturami, optymalizacjami i wersjami stripped/unstripped. Kontrolować zbieżność z LLM4Binary i zadaniami końcowymi. Publiczne benchmarki mogą być znane modelowi bazowemu; zachować własny, niepublikowany zestaw zadań T4.
 6. **T2.F — odbiór:** manifest źródeł i praw, macierz pokrycia Ghidra/QEMU, lista zweryfikowanych przykładów i luk, szacowana liczba tokenów i potrzebne miejsce oraz propozycja minimalnej reprezentatywnej próbki SFT. Minimum 160 przykładów pozostaje pilotażem, bez automatycznego zwiększania treningu do setek tysięcy rekordów.
 
-**Granice:** T1 pozostaje pierwszym etapem audytu wykonalności sprzętowej i kompatybilności. Rozszerzenie ROADMAP jest planem audytu źródeł, nie odbiorem T1/T2 i nie zgodą na pobieranie pełnych zbiorów, instalacje, uruchamianie cudzych skryptów/firmware ani trening. Ostateczne decyzje po wynikach audytu i akceptacji operatora. Wszystkie etapy pozostają NOT_STARTED. Bez zmian produkcyjnych.
+**Granice T2.** Kwalifikacja metadanych nie upoważnia do pobierania zbiorów, akceptowania licencji, indeksowania ani wykonywania kodu. G04 i Q04 pozostają EVAL_ONLY.
 
-## 9. Punkt startowy
+## 9. Stan i następna decyzja
 
-**T1 — audyt wykonalności.** Status: NOT_STARTED. Kolejne etapy: NOT_STARTED.
+16.12.2026 operator odebrał audyt T1 i zatwierdził ROADMAP V1.2. T2–T9 pozostają **NOT_STARTED**.
 
-Pierwsza decyzja użytkownika: zaakceptować ROADMAP V1.1 oraz zezwolić na odczytowy audyt T1. Nie pobierać wag, nie instalować bibliotek, nie rozpoczynać treningu ani nie modyfikować usług i konfiguracji przed przedłożeniem wyników audytu oraz odrębną zgodą.
-
+1. Następną decyzją jest zgoda na T2.A. Można rozpocząć od inwentaryzacji metadanych i praw dla 13 grup źródeł bez obciążania GPU i bez pobierania zbiorów.
+2. Przed próbą treningową rozwiązać problem Stage K, potwierdzić backup i monitoring oraz uzgodnić izolowane środowisko. W T6 po osobnej zgodzie sprawdzić RM IDLE, zwolnienie potrzebnych zasobów przez RM i możliwość przywrócenia produkcji.
+3. Odbiór T1 nie obejmuje naprawy Stage K, instalacji, uruchomienia treningu, zmian produkcyjnych ani scalenia PR. Scalenie wymaga osobnej decyzji po sprawdzeniu różnic, HEAD i CI.
