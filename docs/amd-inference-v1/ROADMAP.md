@@ -1,10 +1,10 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.1 · 19.12.2026 · P0 audyt odczytowy z ograniczeniami · przełączenie i P1–P9 NOT_RUN**
+**ROADMAP V1.2 · 19.12.2026 · P0 audyt odczytowy z ograniczeniami · przełączenie i P1–P9 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
-**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. Zgoda obejmuje audyt i aktualizację planu. Nie obejmuje wykonania przełączenia, napisania lub instalacji mechanizmu przełączania ani P1. Obecny tryb to PRODUKCJA.
+**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Bez zgody na zatrzymywanie usług, restart hosta i prace P1. Obecny tryb to PRODUKCJA.
 
 ## P0 — audyt i izolacja
 
@@ -69,6 +69,87 @@ Nie znaleziono aktywacji badanych silników przez odpowiadające im gniazda syst
 6. **Nadzór lokalny.** Po wyłączeniu Gateway jego blokada przyjęć nie zabezpiecza LAB. Wymagać aktualnego ON_LINE, aktywności obu usług UPS i braku znacznika blokady. Utrata wiarygodnego odczytu, powrót produkcyjnej jednostki obliczeniowej, obcy klient urządzenia, koniec okna lub awaria nadzoru kończą własne obciążenie LAB. Przed pierwszym obciążeniem sprawdzić lokalne zatrzymanie również przy utracie połączenia. Bez autostartu i automatycznego wznowienia LAB po awarii.
 7. **Powrót.** Zakończyć procesy i kontenery LAB, potwierdzić zwolnienie pamięci, urządzeń i portów. Przy prawidłowym UPS i bez awarii sprzętu przywrócić tylko wcześniej aktywne jednostki zatrzymane przez operatora LAB. Najpierw oba routery i RADIO, następnie Gateway. Sprawdzić health, status, brak blokady i recovery, właściwe modele oraz limity. Dopiero potem przywrócić Bridge i klientów, z WebUI po dostępności jego zależności. Sprawdzić skutki wznowienia Hermes i stan timerów. Nie wymuszać generacji testowej bez zgody.
 8. **Pierwsza próba i odbiór.** Osobno zatwierdzona próba PRODUKCJA → LAB → PRODUKCJA bez obciążenia i bez pobierania modeli. Zmierzyć rzeczywisty czas przerwy, stan uchwytów, pamięć, stan usług i logi zamknięcia. PASS wymaga czystego przejścia w obie strony i zgodności z bazą. FAIL przy nieplanowanym starcie, timeoutach, błędzie zwolnienia, zmianie konfiguracji lub utracie dostępności po powrocie. Przy częściowym przejściu odtworzyć bezpieczny stan według zapisanej listy. Gdy stan urządzenia jest niepewny, zachować dowody i nie uruchamiać obciążenia ani resetu. Zero automatycznych prób naprawy. Wynik dziś NOT_RUN.
+
+### Przygotowanie V1.2
+
+[Mechanizm przełączenia](../../tools/amd-inference-v1/switch.py) i [testy symulacyjne](../../tools/amd-inference-v1/test_switch.py) pozostają poza produkcją. Testy z atrapami usług na dwóch środowiskach przeszły 14/14, w tym scenariusze awarii zatrzymywania każdej jednostki, przerwanego wznowienia i konfliktu portu. Odczyt check na hoście zakończony pomyślnie, 34 pliki konfiguracji i kodu w zestawie kontrolnym. Odczyt nie obejmuje pełnej kontroli uchwytów jako administrator. Suma timeoutów 1280 s nie jest pomiarem czasu przerwy. Przełączenie i wszystkie rzeczywiste powroty NOT_RUN. Nie potwierdzono gotowości do obciążeń. Przed osobnym oknem należy potwierdzić brak klientów spoza systemd i odpowiedzialność operatora za przerwę. Nie używać trial do uruchamiania benchmarków.
+
+### P0.1 — obsługa lokalna i trzy poziomy przywracania
+
+Wersja bez obciążenia. Zatwierdzono przygotowanie, bez zgody na przerwę. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
+
+**Teraz dozwolona jest kontrola odczytowa.** Wykonać jako operator z aktywnym menedżerem systemd użytkownika.
+
+```bash
+cd "$HOME/ai-lab-p01"
+python3 -IB switch.py check
+```
+
+**Dopiero po osobnej zgodzie na rzeczywistą przerwę.** W lokalnym terminalu tryb trial wymaga dodatniej liczby minut w parametrze --reserve-min. Ustalić tę wartość przed oknem na podstawie dostępnego czasu na interwencję i kontrolę. Narzędzie dodaje do niej sumę limitów startu i zatrzymania usług. To budżet planistyczny, bez gwarancji czasu powrotu. Dodatkowe potwierdzenie LAB P0.1 i lokalne sudo są wymagane. Operator potwierdza brak prac zewnętrznych, zgodę na przerwę Bridge oraz dostęp do konsoli. Próbę odłożyć przy aktywnej pracy AI, zadaniu Magazynu, Vision, terminali, klientów zewnętrznych, niepewnym stanie UPS lub bliskiej kopii. Nigdy nie zasilać skryptu hasłem z pliku ani z argumentu.
+
+**Poziom 1 — powrót w skrypcie.** Po kwalifikacji trial zatrzymuje wybrane jednostki, mierzy stan bez obciążenia i natychmiast wraca do produkcji również po wyjątku, jeśli kontrola bezpieczeństwa pozwala. Nie pozostawia otwartego okna do uruchamiania innych programów. Do pracy z obciążeniem konieczna będzie kolejna kwalifikacja. Zapis pending.json przechowuje stan przed próbą, zamiary (pending), potwierdzone zatrzymania (stopped), identyfikatory i sumy. events.log zawiera tylko zdarzenia przełączenia. Po weryfikacji powstaje receipt-<czas>.json. Przy przerwaniu procesu i pozostawionym pending.json, dopiero po upewnieniu się, że poprzedni proces zakończył pracę, sprzęt jest zdrowy i LAB nie działa, wykonać jako operator:
+
+```bash
+cd "$HOME/ai-lab-p01"
+python3 -IB switch.py restore
+```
+
+Skrypt nie uznaje samego zamiaru stop za dowód. Jeśli zmienił się start hosta, wystąpił błąd zamknięcia, konflikt uchwytów lub zmiana sum, nie wymuszać ponowienia. Zanotować komunikat. Utrata terminala, dostępu sudo, zasilania lub SIGKILL może wymagać powrotu ręcznego. Brak automatycznego restartu hosta i brak usługi nadzorującej.
+
+**Poziom 2 — ręczne przywrócenie przez systemd bez switch.py.** Tylko przy bezpiecznym zasilaniu, braku aktywnego skryptu lub procesów LAB oraz po wyjaśnieniu przyczyny. Nie kasować pending.json. Przejrzeć stan lokalnie, bez publikowania danych. Odczytać before, pending, stopped, porównać boot z bieżącym identyfikatorem i sprawdzić wynik ostatnich operacji w journalctl. Przy niejednoznacznym stop porównać InvocationID i log zakończenia. Nie uruchamiać jednostek nieobecnych w before. Poniższe polecenia są pojedynczymi krokami, nie skryptem do wklejenia w całości.
+
+```bash
+cd "$HOME/ai-lab-p01"
+cat pending.json
+cat /proc/sys/kernel/random/boot_id
+systemctl is-active ai-ups-protect ai-ups-rm-coordinator ai-vision-gpu-observer ai-egpu-gen3-ha
+test ! -e /run/ai-ups-rm/power_failure && echo "Brak znacznika blokady"
+python3 -IB /usr/local/lib/ai-ups-rm/coordinator.py --probe
+systemctl --user list-timers 'ai-platform-stage-k-*'
+systemctl --user status ai-platform-stage-k-daily ai-platform-stage-k-weekly --no-pager
+systemctl show ai-platform-radio ai-llama@radeon ai-llama@rtx ai-gateway ai-bridge -p Id -p ActiveState -p Result -p InvocationID
+systemctl --user show ai-opencode hermes-gateway open-webui -p Id -p ActiveState -p Result -p InvocationID
+sudo fuser -v /dev/kfd /dev/dri/renderD* /dev/dri/card* /dev/accel/accel* /dev/nvidia0 /dev/nvidiactl /dev/nvidia-uvm
+nvidia-smi --query-compute-apps=pid --format=csv
+ss -Hltn
+```
+
+Wymagane są świeże OL bez OB, LB lub FSD, brak blokady i ustalone pochodzenie wszystkich uchwytów. Brak odpowiedzi sondy nie oznacza poprawnego zasilania. Przejrzeć dziennik kernela od początku próby pod kątem resetów, MES, Xid i OOM oraz dziennik Gateway pod kątem Native shutdown blocked. Gdy stan jest niepewny, zatrzymać procedurę. Nie usuwać blokad ani nie zabijać procesów. W razie zgodności uruchamiać pojedynczo wyłącznie brakujące jednostki aktywne przed próbą i zatrzymane w jej ramach. Po każdym kroku sprawdzić is-active we właściwym menedżerze. Zatrzymać się przy pierwszym błędzie.
+
+```bash
+sudo systemctl start ai-llama@rtx.service
+sudo systemctl start ai-llama@radeon.service
+sudo systemctl start ai-platform-radio.service
+```
+
+Po potwierdzeniu wszystkich trzech zależności i ochrony UPS:
+
+```bash
+sudo systemctl start ai-gateway.service
+curl -qfsS --noproxy '*' --max-time 5 http://127.0.0.1:11435/health | python3 -IB -c 'import json,sys; d=json.load(sys.stdin); print(d["status"],d["llama_cpp"],d["resource_manager"]["state"],d["gpu_residency"]["recovery_required"],d["maintenance"])'
+```
+
+Przed wznowieniem klientów wymagane ok ok IDLE False False i oba zasoby zdrowe. Sprawdzić pustą kolejkę, brak dzierżaw, oba właściwe presety i wcześniej aktywne terminale. Następnie dla składników zakwalifikowanych do odtworzenia:
+
+```bash
+sudo systemctl start ai-bridge.service
+systemctl --user start ai-opencode.service
+systemctl --user start hermes-gateway.service
+systemctl --user start open-webui.service
+curl -qfsS --noproxy '*' --max-time 5 http://127.0.0.1:3000/api/version
+```
+
+Powtórzyć odczyty obu menedżerów, nasłuchów, UPS, Stage K i Gateway. Sprawdzić sumy według hashes w pending.json niezależnie od skryptu, lokalnie i bez uprawnień root.
+
+```bash
+python3 -IB -c 'import json,hashlib,pathlib; h=json.load(open("pending.json"))["hashes"]; bad=[p for p,v in h.items() if hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()!=v]; print("Pliki",len(h),"różnice",len(bad)); raise SystemExit(bool(bad))'
+```
+
+Wymagane zero różnic, zgodność kontekstów 524288 i 98304, brak nieplanowanych restartów i nowych błędów. Po niezależnym odbiorze operator archiwizuje pending.json pod nową nazwą wraz z wynikiem ręcznej kontroli. Nie oznaczać ręcznej interwencji jako udanej próby automatycznej.
+
+**Poziom 3 — kontrolowany restart przez administratora.** Wyłącznie po osobnej zgodzie, gdy powrót na poziomie usług jest niemożliwy, a przyczyna i bezpieczeństwo restartu zostały ustalone. Chronić dowody, potwierdzić dostęp do konsoli, stabilność zasilania, zakończenie zapisów, brak aktywnej kopii, odtwarzania i innych prac użytkowników. Sprawdzić stan enabled, logowanie i uruchamianie usług użytkownika. Sam restart może uruchomić też wcześniej nieaktywne jednostki z autostartem. Użyć standardowej funkcji ponownego uruchomienia Ubuntu z konsoli. Bez wymuszania, resetów GPU, automatycznego restartu lub pętli naprawczych. Po starcie sprawdzić montowanie danych, eGPU, sterowniki, oba menedżery systemd, ochronę UPS, zaległe timery Stage K, Gateway, modele, WebUI i sumy według poziomu 2. Stary zapis służy wyłącznie do porównania. Skrypt odrzuca restore z poprzedniego uruchomienia.
+
+**Usunięcie narzędzia.** Po zamknięciu próby, braku pending.json i odbiorze produkcji można zarchiwizować lokalne dowody i usunąć tylko własny katalog operatora ai-lab-p01 po sprawdzeniu jego zawartości. Nie ma globalnych jednostek ani pakietów do odinstalowania.
 
 **STOP i rollback każdego etapu.** Przed startem sprawdzić pamięć dostępną, PSI, przyrost swap, stan cgroup, VRAM/GTT, aktywne procesy, temperatury, ograniczenia sprzętu, błędy kernela, UPS, wolne miejsce i lokalną ścieżkę zatrzymania. Wyznaczyć zapas z pomiarów produkcji, limitów producenta i obowiązujących zabezpieczeń. Brak podstaw do bezpiecznego limitu blokuje obciążenie. Przy presji, niekontrolowanym swapowaniu, błędach MES/Xid, resecie, przegrzaniu lub kolizji przerwać tylko LAB, zachować dowody i ustalić przyczynę. Bez restartu GPU i usług. Po próbie usunąć własne procesy, mapowania i nasłuchy. Przy pełnym cleanup po decyzji operatora zachować uzgodnione wyniki, zweryfikować realpath i granice montowań, usunąć wyłącznie zasoby z manifestu, w tym własne obrazy i wolumeny. Bez globalnego prune. Sprawdzić miejsce, stan produkcji i brak pozostałości. Przy odchyleniu nie przywracać automatycznie cudzych plików.
 
