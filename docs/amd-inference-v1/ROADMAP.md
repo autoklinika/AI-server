@@ -1,6 +1,6 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.9 · 19.12.2026 · P0.1 odebrany · P1 analiza statyczna wykonana, runtime niekompletny · GPU i P2–P9 NOT_RUN · PRODUKCJA aktywna**
+**ROADMAP V1.10 · 19.12.2026 · P0.1 odebrany · P1.4 statyczna weryfikacja zależności PASS · wykonanie GPU i P2–P9 NOT_RUN · PRODUKCJA aktywna**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
@@ -239,6 +239,13 @@ Wymagane zero różnic, zgodność kontekstów 524288 i 98304, brak nieplanowany
 Dla wszystkich poniższych etapów wynik początkowy to **NOT_RUN**. Każdy wymaga wspólnego kontraktu, wcześniejszych wyników potrzebnych do danej próby i zgody na zakres. PASS wymaga dowodów oraz kontroli produkcji po zakończeniu. FAIL oznacza potwierdzony błąd lub naruszenie kryterium. UNKNOWN obejmuje niewystarczający dowód. Opcje niedostępne opisujemy osobno. Niepowodzenie ścieżki GPU nie przekreśla niezależnego P5.
 
 ### P1 — HIP EP i Qwen4
+
+**V1.10 — P1.4.** Operator zatwierdził porównanie i przygotowanie prywatnego zestawu bibliotek. Wybrano ROCm 10.2.0. Pobranie modelu, uruchomienie GPU i przerwa w produkcji pozostają poza zgodą.
+
+- Podpisy InRelease AMD i Ubuntu oraz skróty indeksów i 6 pakietów zweryfikowane. Pakiety DEB wyłącznie rozpakowano, bez instalowania i skryptów instalacyjnych. [Repozytorium AMD dla Ubuntu 26.04](https://stable.repo.amd.com/rocm/core/packages/ubuntu2604/). HIP EP wymaga 51 wersjonowanych symboli HIP i 23 COMGR, dostępnych zarówno w 10.1.0-3 (HIP 7.16), jak i 10.2.0-2 (HIP 7.17). Obie wersje mają COMGR 3.5.0. Tylko pierwsza wymaga bezpośrednio libLLVM i libclang-cpp 24.0git. Dla 10.1 sprawdzano interfejs HIP i COMGR, bez przygotowania pełnego środowiska tej wersji.
+- Z runtime, base i sysdeps 10.2 wyodrębniono 15 bibliotek (187 593 536 B). Oddzielnie dla ld.lld i lld przygotowano libxml2.so.2 oraz ICU 74 z podpisanego indeksu Ubuntu noble-updates. Razem 18 plików bibliotek, 222 496 688 B. Dowiązania wyłącznie z pakietów, cele wewnątrz LAB. Nie zmieniano SONAME. Pliki 10.1 usunięto z katalogu wykonawczego. Pakiety źródłowe zachowano w LAB.
+- Sprawdzono rekurencyjnie 36 plików ELF HIP EP oraz HIPRTC i builtins, łącznie 66 różnych plików w 38 analizach. W założonych ścieżkach brak nierozwiązanych DT_NEEDED i silnych importów dynamicznych. Statyczny wynik nie potwierdza dlopen, JIT, działania urządzeń ani inferencji. Pliki HIP EP nadal bez bitów wykonywania. Sprawdzić w osobnym oknie przed pobraniem modelu.
+- Dowody w manifests/rocm, results/rocm-static.json i config/rocm-10.2.json. Wycofanie przez usunięcie tylko własnego zestawu core-10.2, xml-tools i jego dokumentacji lokalnej po weryfikacji manifestów. Bez zmian produkcji. Potwierdzono ponownie 1714 plików HIP EP, 18 bibliotek, 34 skróty produkcji, niezmienione PID ośmiu usług, 0 restartów, RM IDLE, Stage K i UPS bez alarmów.
 
 **V1.9 — przygotowanie statyczne 19.12.2026.** Integralność PASS. Kompletność runtime FAIL. Uruchomienie na gfx1150 UNKNOWN, inferencja NOT_RUN.
 
