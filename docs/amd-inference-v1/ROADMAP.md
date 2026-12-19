@@ -93,6 +93,8 @@ Dostępny RAM wzrósł z 24,400 do 25,777 GiB (+1 410,41 MiB). Na Radeonie zwoln
 
 Pierwsze 13 próbek było zgodne w obu zapisach. Automatycznie przywrócono 3 z 8 jednostek. Po starcie RADIO odnotowano NPU resuming. Kolejna kontrola urządzeń poprzedzała start Gateway. Skrypt wymaga natychmiastowego suspended. Możliwa kolizja z przejściowym stanem zasilania lub inicjalizacją GPU, dokładna przyczyna UNKNOWN bez ostatniego komunikatu z terminala. Sam stan resuming nie dowodzi obliczeń na NPU. W późniejszym odczycie NPU było uśpione. Kontrole 34 plików, zasilania, Stage K i dziennika błędów sprzętowych nie wykazały odchyleń.
 
+**Weryfikacja powrotu, 23:04 CET.** Systemd oznaczył router Radeona jako uruchomiony o 22:58:30,922. NPU było w trakcie wybudzania o 22:58:31,123. Sesja sondy uprawnionej trwała od 22:58:31,273 do 22:58:31,304. Nasłuch Radeona rozpoczął się o 22:58:31,444. Kontrola wyprzedziła gotowość routera. Nie odnotowano wywołania startu Gateway. Brak zapisu wyniku sondy i komunikatu STOP uniemożliwia przypisanie błędu do jednego warunku. O 23:04 wciąż obecny był pending.json, a aktywne pozostawały dwa routery i RADIO. Brak potwierdzenia ukończenia restore. Kontrole odczytowe przed sondą wymagającą sudo przeszły. Do zamknięcia etapu wymagane jest potwierdzenie wszystkich usług.
+
 Przed kolejnym eksperymentem ustalić dokładny powód STOP i zapisywać nazwę oraz wynik niezaliczonej kontroli. Nie pomijać kontroli właścicieli akceleratorów ani nie rozpoczynać kolejnej próby przed odbiorem produkcji.
 
 ### V1.4 — przygotowanie drugiej próby
