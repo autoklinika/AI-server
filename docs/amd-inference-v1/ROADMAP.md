@@ -1,10 +1,10 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.5 · 19.12.2026 · P0.1 próba 2 LAB osiągnięty, automatyczny powrót FAIL · P1–P9 NOT_RUN**
+**ROADMAP V1.6 · 19.12.2026 · P0.1 próba 2 automatyczny powrót FAIL, wznowienie restore PASS · PRODUKCJA aktywna · P1–P9 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
-**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu wymagane jest dokończenie restore i ponowna weryfikacja. Brak zgody na kolejną próbę, restart hosta i P1.
+**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Brak zgody na kolejną próbę, restart hosta i P1.
 
 ## P0 — audyt i izolacja
 
@@ -70,6 +70,12 @@ Nie znaleziono aktywacji badanych silników przez odpowiadające im gniazda syst
 7. **Powrót.** Zakończyć procesy i kontenery LAB, potwierdzić zwolnienie pamięci, urządzeń i portów. Przy prawidłowym UPS i bez awarii sprzętu przywrócić tylko wcześniej aktywne jednostki zatrzymane przez operatora LAB. Najpierw oba routery i RADIO, następnie Gateway. Sprawdzić health, status, brak blokady i recovery, właściwe modele oraz limity. Dopiero potem przywrócić Bridge i klientów, z WebUI po dostępności jego zależności. Sprawdzić skutki wznowienia Hermes i stan timerów. Nie wymuszać generacji testowej bez zgody.
 8. **Pierwsza próba i odbiór.** Osobno zatwierdzona próba PRODUKCJA → LAB → PRODUKCJA bez obciążenia i bez pobierania modeli. Zmierzyć rzeczywisty czas przerwy, stan uchwytów, pamięć, stan usług i logi zamknięcia. PASS wymaga czystego przejścia w obie strony i zgodności z bazą. FAIL przy nieplanowanym starcie, timeoutach, błędzie zwolnienia, zmianie konfiguracji lub utracie dostępności po powrocie. Przy częściowym przejściu odtworzyć bezpieczny stan według zapisanej listy. Gdy stan urządzenia jest niepewny, zachować dowody i nie uruchamiać obciążenia ani resetu. Zero automatycznych prób naprawy. Wynik pierwszego podejścia poniżej.
 
+### V1.6 — weryfikacja przywrócenia po próbie 2
+
+Operator wznowił powrót przez restore. O 23:05:24 rozpoczęto uruchamianie Gateway, następnie Bridge, OpenCode, Hermesa i WebUI. O 23:05:35 skrypt potwierdził przywrócenie. Czas 442 s obejmuje przerwę między uruchomieniami. Oba serwery llama.cpp i RADIO zachowały procesy z pierwszej części powrotu.
+
+Niezależna kontrola o 23:06 CET potwierdziła 8/8 aktywnych jednostek z wynikiem success, 7/7 nasłuchów, zgodność 34/34 skrótów i 20/20 próbek w obu zapisach. Brak pending.json, trwałe potwierdzenie powrotu i kompletności pomiarów. Oba zasoby RM IDLE, brak kolejki, dzierżaw, blokady i potrzeby odzyskiwania. Gateway i llama.cpp raportowały ok. WebUI 0.13.5 odpowiadało i serwowało interfejs V15. Kontrole UPS i Stage K poprawne. Nie wykonywano inferencji ani testu funkcjonalnego klientów. Pełny automatyczny cykl pozostaje niezaliczony. Dokładna przyczyna pierwotnego przerwania nadal UNKNOWN.
+
 ### V1.5 — próba 2 z 19.12.2026
 
 **Przejście do LAB potwierdzone. Automatyczny powrót FAIL.** Dziennik operatora, zapis stanu oraz dzienniki systemd obu menedżerów potwierdzają zatrzymanie ośmiu usług, w tym właściwie rozpoznane zakończenie OpenCode kodem 143. Od pierwszej próbki do próbki LAB upłynęło 10,775 s. Nie uruchomiono inferencji. KFD przeszedł z jednego klienta do zera, a NPU było uśpione w LAB.
@@ -93,7 +99,7 @@ Dostępny RAM wzrósł z 24,400 do 25,777 GiB (+1 410,41 MiB). Na Radeonie zwoln
 
 Pierwsze 13 próbek było zgodne w obu zapisach. Automatycznie przywrócono 3 z 8 jednostek. Po starcie RADIO odnotowano NPU resuming. Kolejna kontrola urządzeń poprzedzała start Gateway. Skrypt wymaga natychmiastowego suspended. Możliwa kolizja z przejściowym stanem zasilania lub inicjalizacją GPU, dokładna przyczyna UNKNOWN bez ostatniego komunikatu z terminala. Sam stan resuming nie dowodzi obliczeń na NPU. W późniejszym odczycie NPU było uśpione. Kontrole 34 plików, zasilania, Stage K i dziennika błędów sprzętowych nie wykazały odchyleń.
 
-**Weryfikacja powrotu, 23:04 CET.** Systemd oznaczył router Radeona jako uruchomiony o 22:58:30,922. NPU było w trakcie wybudzania o 22:58:31,123. Sesja sondy uprawnionej trwała od 22:58:31,273 do 22:58:31,304. Nasłuch Radeona rozpoczął się o 22:58:31,444. Kontrola wyprzedziła gotowość routera. Nie odnotowano wywołania startu Gateway. Brak zapisu wyniku sondy i komunikatu STOP uniemożliwia przypisanie błędu do jednego warunku. O 23:04 wciąż obecny był pending.json, a aktywne pozostawały dwa routery i RADIO. Brak potwierdzenia ukończenia restore. Kontrole odczytowe przed sondą wymagającą sudo przeszły. Do zamknięcia etapu wymagane jest potwierdzenie wszystkich usług.
+**Weryfikacja powrotu, 23:04 CET.** Systemd oznaczył router Radeona jako uruchomiony o 22:58:30,922. NPU było w trakcie wybudzania o 22:58:31,123. Sesja sondy uprawnionej trwała od 22:58:31,273 do 22:58:31,304. Nasłuch Radeona rozpoczął się o 22:58:31,444. Kontrola wyprzedziła gotowość routera. Nie odnotowano wywołania startu Gateway. Brak zapisu wyniku sondy i komunikatu STOP uniemożliwia przypisanie błędu do jednego warunku. O 23:04 wciąż obecny był pending.json, a aktywne pozostawały dwa routery i RADIO. Brak potwierdzenia ukończenia restore. Kontrole odczytowe przed sondą wymagającą sudo przeszły. Dalszy wynik wznowienia opisano w V1.6.
 
 Przed kolejnym eksperymentem ustalić dokładny powód STOP i zapisywać nazwę oraz wynik niezaliczonej kontroli. Nie pomijać kontroli właścicieli akceleratorów ani nie rozpoczynać kolejnej próby przed odbiorem produkcji.
 
