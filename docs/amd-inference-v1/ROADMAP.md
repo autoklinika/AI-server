@@ -1,6 +1,6 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.10 · 19.12.2026 · P0.1 odebrany · P1.4 statyczna weryfikacja zależności PASS · wykonanie GPU i P2–P9 NOT_RUN · PRODUKCJA aktywna**
+**ROADMAP V1.11 · 19.12.2026 · P1.5 przygotowane · 77/77 symulacji PASS · rzeczywista próba i P2–P9 NOT_RUN · PRODUKCJA aktywna**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
@@ -239,6 +239,14 @@ Wymagane zero różnic, zgodność kontekstów 524288 i 98304, brak nieplanowany
 Dla wszystkich poniższych etapów wynik początkowy to **NOT_RUN**. Każdy wymaga wspólnego kontraktu, wcześniejszych wyników potrzebnych do danej próby i zgody na zakres. PASS wymaga dowodów oraz kontroli produkcji po zakończeniu. FAIL oznacza potwierdzony błąd lub naruszenie kryterium. UNKNOWN obejmuje niewystarczający dowód. Opcje niedostępne opisujemy osobno. Niepowodzenie ścieżki GPU nie przekreśla niezależnego P5.
 
 ### P1 — HIP EP i Qwen4
+
+**V1.11 — P1.5.** Zatwierdzono przygotowanie sondy i symulacje. Nie zatwierdzono rzeczywistej przerwy, uruchomienia GPU ani pobrania modelu.
+
+- [Sterowanie](../../tools/amd-inference-v1/p15.py) współdzieli katalog operatora, blokadę, pending.json i mechanizm przywracania P0.1. Plik switch.py bez zmian. [Sondę](../../tools/amd-inference-v1/p15.c) skompilowano systemowym cc z nagłówkami [ORT 1.31.0](https://github.com/microsoft/onnxruntime/tree/v1.31.0/include/onnxruntime/core/session) i opcjami -O2 -Wall -Wextra -Werror -ldl. Plik benchmarks/p15/probe ma tryb 0600. Sprawdzono skróty 1732 plików i cele dowiązań oraz mapowanie topologii KFD na DRM dla gfx1150. Odtworzenie binarium wymaga ponownego porównania skrótu z wartością w skrypcie.
+- Warunki rzeczywistej próby obejmują nową zgodę, kontrolę czasu do Stage K, dostęp lokalny, zniesienie blokady wykonania tylko sondy po kontroli integralności, bramki P0.1 i potwierdzony stop 8 usług. Planowana jednostka przejściowa systemd działa jako operator bez sieci z ograniczeniem urządzeń do KFD i węzła render Radeona. Czas nadzoru oparto na TimeoutStartUSec routera. Proces czeka na sygnał po kontroli tożsamości i wyłączności. Monitor rejestruje RAM, PSI, VRAM, temperatury ACPI i GPU. Próg krytyczny ACPI dotyczy strefy systemowej. Czujnik edge nie udostępnia własnego progu krytycznego. Brak sprzętowej izolacji i gwarancji wykrycia obciążenia między pomiarami.
+- Wymagane potwierdzenia to jeden GPU HIP zgodny z PCI, pamięć HIP, utworzenie i zwolnienie uchwytu hipBLASLt, rejestracja i wyrejestrowanie EP przez ORT, przyrost liczby urządzeń GPU AMD o jedno, kontrola ścieżek bibliotek i poprawne wyjście. Brak mnożenia macierzy, modelu, sesji inferencji i walidacji wydajności Tensile. Integracja rzeczywistego systemd, HIP i ORT pozostaje NOT_RUN.
+- [Testy P1.5](../../tools/amd-inference-v1/test_p15.py) 19/19, P0.1 47/47 oraz [atrapy C](../../tools/amd-inference-v1/mock_p15.c) 11/11 na hoście. Potwierdzono 34 skróty produkcji, niezmienione PID 8 usług, brak restartów i pending.json, RM IDLE, Stage K i UPS bez alarmów.
+- Przed powrotem sprawdzić zakończenie jednostki, zwolnienie urządzeń i błędy kernela. Przy błędzie zachować prywatne results/<jednostka>/probe.log i monitor.jsonl oraz diagnostykę P0.1. Brak potwierdzenia bezpieczeństwa wstrzymuje automatyczny powrót. Przed ręcznym restore wymagane potwierdzenie zakończenia sondy, wolnych urządzeń i zdrowia hosta. Bez ponawiania próby. Usunięcie P1.5 po odbiorze obejmuje jej dwa pliki Python w katalogu operatora, benchmarks/p15, manifests/p15 i własne wyniki po zabezpieczeniu dowodów. Zachować bazę P0.1.
 
 **V1.10 — P1.4.** Operator zatwierdził porównanie i przygotowanie prywatnego zestawu bibliotek. Wybrano ROCm 10.2.0. Pobranie modelu, uruchomienie GPU i przerwa w produkcji pozostają poza zgodą.
 
