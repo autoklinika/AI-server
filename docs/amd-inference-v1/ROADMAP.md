@@ -1,10 +1,10 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.2 · 19.12.2026 · P0 audyt odczytowy z ograniczeniami · przełączenie i P1–P9 NOT_RUN**
+**ROADMAP V1.3 · 19.12.2026 · P0.1 próba 1 FAIL · produkcja przywrócona ręcznie · P1–P9 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
-**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Bez zgody na zatrzymywanie usług, restart hosta i prace P1. Obecny tryb to PRODUKCJA.
+**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Brak zgody na powtórzenie, restart hosta i P1. Obecny tryb to PRODUKCJA.
 
 ## P0 — audyt i izolacja
 
@@ -68,15 +68,25 @@ Nie znaleziono aktywacji badanych silników przez odpowiadające im gniazda syst
 5. **LAB.** Warunkiem wejścia są nieaktywne wskazane jednostki, brak procesów potomnych, ponownego nasłuchu i nieuzgodnionych właścicieli KFD, DRM, NVIDIA oraz accel. Użyć odpowiednio uprawnionego odczytu właścicieli i porównać stan z bazą. Sama zerowa zajętość lub brak wyniku fuser bez uprawnień nie wystarcza. Nie zatrzymywać usług systemowych sterownika. Nie wysyłać żądań do wyłączonego RM.
 6. **Nadzór lokalny.** Po wyłączeniu Gateway jego blokada przyjęć nie zabezpiecza LAB. Wymagać aktualnego ON_LINE, aktywności obu usług UPS i braku znacznika blokady. Utrata wiarygodnego odczytu, powrót produkcyjnej jednostki obliczeniowej, obcy klient urządzenia, koniec okna lub awaria nadzoru kończą własne obciążenie LAB. Przed pierwszym obciążeniem sprawdzić lokalne zatrzymanie również przy utracie połączenia. Bez autostartu i automatycznego wznowienia LAB po awarii.
 7. **Powrót.** Zakończyć procesy i kontenery LAB, potwierdzić zwolnienie pamięci, urządzeń i portów. Przy prawidłowym UPS i bez awarii sprzętu przywrócić tylko wcześniej aktywne jednostki zatrzymane przez operatora LAB. Najpierw oba routery i RADIO, następnie Gateway. Sprawdzić health, status, brak blokady i recovery, właściwe modele oraz limity. Dopiero potem przywrócić Bridge i klientów, z WebUI po dostępności jego zależności. Sprawdzić skutki wznowienia Hermes i stan timerów. Nie wymuszać generacji testowej bez zgody.
-8. **Pierwsza próba i odbiór.** Osobno zatwierdzona próba PRODUKCJA → LAB → PRODUKCJA bez obciążenia i bez pobierania modeli. Zmierzyć rzeczywisty czas przerwy, stan uchwytów, pamięć, stan usług i logi zamknięcia. PASS wymaga czystego przejścia w obie strony i zgodności z bazą. FAIL przy nieplanowanym starcie, timeoutach, błędzie zwolnienia, zmianie konfiguracji lub utracie dostępności po powrocie. Przy częściowym przejściu odtworzyć bezpieczny stan według zapisanej listy. Gdy stan urządzenia jest niepewny, zachować dowody i nie uruchamiać obciążenia ani resetu. Zero automatycznych prób naprawy. Wynik dziś NOT_RUN.
+8. **Pierwsza próba i odbiór.** Osobno zatwierdzona próba PRODUKCJA → LAB → PRODUKCJA bez obciążenia i bez pobierania modeli. Zmierzyć rzeczywisty czas przerwy, stan uchwytów, pamięć, stan usług i logi zamknięcia. PASS wymaga czystego przejścia w obie strony i zgodności z bazą. FAIL przy nieplanowanym starcie, timeoutach, błędzie zwolnienia, zmianie konfiguracji lub utracie dostępności po powrocie. Przy częściowym przejściu odtworzyć bezpieczny stan według zapisanej listy. Gdy stan urządzenia jest niepewny, zachować dowody i nie uruchamiać obciążenia ani resetu. Zero automatycznych prób naprawy. Wynik pierwszego podejścia poniżej.
 
-### Przygotowanie V1.2
+### V1.3 — próba 1 z 19.12.2026
+
+**Przejście FAIL. Powrót automatyczny FAIL. Przywrócenie ręczne na poziomie 2 potwierdzone.** Nie powtarzać próby na obecnej wersji mechanizmu. Nie uruchomiono silnika LAB ani obciążenia GPU.
+
+- O 22:41:45 CET rozpoczęło się wyłączenie WebUI i Hermesa. O 22:41:48 podczas zleconego zatrzymania OpenCode proces zakończył się kodem wyjścia 143. Systemd zapisał failed/exit-code i PID 0. Poprzedni identyfikator uruchomienia był zgodny, proces i grupa kontrolna zniknęły, port był wolny. Kod 143 jest zgodny z obsługą SIGTERM, sam w sobie nie jest dowodem bezpiecznego zatrzymania.
+- Weryfikacja off wymagała inactive/dead/success. Skrypt zapisał zamiar zakończenia trzeciej usługi, ale nie dopisał jej do zatrzymanych. Kontrola niespójnego stanu zatrzymała powrót również dla dwóch wcześniejszych klientów. Gateway, Bridge, RADIO i obie instancje llama.cpp zachowały identyfikatory uruchomień. LAB nie osiągnięto.
+- Po kontroli zasilania, RM, urządzeń, sesji, dzienników i skrótów uruchomiono przez systemd użytkownika tylko OpenCode, Hermes i WebUI. O 22:42:33 wszystkie trzy jednostki były aktywne. Około 48 s od pierwszego stop do ponownej aktywacji usług. Dostępność aplikacji HTTP sprawdzono później. Odbiór objął 8/8 jednostek, 7/7 nasłuchów, API WebUI i Gateway, zgodność 34/34 plików, brak błędów jednostek i brak potrzeby recovery RM. Bez restartu hosta. Zapis przerwanej próby zarchiwizowano lokalnie jako ręczne przywrócenie. Nie wykonano testów funkcjonalnych z generacją.
+- MemAvailable z sysstat o 22:40:02 wynosiło 25 399 716 KiB. Odczyty po zatrzymaniu trzech klientów przed ich wznowieniem wyniosły 26 648 412 i 26 614 372 KiB. Przyrost około 1,16–1,19 GiB ma charakter orientacyjny. Brak zsynchronizowanej próbki startowej w dzienniku. Radeon 151 191 552 B w odczytach przed, podczas i po przerwie, różnica 0 B. RTX 4 MiB podczas przerwy i po przywróceniu. Pełny odzysk RAM i VRAM w trybie LAB pozostaje UNKNOWN.
+- Przed kolejną zgodą należy obsłużyć w narzędziu LAB potwierdzone zamknięcie OpenCode z kodem 143 bez globalnej akceptacji tego kodu, przetestować rzeczywiste przejście failed po stop i zapisywać próbki pamięci z czasem dla każdego kroku. Wymagać braku właściciela i potwierdzenia tożsamości procesu. Nie zmieniać produkcyjnej jednostki. Kolejna próba wymaga osobnego zatwierdzenia.
+
+### Przygotowanie V1.2 (stan historyczny przed próbą)
 
 [Mechanizm przełączenia](../../tools/amd-inference-v1/switch.py) i [testy symulacyjne](../../tools/amd-inference-v1/test_switch.py) pozostają poza produkcją. Testy z atrapami usług na dwóch środowiskach przeszły 14/14, w tym scenariusze awarii zatrzymywania każdej jednostki, przerwanego wznowienia i konfliktu portu. Odczyt check na hoście zakończony pomyślnie, 34 pliki konfiguracji i kodu w zestawie kontrolnym. Odczyt nie obejmuje pełnej kontroli uchwytów jako administrator. Suma timeoutów 1280 s nie jest pomiarem czasu przerwy. Przełączenie i wszystkie rzeczywiste powroty NOT_RUN. Nie potwierdzono gotowości do obciążeń. Przed osobnym oknem należy potwierdzić brak klientów spoza systemd i odpowiedzialność operatora za przerwę. Nie używać trial do uruchamiania benchmarków.
 
 ### P0.1 — obsługa lokalna i trzy poziomy przywracania
 
-Wersja bez obciążenia. Zatwierdzono przygotowanie, bez zgody na przerwę. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
+Wersja bez obciążenia. Opis procedury V1.2. Po wyniku próby 1 obowiązuje wstrzymanie powtórzeń. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
 
 **Teraz dozwolona jest kontrola odczytowa.** Wykonać jako operator z aktywnym menedżerem systemd użytkownika.
 
