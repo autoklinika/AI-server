@@ -1,10 +1,10 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.3 · 19.12.2026 · P0.1 próba 1 FAIL · produkcja przywrócona ręcznie · P1–P9 NOT_RUN**
+**ROADMAP V1.4 · 19.12.2026 · P0.1 próba 1 FAIL, poprawki sprawdzone w symulacji · próba 2 i P1–P9 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
-**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Brak zgody na powtórzenie, restart hosta i P1. Obecny tryb to PRODUKCJA.
+**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Brak zgody na powtórzenie, restart hosta i P1. Obecny tryb to PRODUKCJA.
 
 ## P0 — audyt i izolacja
 
@@ -70,9 +70,21 @@ Nie znaleziono aktywacji badanych silników przez odpowiadające im gniazda syst
 7. **Powrót.** Zakończyć procesy i kontenery LAB, potwierdzić zwolnienie pamięci, urządzeń i portów. Przy prawidłowym UPS i bez awarii sprzętu przywrócić tylko wcześniej aktywne jednostki zatrzymane przez operatora LAB. Najpierw oba routery i RADIO, następnie Gateway. Sprawdzić health, status, brak blokady i recovery, właściwe modele oraz limity. Dopiero potem przywrócić Bridge i klientów, z WebUI po dostępności jego zależności. Sprawdzić skutki wznowienia Hermes i stan timerów. Nie wymuszać generacji testowej bez zgody.
 8. **Pierwsza próba i odbiór.** Osobno zatwierdzona próba PRODUKCJA → LAB → PRODUKCJA bez obciążenia i bez pobierania modeli. Zmierzyć rzeczywisty czas przerwy, stan uchwytów, pamięć, stan usług i logi zamknięcia. PASS wymaga czystego przejścia w obie strony i zgodności z bazą. FAIL przy nieplanowanym starcie, timeoutach, błędzie zwolnienia, zmianie konfiguracji lub utracie dostępności po powrocie. Przy częściowym przejściu odtworzyć bezpieczny stan według zapisanej listy. Gdy stan urządzenia jest niepewny, zachować dowody i nie uruchamiać obciążenia ani resetu. Zero automatycznych prób naprawy. Wynik pierwszego podejścia poniżej.
 
-### V1.3 — próba 1 z 19.12.2026
+### V1.4 — przygotowanie drugiej próby
 
-**Przejście FAIL. Powrót automatyczny FAIL. Przywrócenie ręczne na poziomie 2 potwierdzone.** Nie powtarzać próby na obecnej wersji mechanizmu. Nie uruchomiono silnika LAB ani obciążenia GPU.
+Zaktualizowano [skrypt operatora](../../tools/amd-inference-v1/switch.py), [symulacje](../../tools/amd-inference-v1/test_switch.py) i instrukcję powrotu w prywatnym katalogu operatora. Zachowano poprzednie pliki jako archive-v12/*.bak oraz nienaruszone dowody pierwszej próby. Bez zmian jednostek i konfiguracji produkcyjnej.
+
+1. Obsługa wyłącznie potwierdzonego przypadku exit-code 143 dla OpenCode. Weryfikacja obejmuje instancję, kod i czas zakończenia procesu, brak zmiany licznika restartów oraz potwierdzenie polecenia przez systemd.
+2. Przed zatrzymaniem sprawdzany jest właściciel portu i grupa procesu. Po nim muszą zniknąć PID i połączenia, a grupa musi zniknąć lub być pusta.
+3. Dodatkowy zapis ack oddziela wykonanie polecenia od weryfikacji. W razie niepewnego zatrzymania OpenCode przy wyciszaniu klientów backend pozostaje czynny. Jeżeli chroniące system warunki pozwalają, następuje powrót pozostałych potwierdzonych klientów. Stan nierozstrzygnięty wymaga ręcznego odbioru.
+4. Po każdym poleceniu zapisujemy pomiar z czasem. Osobne próbki obejmują produkcję przed próbą, LAB i stan po powrocie. Wynik przywrócenia oraz kompletność pomiarów oceniamy oddzielnie.
+5. Wynik symulacji 31/31 w środowisku roboczym i na hoście. Sprawdzono m.in. kod 143 w stanie failed, inny PID, niezgodną instancję, brak potwierdzenia, niezwolnioną grupę/port, błąd podczas przywracania klienta i utratę próbki. Kontrola odczytowa check przeszła na hoście i objęła 34 pliki. Kontrola wszystkich uchwytów z sudo i rzeczywista próba pozostają NOT_RUN.
+
+**Następny krok po zatwierdzeniu okna.** Wykonać pojedynczą próbę bez modeli zgodnie z poniższą instrukcją, z dodatkowym zapasem 30 min przed Stage K. Na koniec zweryfikować 8 jednostek przy aktualnym stanie wyjściowym, 7 nasłuchów, zgodność 34 plików, dziennik zamknięcia, nowe błędy sprzętu, zdrowie obu GPU w RM i działanie WebUI. Przy pełnym przebiegu dla 8 aktywnych jednostek oczekiwanych jest 20 próbek, w tym 16 po poleceniach. Jakikolwiek problem wstrzymuje dalsze próby do przeglądu, bez automatycznych ponowień.
+
+### V1.3 — próba 1 z 19.12.2026 (historia)
+
+**Przejście FAIL. Powrót automatyczny FAIL. Przywrócenie ręczne na poziomie 2 potwierdzone.** Wersja V1.2 została wycofana z prób. Nie uruchomiono silnika LAB ani obciążenia GPU.
 
 - O 22:41:45 CET rozpoczęło się wyłączenie WebUI i Hermesa. O 22:41:48 podczas zleconego zatrzymania OpenCode proces zakończył się kodem wyjścia 143. Systemd zapisał failed/exit-code i PID 0. Poprzedni identyfikator uruchomienia był zgodny, proces i grupa kontrolna zniknęły, port był wolny. Kod 143 jest zgodny z obsługą SIGTERM, sam w sobie nie jest dowodem bezpiecznego zatrzymania.
 - Weryfikacja off wymagała inactive/dead/success. Skrypt zapisał zamiar zakończenia trzeciej usługi, ale nie dopisał jej do zatrzymanych. Kontrola niespójnego stanu zatrzymała powrót również dla dwóch wcześniejszych klientów. Gateway, Bridge, RADIO i obie instancje llama.cpp zachowały identyfikatory uruchomień. LAB nie osiągnięto.
@@ -86,7 +98,7 @@ Nie znaleziono aktywacji badanych silników przez odpowiadające im gniazda syst
 
 ### P0.1 — obsługa lokalna i trzy poziomy przywracania
 
-Wersja bez obciążenia. Opis procedury V1.2. Po wyniku próby 1 obowiązuje wstrzymanie powtórzeń. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
+Wersja V1.4 bez obciążenia. Druga próba wymaga osobnej zgody na przerwę. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
 
 **Teraz dozwolona jest kontrola odczytowa.** Wykonać jako operator z aktywnym menedżerem systemd użytkownika.
 
@@ -96,6 +108,10 @@ python3 -IB switch.py check
 ```
 
 **Dopiero po osobnej zgodzie na rzeczywistą przerwę.** W lokalnym terminalu tryb trial wymaga dodatniej liczby minut w parametrze --reserve-min. Ustalić tę wartość przed oknem na podstawie dostępnego czasu na interwencję i kontrolę. Narzędzie dodaje do niej sumę limitów startu i zatrzymania usług. To budżet planistyczny, bez gwarancji czasu powrotu. Dodatkowe potwierdzenie LAB P0.1 i lokalne sudo są wymagane. Operator potwierdza brak prac zewnętrznych, zgodę na przerwę Bridge oraz dostęp do konsoli. Próbę odłożyć przy aktywnej pracy AI, zadaniu Magazynu, Vision, terminali, klientów zewnętrznych, niepewnym stanie UPS lub bliskiej kopii. Nigdy nie zasilać skryptu hasłem z pliku ani z argumentu.
+
+**Kontrola V1.4.** Dla OpenCode wymagane są właściciel portu 14096 zgodny z PID usługi, właściwa grupa kontrolna i identyfikator uruchomienia. Warunkowa akceptacja kodu 143 dotyczy tylko zleconego przez tę próbę i potwierdzonego polecenia stop. Sprawdzić zapisy pending (zamiary), ack (potwierdzenia polecenia), stopped (zweryfikowane zatrzymania) i oc (tożsamość oraz czas). Skrypt nie zmienia SuccessExitStatus. Przy nieznanym stanie OpenCode podczas wyciszania klientów nie przechodzi do wyłączania backendu. Po sprawdzeniu warunków powrotu próbuje przywrócić niezależnych klientów. Gdy problem pozostaje, zachowuje pending.json do kontroli.
+
+**Dowody.** Pole samples w pliku lokalnym i wpisy Pomiar w events.log obejmują czas, MemAvailable w KiB, zajętą pamięć Radeona w bajtach, RTX w MiB, liczbę klientów KFD i stan zasilania NPU. Porównywać PRODUKCJA/przed z LAB. Dla RAM odjąć stan początkowy od dostępnej pamięci w LAB, dla VRAM stan LAB od zajętości początkowej. Sprawdzić także PRODUKCJA/po. Brak próbki lub pola oznaczone missing oznaczają UNKNOWN. Sam plik receipt potwierdza weryfikację powrotu. Osobno sprawdzić lab_completed, production_verified i telemetry_complete oraz log przerwy. Nie oznaczać całej próby PASS wyłącznie na podstawie powrotu.
 
 **Poziom 1 — powrót w skrypcie.** Po kwalifikacji trial zatrzymuje wybrane jednostki, mierzy stan bez obciążenia i natychmiast wraca do produkcji również po wyjątku, jeśli kontrola bezpieczeństwa pozwala. Nie pozostawia otwartego okna do uruchamiania innych programów. Do pracy z obciążeniem konieczna będzie kolejna kwalifikacja. Zapis pending.json przechowuje stan przed próbą, zamiary (pending), potwierdzone zatrzymania (stopped), identyfikatory i sumy. events.log zawiera tylko zdarzenia przełączenia. Po weryfikacji powstaje receipt-<czas>.json. Przy przerwaniu procesu i pozostawionym pending.json, dopiero po upewnieniu się, że poprzedni proces zakończył pracę, sprzęt jest zdrowy i LAB nie działa, wykonać jako operator:
 

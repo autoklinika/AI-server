@@ -12,6 +12,11 @@ s = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(s)
 
 
+real_change = s.change
+real_free = s.oc_free
+real_identity = s.oc_identity
+
+
 class SwitchTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -32,7 +37,8 @@ class SwitchTest(unittest.TestCase):
                            get=Mock(return_value={"active_count": 0, "queued_count": 0,
                                     "admission_blocked": False, "resource_leases": {"lease_count": 0},
                                     "resource_manager": {"state": "IDLE"}}),
-                           observe=Mock(), seconds=Mock(return_value=0), restored_web=Mock())
+                           oc_identity=Mock(return_value=dict(pid=25, group="/test", invocation=s.OC, restarts="0")),
+                           oc_free=Mock(return_value=True), observe=Mock(return_value=dict(ram_available_kib=100, radeon_used_bytes=10, rtx_used_mib=4)), seconds=Mock(return_value=0), restored_web=Mock())
         p.start()
         self.addCleanup(p.stop)
 
@@ -50,6 +56,173 @@ class SwitchTest(unittest.TestCase):
             self.live.remove(n)
         else:
             self.live.add(n)
+
+    def simulate_exit(self, **overrides):
+        def read(n):
+            d = self.unit(n)
+            if n == s.OC and n not in self.live:
+                d.update(ActiveState="failed", SubState="failed", Result="exit-code", ExecMainCode="1",
+                         ExecMainStatus="143", ExecMainPID="25", KillSignal="15", NRestarts="0",
+                         ExecMainExitTimestampMonotonic=self.exited)
+                d.update(overrides)
+            return d
+
+        def command(*args, **kwargs):
+            # Tylko atrapa procesu systemctl. Oryginalna logika change i confirm_stop.
+            action, service = args[-2:]
+            name = service.removesuffix(".service")
+            self.assertIn(name, s.ORDER)
+            if name == s.OC and action == "stop":
+                self.exited = str(time.monotonic_ns() // 1000)
+            self.change(name, action)
+
+        s.unit = read
+        s.change.side_effect = real_change
+        s.cmd.side_effect = command
+
+    def receipt(self):
+        return json.loads(next(s.ROOT.glob("receipt-*")).read_text())
+
+    def test_replay_exit_143(self):
+        self.simulate_exit()
+        s.trial(self.b)
+        r = self.receipt()
+        self.assertEqual(r["oc"]["accepted_exit"], 143)
+        self.assertEqual(self.live, set(s.ORDER))
+        self.assertTrue(r["production_verified"] and r["lab_completed"] and r["telemetry_complete"])
+        steps = [v["step"] for v in r["samples"]]
+        self.assertEqual(steps, ["PRODUKCJA/przed"] + ["stop/"+n for n in s.ORDER] + ["LAB"]
+                         + ["start/"+n for n in reversed(s.ORDER)] + ["PRODUKCJA/kontrola","PRODUKCJA/po"])
+        self.assertTrue(all({"time_ns","monotonic_ns","ram_available_kib","radeon_used_bytes",
+                             "rtx_used_mib"} <= row.keys() for row in r["samples"]))
+
+    def test_143_then_backend_stop_fails(self):
+        self.simulate_exit()
+        self.failure = ("stop", s.GW)
+        with self.assertRaises(RuntimeError):
+            s.trial(self.b)
+        self.assertFalse(self.receipt()["lab_completed"])
+        self.assertEqual(self.live, set(s.ORDER))
+        self.assertEqual(self.events[-3:], [("start", n) for n in reversed(s.USER)])
+
+    def test_interrupted_after_ack(self):
+        self.simulate_exit()
+        with patch.object(s, "confirm_stop", side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                s.stop_one(self.b, s.OC)
+        b = json.loads(s.STATE.read_text())
+        self.assertEqual(b["stopped"], [])
+        s.restore(b)
+        self.assertIn(s.OC, self.live)
+
+    def rejected(self):
+        with self.assertRaises(RuntimeError):
+            s.trial(self.b)
+        self.assertTrue(s.STATE.exists())
+        self.assertEqual(self.live, set(s.ORDER)-{s.OC})
+        self.assertNotIn(("stop",s.GW), self.events)
+        self.assertNotIn(("start",s.OC), self.events)
+        self.assertEqual(self.events[-2:], [("start","hermes-gateway"),("start","open-webui")])
+
+    def test_missing_exit_time(self):
+        self.simulate_exit(ExecMainExitTimestampMonotonic="")
+        self.rejected()
+
+    def test_unacknowledged_stop(self):
+        self.simulate_exit()
+        original = s.cmd.side_effect
+        def fail(*args, **kwargs):
+            original(*args, **kwargs)
+            if args[-2:] == ("stop", s.OC+".service"):
+                raise RuntimeError("utrata potwierdzenia")
+        s.cmd.side_effect = fail
+        self.rejected()
+
+    def test_wrong_exit(self):
+        self.simulate_exit(ExecMainStatus="1")
+        self.rejected()
+
+    def test_wrong_pid(self):
+        self.simulate_exit(ExecMainPID="26")
+        self.rejected()
+
+    def test_wrong_invocation(self):
+        self.simulate_exit(InvocationID="inna")
+        self.rejected()
+
+    def test_exit_outside_stop(self):
+        self.simulate_exit(ExecMainExitTimestampMonotonic="1")
+        self.rejected()
+
+    def test_job_pending(self):
+        self.simulate_exit(Job="123")
+        self.rejected()
+
+    def test_auto_restart(self):
+        self.simulate_exit(NRestarts="1")
+        self.rejected()
+
+    def test_owner_remains(self):
+        self.simulate_exit()
+        s.oc_free.return_value = False
+        self.rejected()
+
+    def test_143_other_service_rejected(self):
+        self.assertFalse(s.stopped_ok(self.b,"hermes-gateway",
+                         dict(ActiveState="failed", ExecMainStatus="143")))
+
+    def test_partial_client_start_failure(self):
+        self.failure = ("start",s.OC)
+        self.rejected_start()
+        self.failure = None
+        s.restore(json.loads(s.STATE.read_text()))
+        self.assertEqual(self.live, set(s.ORDER))
+
+    def rejected_start(self):
+        with self.assertRaises(RuntimeError):
+            s.trial(self.b)
+        self.assertEqual(self.live,set(s.ORDER)-{s.OC})
+        self.assertTrue(s.STATE.exists())
+
+    def test_real_identity(self):
+        group = "/user.slice/app.slice/ai-opencode.service"
+        tmp = s.ROOT / "cgroup"
+        tmp.write_text("0::" + group)
+        d = dict(MainPID="25", ExecMainPID="25", ControlGroup=group, KillSignal="15",
+                 ExecMainExitTimestampMonotonic="0", InvocationID="inst", NRestarts="0")
+        with patch.object(s, "Path", return_value=tmp), patch.object(s, "cmd", return_value="pid=25,fd=7") as ss:
+            self.assertEqual(real_identity(d)["pid"], 25)
+            ss.return_value = "pid=26,fd=7"
+            with self.assertRaises(RuntimeError):
+                real_identity(d)
+
+    def test_real_free_checks(self):
+        proof = dict(pid=25, group="/test")
+        root = s.ROOT
+        with patch.object(s, "Path", side_effect=lambda *p: root/str(Path(*p)).lstrip("/")):
+            s.ports.side_effect = lambda *a: set()
+            self.assertTrue(real_free(proof))
+            proc = root/"proc/25"
+            proc.mkdir(parents=True)
+            self.assertFalse(real_free(proof))
+            proc.rmdir()
+            group = root/"sys/fs/cgroup/test"
+            group.mkdir(parents=True)
+            (group/"cgroup.events").write_text("populated 1\n")
+            self.assertFalse(real_free(proof))
+            (group/"cgroup.events").write_text("populated 0\n")
+            (group/"cgroup.procs").write_text("26")
+            self.assertFalse(real_free(proof))
+            (group/"cgroup.procs").write_text("")
+            self.assertTrue(real_free(proof))
+            s.ports.side_effect = lambda *a: {14096}
+            self.assertFalse(real_free(proof))
+
+    def test_sampling_failure_during_restore(self):
+        s.observe.side_effect = lambda: (_ for _ in ()).throw(OSError()) if self.events and self.events[-1][0]=="start" else {}
+        s.trial(self.b)
+        self.assertEqual(self.live, set(s.ORDER))
+        self.assertFalse(self.receipt()["telemetry_complete"])
 
     def test_roundtrip(self):
         s.trial(self.b)

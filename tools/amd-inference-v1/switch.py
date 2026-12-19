@@ -49,6 +49,7 @@ def cmd(*args, timeout=15):
 
 def unit(name, user=False, suffix=".service"):
     fields = ("LoadState,ActiveState,SubState,Result,Job,InvocationID,MainPID,"
+              "ControlGroup,ExecMainPID,ExecMainCode,ExecMainStatus,KillSignal,ExecMainExitTimestampMonotonic,"
               "NRestarts,UnitFileState,FragmentPath,DropInPaths,Requires,After,"
               "NextElapseUSecRealtime,TimeoutStartUSec,TimeoutStopUSec")
     args = ["systemctl"] + (["--user"] if user or name in USER else [])
@@ -163,11 +164,77 @@ def workers():
 
 def observe():
     mem = Path("/proc/meminfo").read_text()
-    print("RAM dostępny KiB", re.search(r"MemAvailable:\s+(\d+)", mem)[1],
-          "VRAM użyte B", Path("/sys/class/drm/renderD128/device/mem_info_vram_used").read_text().strip(),
-          "KFD", len(list(Path("/sys/class/kfd/kfd/proc").iterdir())),
-          "NPU", Path("/sys/class/accel/accel0/device/power/runtime_status").read_text().strip(),
-          flush=True)
+    row = dict(ram_available_kib=int(re.search(r"MemAvailable:\s+(\d+)", mem)[1]),
+               radeon_used_bytes=int(Path("/sys/class/drm/renderD128/device/mem_info_vram_used").read_text()),
+               kfd=len(list(Path("/sys/class/kfd/kfd/proc").iterdir())),
+               npu=Path("/sys/class/accel/accel0/device/power/runtime_status").read_text().strip(),
+               rtx_used_mib=int(cmd("nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits")))
+    return row
+
+
+def sample(b, step):
+    row = dict(step=step, time_ns=time.time_ns(), monotonic_ns=time.monotonic_ns())
+    try:
+        row.update(observe())
+    except Exception as exc:
+        # Awaria telemetrii nie może zatrzymać odtwarzania produkcji.
+        row["missing"] = type(exc).__name__
+    b.setdefault("samples", []).append(row)
+    save(b)
+    log("Pomiar " + json.dumps(row, sort_keys=True))
+
+
+OC = "ai-opencode"
+
+
+def oc_identity(d):
+    pid = int(d["MainPID"])
+    group = d["ControlGroup"]
+    check(pid > 1 and str(pid) == d["ExecMainPID"] and d["KillSignal"] == "15"
+          and int(d["ExecMainExitTimestampMonotonic"]) == 0
+          and group.startswith("/") and group.endswith("/ai-opencode.service")
+          and Path(f"/proc/{pid}/cgroup").read_text().strip() == "0::" + group,
+          "Nieznana tożsamość procesu OpenCode")
+    listener = cmd("ss", "-Hltnp", "sport = :14096")
+    check(set(re.findall(r"pid=(\d+)", listener)) == {str(pid)}, "Właściciel portu OpenCode")
+    return dict(pid=pid, group=group, invocation=d["InvocationID"], restarts=d["NRestarts"])
+
+
+def oc_free(proof):
+    try:
+        Path("/proc", str(proof["pid"])).stat()
+        return False
+    except FileNotFoundError:
+        pass
+    if SERVICE_PORT[OC] in ports() or SERVICE_PORT[OC] in ports(True):
+        return False
+    group = Path("/sys/fs/cgroup") / proof["group"].lstrip("/")
+    try:
+        group.stat()
+    except FileNotFoundError:
+        return True
+    events = dict(line.split() for line in (group / "cgroup.events").read_text().splitlines())
+    return events.get("populated") == "0" and not (group / "cgroup.procs").read_text().strip()
+
+
+def stopped_ok(b, n, d):
+    if n != OC:
+        return off(d)
+    proof = b.get("oc", {})
+    if (not proof or n not in b["pending"] or n not in b.get("ack", [])
+            or proof["invocation"] != b["before"][n][0]):
+        return False
+    if off(d):
+        return oc_free(proof)
+    # Wyjątek dotyczy tylko tej instancji i czasu konkretnego polecenia stop.
+    expected = dict(ActiveState="failed", SubState="failed", Result="exit-code", MainPID="0",
+                    ExecMainCode="1", ExecMainStatus="143", KillSignal="15",
+                    InvocationID=proof["invocation"], NRestarts=proof["restarts"],
+                    ExecMainPID=str(proof["pid"]))
+    exited = d.get("ExecMainExitTimestampMonotonic", "")
+    return (not d.get("Job") and all(d.get(k) == v for k, v in expected.items())
+            and exited.isdecimal() and proof["begin_us"] <= int(exited) <= proof.get("end_us", -1)
+            and oc_free(proof))
 
 
 def gpu_errors(since):
@@ -228,11 +295,13 @@ def inspect():
     deadline = stage()
     workers()
     rm()
-    observe()
+    print("Zasoby", observe(), flush=True)
     gpu_errors(int(time.time()) - 300)
     d = {n: unit(n) for n in ORDER}
     for n, x in d.items():
         check(active(x) or (n in FRONT and off(x)), "Stan początkowy " + n)
+    if active(d[OC]):
+        oc_identity(d[OC])
     required = {n + ".service" for n in BACK}
     check(all(required <= set(d[GW][k].split()) for k in ("Requires", "After")), "Zależności Gateway")
     names = [n for n in ORDER if active(d[n])]
@@ -279,8 +348,8 @@ def change(n, action):
     prefix = ["systemctl", "--user"] if n in USER else ["sudo", "-n", "/usr/bin/systemctl"]
     log(action + " " + n)
     cmd(*prefix, "--no-ask-password", action, n + ".service", timeout=None)
-    d = unit(n)
-    check(off(d) if action == "stop" else active(d), "Weryfikacja " + n)
+    if action == "start":
+        check(active(unit(n)), "Weryfikacja " + n)
 
 
 def quiet():
@@ -311,9 +380,28 @@ def safety(b):
 def stop_one(b, n):
     d = unit(n)
     check(active(d) and d["InvocationID"] == b["before"][n][0], "Zmiana właściciela " + n)
+    if n == OC:
+        b["oc"] = oc_identity(d)
+        b["oc"]["begin_us"] = time.monotonic_ns() // 1000
     b["pending"].append(n)
     save(b)
-    change(n, "stop")
+    try:
+        change(n, "stop")
+        if n == OC:
+            b["oc"]["end_us"] = time.monotonic_ns() // 1000
+        b.setdefault("ack", []).append(n)
+        save(b)
+        confirm_stop(b, n, unit(n))
+    finally:
+        sample(b, "stop/" + n)
+
+
+def confirm_stop(b, n, d):
+    check(stopped_ok(b, n, d), "Niepotwierdzone zatrzymanie " + n)
+    if n == OC and not off(d):
+        b["oc"]["accepted_exit"] = 143
+        b["oc"]["exit_us"] = int(d["ExecMainExitTimestampMonotonic"])
+        log("OpenCode 143 potwierdzony. PID, grupa i port zwolnione.")
     b["stopped"].append(n)
     save(b)
 
@@ -323,7 +411,9 @@ def gate(b):
           "Za mało czasu do kopii Stage K")
     for n in ORDER:
         d = unit(n)
-        if n in b["stopped"] or n not in b["before"]:
+        if n in b["stopped"]:
+            check(stopped_ok(b, n, d), "Nieoczekiwany stan " + n)
+        elif n not in b["before"]:
             check(off(d), "Nieoczekiwany start " + n)
         else:
             check(active(d) and d["InvocationID"] == b["before"][n][0], "Zmiana " + n)
@@ -342,6 +432,8 @@ def enter(b):
     validate(b)
     quiet()
     gate(b)
+    sample(b, "PRODUKCJA/przed")
+    check("missing" not in b["samples"][-1], "Brak pomiaru początkowego")
     for n in ORDER:
         if n not in b["before"]:
             continue
@@ -362,7 +454,7 @@ def enter(b):
     check(not ports(), "Pozostał nasłuch produkcji")
     validate(b)
     log("LAB bez obciążenia")
-    observe()
+    sample(b, "LAB")
     # Jedyny zakres P0.1 to pomiar i powrót. Brak uruchamiania kodu operatora.
     gate(b)
 
@@ -386,39 +478,68 @@ def restored_web():
 def restore(b):
     validate(b)
     shutdown_ok(b)
-    # Nie uruchamiamy jednostki po niejednoznacznym przerwaniu komendy stop.
+    unresolved = set()
+    # Odtwarzamy potwierdzone kroki nawet po przerwaniu między stop i weryfikacją.
     for n in b["pending"]:
         if n not in b["stopped"]:
             d = unit(n)
-            check(active(d) and d["InvocationID"] == b["before"][n][0],
-                  "Niepotwierdzone zatrzymanie, sprawdź ręcznie " + n)
+            if active(d) and d["InvocationID"] == b["before"][n][0]:
+                continue
+            if n in b.get("ack", []) and stopped_ok(b, n, d):
+                confirm_stop(b, n, d)
+            elif n == OC and set(b["pending"]) <= set(USER):
+                # Stan OpenCode niepewny. Nie dotykać tej jednostki ani backendu.
+                unresolved.add(n)
+                log("OpenCode wymaga ręcznej kontroli. Powrót pozostałych klientów.")
+            else:
+                raise RuntimeError("Niepotwierdzone zatrzymanie, sprawdź ręcznie " + n)
     if b["stopped"]:
         safety(b)
         listening = ports()
         for n in b["stopped"]:
-            if off(unit(n)):
-                check(SERVICE_PORT.get(n) not in listening, "Port nadal zajęty " + n)
+            if not active(unit(n)) and SERVICE_PORT.get(n) in listening:
+                if n in USER:
+                    unresolved.add(n)
+                else:
+                    raise RuntimeError("Port nadal zajęty " + n)
     for n in reversed(ORDER):
+        if n in unresolved:
+            continue
         if n not in b["before"]:
             check(off(unit(n)), "Obcy start " + n)
             continue
         d = unit(n)
         if n not in b["stopped"]:
             check(active(d) and d["InvocationID"] == b["before"][n][0], "Zmiana poza LAB " + n)
-        elif off(d):
+        elif not active(d):
+            if not stopped_ok(b, n, d):
+                check(n in USER, "Stan niepewny " + n)
+                unresolved.add(n)
+                log("Brak potwierdzenia zwolnienia klienta " + n)
+                continue
             power()
             gpu_errors(b["since"])
             if n in BACK or n == GW:
                 devices()
             if n == GW:
                 check(all(active(unit(k)) for k in BACK), "Zależności Gateway")
-            change(n, "start")
-        else:
-            check(active(d), "Stan niepewny " + n)
+            check(SERVICE_PORT.get(n) not in ports(), "Port zajęty " + n)
+            try:
+                change(n, "start")
+            except Exception:
+                if n not in USER:
+                    raise
+                unresolved.add(n)
+                log("Nieudany start klienta " + n)
+                continue
+            finally:
+                sample(b, "start/" + n)
         if n == GW:
             ready(lambda: rm(False), seconds(d["TimeoutStartUSec"]))
         if n == "open-webui":
             ready(restored_web, seconds(d["TimeoutStartUSec"]))
+    sample(b, "PRODUKCJA/kontrola")
+    check(not unresolved, "Wymagana kontrola " + ", ".join(sorted(unresolved)))
     validate(b)
     power()
     rm(False)
@@ -431,21 +552,27 @@ def restore(b):
     ready(listening_ok, max(seconds(unit(n)["TimeoutStartUSec"]) for n in b["before"]))
     gpu_errors(b["since"])
     rm(False)
-    observe()
+    sample(b, "PRODUKCJA/po")
+    b["production_verified"] = True
+    b["telemetry_complete"] = not any("missing" in row for row in b["samples"])
     b["finished"] = int(time.time())
     save(b)
     STATE.replace(ROOT / ("receipt-" + str(b["since"]) + ".json"))
     syncdir()
     log("PRODUKCJA zweryfikowana, czas [s] " + str(b["finished"] - b["since"]))
+    if not b["telemetry_complete"]:
+        log("Część próbek niedostępna. Pomiar niekompletny.")
 
 
 def trial(b):
     check(not STATE.exists(), "Oczekujące przywrócenie")
+    b["lab_completed"] = False
     save(b)
     try:
         enter(b)
+        b["lab_completed"] = True
+        save(b)
     finally:
-        # Zawsze korzystamy z ostatniego zapisu na dysku.
         restore(json.loads(STATE.read_text()))
 
 
