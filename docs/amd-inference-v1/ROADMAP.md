@@ -1,10 +1,10 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.7 · 19.12.2026 · P0.1 poprawki po próbie 2 sprawdzone w symulacji · próba 3 i P1–P9 NOT_RUN · PRODUKCJA aktywna**
+**ROADMAP V1.8 · 19.12.2026 · P0.1 próba 3 PASS bez obciążenia · odbiór operatora oczekuje · P1–P9 NOT_RUN · PRODUKCJA aktywna**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
-**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki oraz przygotowanie próby 3. Bez zgody na kolejną przerwę, restart hosta i P1.
+**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Bez zgody na kolejną przerwę, restart hosta i P1.
 
 ## P0 — audyt i izolacja
 
@@ -69,6 +69,13 @@ Nie znaleziono aktywacji badanych silników przez odpowiadające im gniazda syst
 6. **Nadzór lokalny.** Po wyłączeniu Gateway jego blokada przyjęć nie zabezpiecza LAB. Wymagać aktualnego ON_LINE, aktywności obu usług UPS i braku znacznika blokady. Utrata wiarygodnego odczytu, powrót produkcyjnej jednostki obliczeniowej, obcy klient urządzenia, koniec okna lub awaria nadzoru kończą własne obciążenie LAB. Przed pierwszym obciążeniem sprawdzić lokalne zatrzymanie również przy utracie połączenia. Bez autostartu i automatycznego wznowienia LAB po awarii.
 7. **Powrót.** Zakończyć procesy i kontenery LAB, potwierdzić zwolnienie pamięci, urządzeń i portów. Przy prawidłowym UPS i bez awarii sprzętu przywrócić tylko wcześniej aktywne jednostki zatrzymane przez operatora LAB. Najpierw oba routery i RADIO, następnie Gateway. Sprawdzić health, status, brak blokady i recovery, właściwe modele oraz limity. Dopiero potem przywrócić Bridge i klientów, z WebUI po dostępności jego zależności. Sprawdzić skutki wznowienia Hermes i stan timerów. Nie wymuszać generacji testowej bez zgody.
 8. **Pierwsza próba i odbiór.** Osobno zatwierdzona próba PRODUKCJA → LAB → PRODUKCJA bez obciążenia i bez pobierania modeli. Zmierzyć rzeczywisty czas przerwy, stan uchwytów, pamięć, stan usług i logi zamknięcia. PASS wymaga czystego przejścia w obie strony i zgodności z bazą. FAIL przy nieplanowanym starcie, timeoutach, błędzie zwolnienia, zmianie konfiguracji lub utracie dostępności po powrocie. Przy częściowym przejściu odtworzyć bezpieczny stan według zapisanej listy. Gdy stan urządzenia jest niepewny, zachować dowody i nie uruchamiać obciążenia ani resetu. Zero automatycznych prób naprawy. Wynik pierwszego podejścia poniżej.
+
+### V1.8 — próba 3 z 19.12.2026
+
+- PASS w zakresie przełączenia bez obciążenia. Dowody lokalne to receipt-1797718789.json, events.log i dzienniki systemd. W 37 s wykonano pełny cykl. Zatrzymano i uruchomiono ponownie 8/8 usług. Dla OpenCode potwierdzono kod 143 oraz zwolnienie PID, grupy i portu. Automatyczny powrót zakończony bez nowego STOP, bez śladów osobnego restore i bez pending.json.
+- Wszystkie 20 próbek zgodne z dziennikiem. MemAvailable przed próbą 24,4998 GiB, w LAB 25,8092 GiB (+1340,83 MiB), po 24,4491 GiB (−51,91 MiB względem początku). Zajętość Radeona 147644 → 147596 → 147644 KiB, RTX 4 → 2 → 4 MiB. KFD 1 → 0 → 1. Pomiary całego hosta bez generacji nie określają dostępnej pamięci przy załadowanym modelu.
+- Gotowość RTX po 1,411 s, Radeona wraz z powrotem NPU do uśpienia po 7,131 s, RADIO po 0,168 s. Po 1,316 s od rozpoczęcia kontroli Radeona jedyną przeszkodą było aktywne NPU. Nie testowano inferencji NPU.
+- Powtórny odczyt potwierdził 7 nasłuchów, odpowiedzi obu routerów, RADIO, WebUI i RM IDLE bez zadań i rezerwacji. Zgodne 34 skróty, autostart i identyfikator startu systemu. Kontrole Stage K, UPS i błędów GPU bez alarmów. Przywracanie awaryjne nie było potrzebne. Kolejne okno i P1 wymagają decyzji operatora.
 
 ### V1.7 — przygotowanie próby 3
 
@@ -142,7 +149,7 @@ Zaktualizowano [skrypt operatora](../../tools/amd-inference-v1/switch.py), [symu
 
 ### P0.1 — obsługa lokalna i trzy poziomy przywracania
 
-Wersja V1.7 bez obciążenia. Trzecia próba wymaga osobnej zgody na przerwę. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
+Wersja V1.7 bez obciążenia. Każda następna przerwa wymaga osobnej zgody. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
 
 **Teraz dozwolona jest kontrola odczytowa.** Wykonać jako operator z aktywnym menedżerem systemd użytkownika.
 
