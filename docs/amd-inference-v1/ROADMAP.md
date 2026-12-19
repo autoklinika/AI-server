@@ -1,10 +1,10 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.8 · 19.12.2026 · P0.1 próba 3 PASS bez obciążenia · odbiór operatora oczekuje · P1–P9 NOT_RUN · PRODUKCJA aktywna**
+**ROADMAP V1.9 · 19.12.2026 · P0.1 odebrany · P1 analiza statyczna wykonana, runtime niekompletny · GPU i P2–P9 NOT_RUN · PRODUKCJA aktywna**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
-**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Bez zgody na kolejną przerwę, restart hosta i P1.
+**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
 
 ## P0 — audyt i izolacja
 
@@ -22,13 +22,13 @@ Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU 
 ## Źródła i zgodność
 
 1. [AMD ROCm 10.2.0](https://rocm.docs.amd.com/en/docs-10.2.0/compatibility/compatibility-matrix.html) wymienia rodzinę Ryzen AI 400 i gfx1150. [Instalacja AMD](https://rocm.docs.amd.com/en/docs-10.2.0/install/rocm.html) dla Ryzen korzysta z wbudowanego sterownika. Rozważyć wydzielony userspace. Najpierw porównać wymagane SONAME i wersje symboli z paczką EP. Wykluczyć instalator hosta i biblioteki produkcji.
-2. [HIP EP 0.5.6](https://github.com/ROCm/hip-ep/releases/tag/v0.5.6), [Linux](https://github.com/ROCm/hip-ep/blob/v0.5.6/docs/quick_start_linux.md). Instrukcja wymienia gfx1151. Dla gfx1150 zgodność UNKNOWN. ZIP 1 020 572 745 B, SHA256 z API wydania aa9748ad633bfb852b3299bfbeac252b496030fcb3f7c2bbe1b4c3e95d429044. Nie sprawdzono jeszcze zawartości ani skrótu pobranych bajtów.
+2. [HIP EP 0.5.6](https://github.com/ROCm/hip-ep/releases/tag/v0.5.6), [Linux](https://github.com/ROCm/hip-ep/blob/v0.5.6/docs/quick_start_linux.md). Instrukcja wymienia gfx1151. Dla gfx1150 zgodność UNKNOWN. ZIP 1 020 572 745 B, SHA256 z API wydania aa9748ad633bfb852b3299bfbeac252b496030fcb3f7c2bbe1b4c3e95d429044. Zawartość i skrót pobranego ZIP potwierdzono w P1.
 3. [AMD Qwen4 INT4](https://huggingface.co/amd/Qwen4-35B-A3B-fp16-ve-fp16-int4-rtn-gs32/tree/ddd740721c058a6cb261f39b37251c7f224fc874) — RTN GS32, QMoE, aktywacje i vision FP16, Engram FP8. runtime_compatibility wymaga HIP EP ≥0.5.4. genai_config deklaruje 1 048 576 oraz wyłączenie CPU EP fallback dla czterech sesji. To deklaracje modelu.
 4. [FastFlowLM 1.0.16](https://github.com/ROCm/FastFlowLM/releases/tag/v1.0.16), [CMake](https://github.com/ROCm/FastFlowLM/blob/v1.0.16/src/CMakeLists.txt), [instalator Linux](https://github.com/ROCm/FastFlowLM/blob/v1.0.16/src/common/oga/oga_runtime_install_linux.cpp). OGA wymaga XRT, FLM_ENABLE_OGA_HIPEP=ON i FLM_USE_HRX=OFF. W źródle instalatora 0.5.5, możliwe zachowanie wcześniejszej wersji. Nie uznawać numeru dokumentacji za wydanie. [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) b13525 w badanej liście to prerelease. Opcjonalne HIP/Vulkan dopiero przy uzasadnieniu i osobnym przypięciu rewizji.
 
 ## Budżet i granice izolacji
 
-Katalog proponowany /srv/ai-data/lab/amd-inference-v1/ z prawami 0700 i umask 077. Podkatalogi models, runtimes, config, benchmarks, logs, results, manifests, rollback. Dokumentacja w Git. Własne HOME, cache, tmp, katalog roboczy i ścieżki ładowania. Żadnych symlinków do produkcji, współdzielonych zapisywalnych cache, kluczy, tokenów ani baz. Manifest zapisuje ścieżki względne, źródła, licencje, rewizje, skróty i właściciela zasobów. Bez autostartu. Procesy testowe w przejściowej grupie systemd użytkownika. Sam osobny katalog nie ogranicza dostępu użytkownika do plików poza nim.
+Katalog utworzony /srv/ai-data/lab/amd-inference-v1/ z prawami 0700 i umask 077. Podkatalogi models, runtimes, config, benchmarks, logs, results, manifests, rollback. Dokumentacja w Git. Własne HOME, cache, tmp, katalog roboczy i ścieżki ładowania. Żadnych symlinków do produkcji, współdzielonych zapisywalnych cache, kluczy, tokenów ani baz. Manifest zapisuje ścieżki względne, źródła, licencje, rewizje, skróty i właściciela zasobów. Bez autostartu. Procesy testowe w przejściowej grupie systemd użytkownika. Sam osobny katalog nie ogranicza dostępu użytkownika do plików poza nim.
 
 P1 preferuje kontener jednorazowy bez sieci po etapie pobrania, UID użytkownika, bez dodatkowych capabilities, bez privileged, host PID, gniazda Docker i montowań spoza LAB. Tylko kfd i zweryfikowany render Radeona. Dla NPU tylko właściwy accel, dla RTX selektywnie wskazana karta. Przy konflikcie runtime z kontenerem ocenić izolowany proces użytkownika z ograniczeniami systemd i dostępem wyłącznie do wymaganych ścieżek. Wspólne jądro, DDR5, moc, chłodzenie i możliwość resetu pozostają. Bez zmiany UMA, BIOS, sterowników, konfiguracji usług i projektów. Jedyny planowany wyjątek operacyjny to czasowe zatrzymanie uzgodnionych procesów po osobnej zgodzie.
 
@@ -239,6 +239,17 @@ Wymagane zero różnic, zgodność kontekstów 524288 i 98304, brak nieplanowany
 Dla wszystkich poniższych etapów wynik początkowy to **NOT_RUN**. Każdy wymaga wspólnego kontraktu, wcześniejszych wyników potrzebnych do danej próby i zgody na zakres. PASS wymaga dowodów oraz kontroli produkcji po zakończeniu. FAIL oznacza potwierdzony błąd lub naruszenie kryterium. UNKNOWN obejmuje niewystarczający dowód. Opcje niedostępne opisujemy osobno. Niepowodzenie ścieżki GPU nie przekreśla niezależnego P5.
 
 ### P1 — HIP EP i Qwen4
+
+**V1.9 — przygotowanie statyczne 19.12.2026.** Integralność PASS. Kompletność runtime FAIL. Uruchomienie na gfx1150 UNKNOWN, inferencja NOT_RUN.
+
+- Przed zapisem potwierdzono dostępne źródła Stage K, brak aktywnej kopii i brak montowań obejmujących LAB w sprawdzonych kontenerach. Katalog 0700. W LAB utworzono tylko runtimes, manifests i results. Przywracanie przez usunięcie własnych artefaktów po kontroli manifestu. Brak zmian globalnych.
+- HIP EP v0.5.6, commit 4d5f67a94c25bdf010c3ca789a07e6917de41140. ZIP zgodny z SHA256 wydania. Sprawdzono nazwy, typy i prawa. Rozpakowano bez bitów wykonywania 1714 plików o łącznym rozmiarze 2 260 243 441 B. Ponowny odczyt zgodny z manifestem. Dowody lokalne w manifests/hip-ep.json, manifests/SHA256SUMS, manifests/files.sha256 i results/elf.json.
+- KFD 110500. Potwierdzono 50 obiektów AMDGPU o identyfikatorze 0x43 (gfx1150) i rozpakowanie 50 plików metadanych hipBLASLt. Biblioteka własnych jąder gfx11 zawiera 92 obiekty gfx11-generic oraz 2 gfx1151 z symbolami Winograd. Nie zakładać dostępu do optymalizacji gfx1151. Instrukcja Linux wymienia gfx1151.
+- Analiza 36 plików ELF obejmuje model_benchmark, ORT 1.31.0, OGA, HIP EP i hipBLASLt. W paczce i standardowych bibliotekach systemu brakuje libamdhip64.so.7, libamd_comgr.so.3 oraz libxml2.so.2 dla lld i ld.lld. Sprawdzone wymagania wersji znalezionych bibliotek spełnione. Potrzebna glibc 2.43. Przy dalszych pracach izolować ścieżki producenta i pusty element ścieżki OGA. Bez zmian SONAME i bibliotek produkcji.
+- [Konfiguracja wydania](https://github.com/ROCm/hip-ep/blob/v0.5.6/cmake/deps.txt) wskazuje TheRock 10.1.0 dla Linuksa (HIP 7.16). Przed uruchomieniem porównać minimalny zestaw z ROCm 10.2.0 dla gfx1150, sprawdzić pełny łańcuch zależności oraz potrzebę użycia lld. Dodatkowych pakietów nie pobierano.
+- Kontrola po analizie potwierdziła te same PID ośmiu usług, 0 restartów, 34 zgodne skróty, RM IDLE, Stage K i UPS bez alarmów. Bez zmian usług, modelu i testów GPU. Dalszy zakres wymaga zgody.
+
+**Plan P1**
 
 1. Po zgodzie na P1 przygotować manifest, sprawdzić prywatność katalogu, Stage K, dostępne miejsce i lokalne zatrzymanie bez GPU. Pobrać tylko oficjalne, zaakceptowane artefakty do LAB. Sprawdzić SHA256 ZIP oraz strukturę, prawa i ścieżki archiwum przed rozpakowaniem.
 2. Przed wagami sprawdzić obecność model_benchmark, ORT, OGA, hipBLASLt, danych Tensile gfx1150, obiektów GPU, HIP i COMGR. Odczytać ELF, zależności i symbole. Ustalić zgodny runtime. Zakaz wymuszania innego celu GFX, podmiany SONAME i ładowania z produkcji. Brak zgodności kończy próbę z diagnostyką.
