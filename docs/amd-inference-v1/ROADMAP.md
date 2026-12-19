@@ -1,10 +1,10 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.4 · 19.12.2026 · P0.1 próba 1 FAIL, poprawki sprawdzone w symulacji · próba 2 i P1–P9 NOT_RUN**
+**ROADMAP V1.5 · 19.12.2026 · P0.1 próba 2 LAB osiągnięty, automatyczny powrót FAIL · P1–P9 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
-**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Brak zgody na powtórzenie, restart hosta i P1. Obecny tryb to PRODUKCJA.
+**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu wymagane jest dokończenie restore i ponowna weryfikacja. Brak zgody na kolejną próbę, restart hosta i P1.
 
 ## P0 — audyt i izolacja
 
@@ -70,6 +70,31 @@ Nie znaleziono aktywacji badanych silników przez odpowiadające im gniazda syst
 7. **Powrót.** Zakończyć procesy i kontenery LAB, potwierdzić zwolnienie pamięci, urządzeń i portów. Przy prawidłowym UPS i bez awarii sprzętu przywrócić tylko wcześniej aktywne jednostki zatrzymane przez operatora LAB. Najpierw oba routery i RADIO, następnie Gateway. Sprawdzić health, status, brak blokady i recovery, właściwe modele oraz limity. Dopiero potem przywrócić Bridge i klientów, z WebUI po dostępności jego zależności. Sprawdzić skutki wznowienia Hermes i stan timerów. Nie wymuszać generacji testowej bez zgody.
 8. **Pierwsza próba i odbiór.** Osobno zatwierdzona próba PRODUKCJA → LAB → PRODUKCJA bez obciążenia i bez pobierania modeli. Zmierzyć rzeczywisty czas przerwy, stan uchwytów, pamięć, stan usług i logi zamknięcia. PASS wymaga czystego przejścia w obie strony i zgodności z bazą. FAIL przy nieplanowanym starcie, timeoutach, błędzie zwolnienia, zmianie konfiguracji lub utracie dostępności po powrocie. Przy częściowym przejściu odtworzyć bezpieczny stan według zapisanej listy. Gdy stan urządzenia jest niepewny, zachować dowody i nie uruchamiać obciążenia ani resetu. Zero automatycznych prób naprawy. Wynik pierwszego podejścia poniżej.
 
+### V1.5 — próba 2 z 19.12.2026
+
+**Przejście do LAB potwierdzone. Automatyczny powrót FAIL.** Dziennik operatora, zapis stanu oraz dzienniki systemd obu menedżerów potwierdzają zatrzymanie ośmiu usług, w tym właściwie rozpoznane zakończenie OpenCode kodem 143. Od pierwszej próbki do próbki LAB upłynęło 10,775 s. Nie uruchomiono inferencji. KFD przeszedł z jednego klienta do zera, a NPU było uśpione w LAB.
+
+Dostępny RAM wzrósł z 24,400 do 25,777 GiB (+1 410,41 MiB). Na Radeonie zwolniło się 52 KiB, na RTX 2 MiB. To pomiary całego hosta przy braku rezydentnych modeli. Zmiany między kolejnymi próbkami nie są pomiarem prywatnej pamięci procesu. Przyrost dodatni oznacza wzrost dostępnej pamięci lub spadek zajętości VRAM.
+
+| Krok | Δ RAM MiB | Δ Radeon KiB | Δ RTX MiB |
+|---|---:|---:|---:|
+| Stop WebUI | +621,67 | 0 | 0 |
+| Stop Hermes | +293,17 | 0 | 0 |
+| Stop OpenCode | +40,30 | 0 | 0 |
+| Stop Bridge | +50,25 | 0 | 0 |
+| Stop Gateway | +124,55 | 0 | 0 |
+| Stop RADIO | −5,11 | 0 | 0 |
+| Stop Radeon | +160,73 | +8 | 0 |
+| Stop RTX | +129,21 | +44 | +2 |
+| Odczyt LAB | −4,36 | 0 | 0 |
+| Start RTX | −40,61 | 0 | 0 |
+| Start Radeon | −170,08 | 0 | −2 |
+| Start RADIO | −29,34 | −12 | 0 |
+
+Pierwsze 13 próbek było zgodne w obu zapisach. Automatycznie przywrócono 3 z 8 jednostek. Po starcie RADIO odnotowano NPU resuming. Kolejna kontrola urządzeń poprzedzała start Gateway. Skrypt wymaga natychmiastowego suspended. Możliwa kolizja z przejściowym stanem zasilania lub inicjalizacją GPU, dokładna przyczyna UNKNOWN bez ostatniego komunikatu z terminala. Sam stan resuming nie dowodzi obliczeń na NPU. W późniejszym odczycie NPU było uśpione. Kontrole 34 plików, zasilania, Stage K i dziennika błędów sprzętowych nie wykazały odchyleń.
+
+Przed kolejnym eksperymentem ustalić dokładny powód STOP i zapisywać nazwę oraz wynik niezaliczonej kontroli. Nie pomijać kontroli właścicieli akceleratorów ani nie rozpoczynać kolejnej próby przed odbiorem produkcji.
+
 ### V1.4 — przygotowanie drugiej próby
 
 Zaktualizowano [skrypt operatora](../../tools/amd-inference-v1/switch.py), [symulacje](../../tools/amd-inference-v1/test_switch.py) i instrukcję powrotu w prywatnym katalogu operatora. Zachowano poprzednie pliki jako archive-v12/*.bak oraz nienaruszone dowody pierwszej próby. Bez zmian jednostek i konfiguracji produkcyjnej.
@@ -80,7 +105,7 @@ Zaktualizowano [skrypt operatora](../../tools/amd-inference-v1/switch.py), [symu
 4. Po każdym poleceniu zapisujemy pomiar z czasem. Osobne próbki obejmują produkcję przed próbą, LAB i stan po powrocie. Wynik przywrócenia oraz kompletność pomiarów oceniamy oddzielnie.
 5. Wynik symulacji 31/31 w środowisku roboczym i na hoście. Sprawdzono m.in. kod 143 w stanie failed, inny PID, niezgodną instancję, brak potwierdzenia, niezwolnioną grupę/port, błąd podczas przywracania klienta i utratę próbki. Kontrola odczytowa check przeszła na hoście i objęła 34 pliki. Kontrola wszystkich uchwytów z sudo i rzeczywista próba pozostają NOT_RUN.
 
-**Następny krok po zatwierdzeniu okna.** Wykonać pojedynczą próbę bez modeli zgodnie z poniższą instrukcją, z dodatkowym zapasem 30 min przed Stage K. Na koniec zweryfikować 8 jednostek przy aktualnym stanie wyjściowym, 7 nasłuchów, zgodność 34 plików, dziennik zamknięcia, nowe błędy sprzętu, zdrowie obu GPU w RM i działanie WebUI. Przy pełnym przebiegu dla 8 aktywnych jednostek oczekiwanych jest 20 próbek, w tym 16 po poleceniach. Jakikolwiek problem wstrzymuje dalsze próby do przeglądu, bez automatycznych ponowień.
+**Plan próby drugiej (historia V1.4).** Wykonać pojedynczą próbę bez modeli zgodnie z poniższą instrukcją, z dodatkowym zapasem 30 min przed Stage K. Na koniec zweryfikować 8 jednostek przy aktualnym stanie wyjściowym, 7 nasłuchów, zgodność 34 plików, dziennik zamknięcia, nowe błędy sprzętu, zdrowie obu GPU w RM i działanie WebUI. Przy pełnym przebiegu dla 8 aktywnych jednostek oczekiwanych jest 20 próbek, w tym 16 po poleceniach. Jakikolwiek problem wstrzymuje dalsze próby do przeglądu, bez automatycznych ponowień.
 
 ### V1.3 — próba 1 z 19.12.2026 (historia)
 
@@ -98,7 +123,7 @@ Zaktualizowano [skrypt operatora](../../tools/amd-inference-v1/switch.py), [symu
 
 ### P0.1 — obsługa lokalna i trzy poziomy przywracania
 
-Wersja V1.4 bez obciążenia. Druga próba wymaga osobnej zgody na przerwę. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
+Wersja V1.4 bez obciążenia. Próba druga zakończona z niepełnym powrotem. Nie uruchamiać trial. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
 
 **Teraz dozwolona jest kontrola odczytowa.** Wykonać jako operator z aktywnym menedżerem systemd użytkownika.
 
