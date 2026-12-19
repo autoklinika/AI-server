@@ -13,6 +13,8 @@ spec.loader.exec_module(s)
 
 
 real_change = s.change
+real_devices = s.devices
+real_probe = s.service_probe
 real_free = s.oc_free
 real_identity = s.oc_identity
 
@@ -32,13 +34,13 @@ class SwitchTest(unittest.TestCase):
                            unit=self.unit, change=Mock(side_effect=self.change), power=Mock(),
                            ports=Mock(side_effect=lambda connected=False: set() if connected else
                                {s.SERVICE_PORT[n] for n in self.live if n in s.SERVICE_PORT}), workers=Mock(), gpu_errors=Mock(),
-                           devices=Mock(), stage=Mock(return_value=self.b["limit"]), log=Mock(),
+                           devices=Mock(return_value=[]), service_probe=Mock(return_value=""), stage=Mock(return_value=self.b["limit"]), log=Mock(),
                            digest=Mock(return_value={}), shutdown_ok=Mock(), rm=Mock(),
                            get=Mock(return_value={"active_count": 0, "queued_count": 0,
                                     "admission_blocked": False, "resource_leases": {"lease_count": 0},
                                     "resource_manager": {"state": "IDLE"}}),
                            oc_identity=Mock(return_value=dict(pid=25, group="/test", invocation=s.OC, restarts="0")),
-                           oc_free=Mock(return_value=True), observe=Mock(return_value=dict(ram_available_kib=100, radeon_used_bytes=10, rtx_used_mib=4)), seconds=Mock(return_value=0), restored_web=Mock())
+                           oc_free=Mock(return_value=True), observe=Mock(return_value=dict(ram_available_kib=100, radeon_used_bytes=10, rtx_used_mib=4)), seconds=Mock(return_value=90), restored_web=Mock())
         p.start()
         self.addCleanup(p.stop)
 
@@ -223,6 +225,161 @@ class SwitchTest(unittest.TestCase):
         s.trial(self.b)
         self.assertEqual(self.live, set(s.ORDER))
         self.assertFalse(self.receipt()["telemetry_complete"])
+
+    def simulate_devices(self, states, queues=None, owners="OK 1", cuda=""):
+        s.devices.side_effect = real_devices
+        def read(*args, **kw):
+            if args[0] == "sudo":
+                return owners
+            if args[0] == "nvidia-smi":
+                return cuda
+            raise AssertionError(args[0])
+        s.cmd.side_effect = read
+        for key, value in (("npu_state", Mock(side_effect=states)),
+                           ("kfd_queues", Mock(return_value=queues or {}))):
+            p = patch.object(s, key, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_trial2_timing(self):
+        def probe(name):
+            if name == s.ROUTERS[0] and not getattr(self, "delayed", False):
+                self.delayed = True
+                self.assertNotIn(s.GW, self.live)
+                self.assertNotIn(s.BACK[0], self.live)
+                return "ConnectionRefusedError"
+            return ""
+        s.service_probe.side_effect = probe
+        def device(settling=False):
+            if settling and self.events[-1] == ("start", s.BACK[0]) and not getattr(self, "woke", False):
+                self.assertNotIn(s.GW, self.live)
+                self.woke = True
+                return ["NPU resuming"]
+            return []
+        s.devices.side_effect = device
+        with patch.object(s.time,"sleep") as pause:
+            s.trial(self.b)
+        self.assertEqual(pause.call_count, 2)
+        self.assertTrue(self.receipt()["production_verified"])
+        self.assertEqual(len(self.events), 16)
+
+    def test_npu_waking_then_idle(self):
+        self.simulate_devices(["resuming", "active", "suspending", "suspended"])
+        with patch.object(s.time,"sleep") as pause:
+            s.wait_backend(self.b, s.BACK[0])
+        self.assertEqual(pause.call_count, 3)
+        self.assertEqual(s.TRACE["devices"]["npu"], "suspended")
+
+    def test_npu_entry_stays_strict(self):
+        self.simulate_devices(["resuming"])
+        with self.assertRaisesRegex(s.GuardError,"NPU resuming"):
+            s.devices()
+
+    def test_kfd_initializing(self):
+        self.simulate_devices(["suspended"]*2)
+        s.kfd_queues.side_effect = [{1:2},{1:0}]
+        with patch.object(s.time,"sleep") as pause:
+            s.wait_backend(self.b,s.ROUTERS[0])
+        pause.assert_called_once()
+
+    def test_foreign_queue_is_fatal(self):
+        self.simulate_devices(["suspended"], queues={20:1})
+        with self.assertRaisesRegex(s.GuardError, "Obcy klient KFD"):
+            s.wait_backend(self.b, s.ROUTERS[0])
+
+    def test_foreign_device_is_fatal(self):
+        self.simulate_devices(["resuming"], owners="OK 1 77")
+        with self.assertRaisesRegex(s.GuardError,"Obcy właściciel"):
+            s.wait_backend(self.b, s.ROUTERS[0])
+        self.assertEqual(s.TRACE["devices"]["owners"],[1,77])
+
+    def test_cuda_active_is_fatal(self):
+        self.simulate_devices(["suspended"],cuda="411")
+        with self.assertRaisesRegex(s.GuardError,"CUDA"):
+            s.wait_backend(self.b, s.ROUTERS[1])
+
+    def test_npu_unknown_is_fatal(self):
+        self.simulate_devices(["error"])
+        with self.assertRaisesRegex(s.GuardError,"Nieznany stan NPU"):
+            s.wait_backend(self.b,s.BACK[0])
+
+    def test_power_fails_while_waiting(self):
+        s.devices.return_value = ["NPU active"]
+        s.power.side_effect = [None, s.GuardError("Blokada UPS")]
+        with patch.object(s.time,"sleep"), self.assertRaisesRegex(s.GuardError,"UPS"):
+            s.wait_backend(self.b,s.BACK[0])
+        self.assertEqual(s.devices.call_count,1)
+
+    def test_router_identity_change(self):
+        name=s.ROUTERS[0]
+        d=self.unit(name)
+        s.unit=Mock(side_effect=[d,dict(d,InvocationID="inna")])
+        with self.assertRaisesRegex(s.GuardError,"Zmiana procesu"):
+            s.wait_backend(self.b,name)
+
+    def test_router_status(self):
+        s.get.return_value={"status":"ok"}
+        self.assertEqual(real_probe(s.ROUTERS[0]),"")
+        s.get.assert_called_once_with(11437,"/health")
+        s.get.side_effect=ConnectionRefusedError()
+        self.assertEqual(real_probe(s.ROUTERS[1]),"ConnectionRefusedError")
+        s.get.side_effect=None
+        s.get.return_value={"status":"error"}
+        with self.assertRaises(s.GuardError):
+            real_probe(s.ROUTERS[1])
+
+    def test_radio_socket(self):
+        s.cmd.side_effect=["", "u_str LISTEN 0 5 /run/ai-platform-radio/executor.sock 10 * 0"]
+        self.assertTrue(real_probe(s.BACK[0]))
+        self.assertFalse(real_probe(s.BACK[0]))
+
+    def test_resume_settles_before_gateway(self):
+        self.b["pending"]=list(s.ORDER)
+        self.b["stopped"]=list(s.ORDER)
+        self.b["ack"]=list(s.ORDER)
+        self.b["oc"]=dict(invocation=s.OC)
+        self.live=set(s.BACK)
+        s.devices.side_effect=[["NPU resuming"]]+[[]]*8
+        with patch.object(s.time,"sleep") as pause:
+            s.restore(self.b)
+        self.assertEqual(self.events[0],("start",s.GW))
+        pause.assert_called_once()
+
+    def test_durable_timeout_diagnostic(self):
+        def device(settling=False):
+            if settling and self.events[-1] == ("start",s.BACK[0]):
+                s.TRACE["devices"]={"npu":"resuming","kfd":{1:0}}
+                return ["NPU resuming"]
+            return []
+        s.devices.side_effect=device
+        with patch.object(s,"WRITE_DIAG",True), patch.object(s.time,"sleep"), \
+                patch.object(s.time,"monotonic",side_effect=[0,0,1,1,2,2,93]):
+            with self.assertRaisesRegex(s.GuardError,"Timeout gotowości"):
+                s.trial(self.b)
+        row=json.loads((s.ROOT/"stop.jsonl").read_text())
+        self.assertEqual(row["devices"]["npu"],"resuming")
+        self.assertEqual(row["unit"],s.BACK[0])
+        self.assertEqual(row["last_sample"],"start/"+s.BACK[0])
+        self.assertTrue(row["path"])
+        self.assertTrue(s.STATE.exists())
+        self.assertNotIn(("start",s.GW),self.events)
+
+    def test_dual_failure_records_and_redaction(self):
+        s.rm.side_effect=ValueError("NIE_LOGOWAC")
+        s.shutdown_ok.side_effect=s.GuardError("Blokada powrotu")
+        with patch.object(s,"WRITE_DIAG",True), self.assertRaises(s.GuardError):
+            s.trial(self.b)
+        raw=(s.ROOT/"stop.jsonl").read_text()
+        self.assertNotIn("NIE_LOGOWAC",raw)
+        self.assertEqual([json.loads(r)["phase"] for r in raw.splitlines()],["stop","powrót"])
+
+    def test_diagnostics_write_failure(self):
+        (s.ROOT/"stop.jsonl").mkdir()
+        self.failure=("stop",s.GW)
+        with patch.object(s,"WRITE_DIAG",True), patch("sys.stderr"), self.assertRaises(RuntimeError):
+            s.trial(self.b)
+        self.assertEqual(self.live,set(s.ORDER))
+
 
     def test_roundtrip(self):
         s.trial(self.b)

@@ -36,13 +36,61 @@ ENV = dict(PATH="/usr/bin:/bin", LC_ALL="C", HOME=str(Path.home()),
 # Do tego operator dodaje czas na kontrolę i interwencję przed Stage K.
 
 
+# Kontekst pojedynczego, sekwencyjnego wywołania. Bez treści żądań i stderr.
+TRACE = {}
+WRITE_DIAG = False
+
+
+class GuardError(RuntimeError):
+    pass
+
+
+def mark(phase, name=None):
+    TRACE.clear()
+    TRACE.update(phase=phase, unit=name)
+
+
+def report_stop(exc, b=None):
+    if getattr(exc, "_reported", False):
+        return
+    frame = exc.__traceback__
+    chain = []
+    while frame:
+        if frame.tb_frame.f_code.co_filename == __file__:
+            chain.append(f"{frame.tb_frame.f_code.co_name}@{frame.tb_lineno}")
+        frame = frame.tb_next
+    row = dict(TRACE, event="STOP", time_ns=time.time_ns(), monotonic_ns=time.monotonic_ns(),
+               code=type(exc).__name__, path=chain,
+               reason=str(exc) if isinstance(exc, GuardError) else type(exc).__name__,
+               errno=getattr(exc, "errno", None), rc=getattr(exc, "returncode", None))
+    if b is not None:
+        row.update(trial=b.get("since"), stopped=list(b.get("stopped", [])),
+                   last_sample=(b.get("samples") or [{}])[-1].get("step"))
+    try:
+        if WRITE_DIAG:
+            with (ROOT / "stop.jsonl").open("a") as out:
+                out.write(json.dumps(row, ensure_ascii=False) + "\n")
+                out.flush()
+                os.fsync(out.fileno())
+        exc._reported = True
+    except Exception:
+        # Awaria zapisu nie może zablokować powrotu.
+        try:
+            print("Nie udało się utrwalić diagnostyki STOP", file=sys.stderr)
+        except OSError:
+            pass
+
+
 def check(ok, why):
     if not ok:
-        raise RuntimeError(why)
+        raise GuardError(why)
 
 
 def cmd(*args, timeout=15):
+    TRACE["probe"] = args[0]
+    TRACE.pop("probe_rc", None)
     p = subprocess.run(args, capture_output=True, timeout=timeout, env=ENV, text=True)
+    TRACE["probe_rc"] = p.returncode
     check(p.returncode == 0, f"Błąd {args[0]} (kod {p.returncode})")
     return p.stdout.strip()
 
@@ -53,9 +101,13 @@ def unit(name, user=False, suffix=".service"):
               "NRestarts,UnitFileState,FragmentPath,DropInPaths,Requires,After,"
               "NextElapseUSecRealtime,TimeoutStartUSec,TimeoutStopUSec")
     args = ["systemctl"] + (["--user"] if user or name in USER else [])
+    TRACE["queried_unit"] = name + suffix
     data = cmd(*args, "show", name + suffix, "--property=" + fields)
     d = dict(line.split("=", 1) for line in data.splitlines() if "=" in line)
     check(d.get("LoadState") == "loaded" and not d.get("Job"), "Jednostka zajęta lub brak " + name)
+    if name == TRACE.get("unit"):
+        TRACE["service"] = {k: d.get(k) for k in ("ActiveState","SubState","Result","MainPID",
+                                                    "ExecMainCode","ExecMainStatus","NRestarts")}
     return d
 
 
@@ -69,10 +121,12 @@ def off(d):
 
 
 def get(port, endpoint):
+    TRACE["http"] = dict(port=port, endpoint=endpoint)
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=4)
     try:
         c.request("GET", endpoint)
         r = c.getresponse()
+        TRACE["http"]["status"] = r.status
         check(r.status == 200, "HTTP " + str(r.status))
         return json.loads(r.read())
     finally:
@@ -84,6 +138,9 @@ def rm(empty=True):
     check(h["status"] == h["llama_cpp"] == "ok" and not h["maintenance"]
           and not h["gpu_residency"]["recovery_required"], "Gateway lub recovery")
     d = get(11435, "/status")
+    TRACE["rm"] = dict(state=d["resource_manager"]["state"], active=d["active_count"],
+                       queued=d["queued_count"], leases=d["resource_leases"]["lease_count"],
+                       blocked=d["admission_blocked"])
     r = d["gpu_residency"]["resources"]
     check(set(r) == {"radeon", "rtx"} and not d["admission_blocked"], "Zasoby RM")
     if empty:
@@ -105,8 +162,11 @@ def power():
         check(active(d) or (name == "ai-egpu-gen3-ha" and d["ActiveState"] == "active"
                            and d["SubState"] == "exited" and d["Result"] == "success"), name)
     flags = json.loads(cmd("python3", "-IB", UPS, "--probe"))["flags"]
+    blocked = os.path.lexists("/run/ai-ups-rm/power_failure")
+    TRACE["ups"] = dict(online="OL" in flags, battery="OB" in flags, low="LB" in flags,
+                        shutdown="FSD" in flags, blocked=blocked)
     check("OL" in flags and not {"OB", "LB", "FSD"}.intersection(flags)
-          and not os.path.lexists("/run/ai-ups-rm/power_failure"), "Blokada UPS")
+          and not blocked, "Blokada UPS")
 
 
 def stage():
@@ -239,9 +299,12 @@ def stopped_ok(b, n, d):
 
 def gpu_errors(since):
     log = cmd("journalctl", "--no-pager", "-k", "-b", "--since", "@" + str(since))
-    check(not re.search(r"amdgpu.*(fault|reset|timeout|hang)|MES.*(failed|timeout)|NVRM: Xid|"
-                        r"amdxdna.*(error|timeout|reset)|out of memory: killed", log, re.I),
-          "Błąd sprzętowy lub OOM, wymagana diagnostyka")
+    TRACE["kernel_since"] = since
+    fault = re.search(r"amdgpu.*(fault|reset|timeout|hang)|MES.*(failed|timeout)|NVRM: Xid|"
+                        r"amdxdna.*(error|timeout|reset)|out of memory: killed", log, re.I)
+    if fault:
+        TRACE["kernel_category"] = fault[0].split()[0][:16]
+        raise GuardError("Błąd sprzętowy lub OOM, wymagana diagnostyka")
 
 
 # Stała sonda lokalna. Zwraca tylko PID właścicieli uchwytów urządzeń.
@@ -266,22 +329,93 @@ print('OK',*sorted(owners))
 """
 
 
-def devices():
+def kfd_queues():
+    return {int(p.name): len(list((p / "queues").iterdir()))
+            for p in Path("/sys/class/kfd/kfd/proc").iterdir()}
+
+
+def npu_state():
+    return Path("/sys/class/accel/accel0/device/power/runtime_status").read_text().strip()
+
+
+def devices(settling=False):
+    snapshot = TRACE["devices"] = dict(time_ns=time.time_ns())
     known = set()
+    routers = set()
     for n in (*ROUTERS, "nvidia-persistenced"):
         d = unit(n)
         if active(d):
-            known.add(int(d["MainPID"]))
-    check(not cmd("nvidia-smi", "--query-compute-apps=pid", "--format=csv,noheader"),
-          "Aktywne obliczenia CUDA")
+            pid = int(d["MainPID"])
+            known.add(pid)
+            if n in ROUTERS:
+                routers.add(pid)
+    snapshot["allowed"] = sorted(known)
+    snapshot["cuda"] = list(map(int, cmd("nvidia-smi", "--query-compute-apps=pid",
+                                         "--format=csv,noheader").split()))
+    check(not snapshot["cuda"], "Aktywne obliczenia CUDA")
     raw = cmd("sudo", "-n", "/usr/bin/python3", "-I", "-S", "-B", "-c", FD_PROBE).split()
     check(raw and raw[0] == "OK", "Brak inwentaryzacji urządzeń")
-    foreign = set(map(int, raw[1:])) - known
-    check(not foreign, "Obcy właściciel urządzenia, PID " + str(sorted(foreign)))
-    for p in Path("/sys/class/kfd/kfd/proc").iterdir():
-        check(int(p.name) in known and not list((p / "queues").iterdir()), "Kolejka KFD")
-    check(Path("/sys/class/accel/accel0/device/power/runtime_status").read_text().strip()
-          == "suspended", "NPU nie jest uśpione")
+    owners = set(map(int, raw[1:]))
+    snapshot["owners"] = sorted(owners)
+    check(owners <= known, "Obcy właściciel urządzenia, PID " + str(sorted(owners - known)))
+    queues = snapshot["kfd"] = kfd_queues()
+    check(set(queues) <= routers, "Obcy klient KFD")
+    state = snapshot["npu"] = npu_state()
+    check(state in ("active", "suspending", "resuming", "suspended"), "Nieznany stan NPU")
+    busy = []
+    if any(queues.values()):
+        busy.append("Kolejka KFD routera")
+    if state != "suspended":
+        busy.append("NPU " + state)
+    if not settling:
+        check(not busy, ", ".join(busy))
+    return busy
+
+
+def service_probe(name):
+    if name == "ai-platform-radio":
+        return "" if any("/run/ai-platform-radio/executor.sock" in row.split()
+                         for row in cmd("ss", "-Hxl").splitlines()) else "Brak gniazda RADIO"
+    try:
+        status = get(SERVICE_PORT[name], "/health")
+    except (ConnectionRefusedError, ConnectionResetError, TimeoutError, http.client.RemoteDisconnected) as exc:
+        return type(exc).__name__
+    except GuardError:
+        if TRACE.get("http", {}).get("status") == 503:
+            return "HTTP 503"
+        raise
+    check(isinstance(status, dict) and status.get("status") in ("ok", "loading"),
+          "Niepoprawna odpowiedź health " + name)
+    return "" if status["status"] == "ok" else "Ładowanie routera"
+
+
+def wait_backend(b, name):
+    """Po starcie czekamy tylko na gotowość. Nie ponawiamy startu usług."""
+    mark("gotowość", name)
+    first = unit(name)
+    check(active(first), "Usługa nieaktywna " + name)
+    start = time.monotonic()
+    limit = seconds(first["TimeoutStartUSec"])
+    check(limit > 0, "Brak limitu startu " + name)
+    last = None
+    while True:
+        power()
+        gpu_errors(b["since"])
+        current = unit(name)
+        check(active(current) and current["InvocationID"] == first["InvocationID"]
+              and current["MainPID"] == first["MainPID"], "Zmiana procesu " + name)
+        reason = service_probe(name)
+        busy = devices(settling=True)
+        reasons = ([reason] if reason else []) + busy
+        elapsed = time.monotonic() - start
+        TRACE["wait"] = dict(elapsed_ms=round(elapsed * 1000), limit_s=limit, reasons=reasons)
+        if last != reasons:
+            log("Gotowość " + name + " " + json.dumps(TRACE["wait"], ensure_ascii=False))
+            last = reasons
+        check(elapsed < limit, "Timeout gotowości " + name + " " + ", ".join(reasons))
+        if not reasons:
+            return
+        time.sleep(min(1, limit - elapsed))
 
 
 def seconds(s):
@@ -304,8 +438,11 @@ def inspect():
         oc_identity(d[OC])
     required = {n + ".service" for n in BACK}
     check(all(required <= set(d[GW][k].split()) for k in ("Requires", "After")), "Zależności Gateway")
+    for n in BACK:
+        check(not service_probe(n), "Brak gotowości " + n)
     names = [n for n in ORDER if active(d[n])]
     window = sum(seconds(d[n][k]) for n in names for k in ("TimeoutStartUSec", "TimeoutStopUSec"))
+    window += sum(seconds(d[n]["TimeoutStartUSec"]) for n in BACK)
     before = {n: [d[n]["InvocationID"], d[n]["UnitFileState"]] for n in names}
     baseline = dict(boot=BOOT.read_text().strip(), since=int(time.time()), before=before,
                     hashes=digest(), pending=[], stopped=[], limit=deadline, budget=window)
@@ -358,7 +495,7 @@ def quiet():
         if not ports(True):
             return
         time.sleep(1)
-    raise RuntimeError("Pozostały aktywne połączenia")
+    raise GuardError("Pozostały aktywne połączenia")
 
 
 def validate(b):
@@ -392,6 +529,9 @@ def stop_one(b, n):
         b.setdefault("ack", []).append(n)
         save(b)
         confirm_stop(b, n, unit(n))
+    except Exception as exc:
+        report_stop(exc, b)
+        raise
     finally:
         sample(b, "stop/" + n)
 
@@ -429,6 +569,7 @@ def shutdown_ok(b):
 
 
 def enter(b):
+    mark("wejście")
     validate(b)
     quiet()
     gate(b)
@@ -437,6 +578,7 @@ def enter(b):
     for n in ORDER:
         if n not in b["before"]:
             continue
+        mark("stop", n)
         if n in FRONT or n == GW:
             rm()
         gate(b)
@@ -450,8 +592,10 @@ def enter(b):
         stop_one(b, n)
         if n == GW:
             shutdown_ok(b)
+    mark("LAB")
     gate(b)
-    check(not ports(), "Pozostał nasłuch produkcji")
+    TRACE["listening"] = sorted(ports())
+    check(not TRACE["listening"], "Pozostał nasłuch produkcji")
     validate(b)
     log("LAB bez obciążenia")
     sample(b, "LAB")
@@ -476,6 +620,15 @@ def restored_web():
 
 
 def restore(b):
+    mark("powrót")
+    try:
+        restore_steps(b)
+    except Exception as exc:
+        report_stop(exc, b)
+        raise
+
+
+def restore_steps(b):
     validate(b)
     shutdown_ok(b)
     unresolved = set()
@@ -492,8 +645,13 @@ def restore(b):
                 unresolved.add(n)
                 log("OpenCode wymaga ręcznej kontroli. Powrót pozostałych klientów.")
             else:
-                raise RuntimeError("Niepotwierdzone zatrzymanie, sprawdź ręcznie " + n)
+                raise GuardError("Niepotwierdzone zatrzymanie, sprawdź ręcznie " + n)
     if b["stopped"]:
+        # Wznowienie może zastać router w trakcie rozruchu.
+        for n in reversed(BACK):
+            if n in b["stopped"] and active(unit(n)):
+                wait_backend(b, n)
+        mark("kontrola przed powrotem")
         safety(b)
         listening = ports()
         for n in b["stopped"]:
@@ -501,8 +659,9 @@ def restore(b):
                 if n in USER:
                     unresolved.add(n)
                 else:
-                    raise RuntimeError("Port nadal zajęty " + n)
+                    raise GuardError("Port nadal zajęty " + n)
     for n in reversed(ORDER):
+        mark("start", n)
         if n in unresolved:
             continue
         if n not in b["before"]:
@@ -526,7 +685,8 @@ def restore(b):
             check(SERVICE_PORT.get(n) not in ports(), "Port zajęty " + n)
             try:
                 change(n, "start")
-            except Exception:
+            except Exception as exc:
+                report_stop(exc, b)
                 if n not in USER:
                     raise
                 unresolved.add(n)
@@ -534,10 +694,13 @@ def restore(b):
                 continue
             finally:
                 sample(b, "start/" + n)
+            if n in BACK:
+                wait_backend(b, n)
         if n == GW:
             ready(lambda: rm(False), seconds(d["TimeoutStartUSec"]))
         if n == "open-webui":
             ready(restored_web, seconds(d["TimeoutStartUSec"]))
+    mark("odbiór produkcji")
     sample(b, "PRODUKCJA/kontrola")
     check(not unresolved, "Wymagana kontrola " + ", ".join(sorted(unresolved)))
     validate(b)
@@ -572,11 +735,15 @@ def trial(b):
         enter(b)
         b["lab_completed"] = True
         save(b)
+    except Exception as exc:
+        report_stop(exc, b)
+        raise
     finally:
         restore(json.loads(STATE.read_text()))
 
 
 def main():
+    global WRITE_DIAG
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["check", "trial", "restore"], default="check", nargs="?")
     parser.add_argument("--reserve-min", type=int, help="Dodatkowy zapas na powrót przed Stage K")
@@ -586,6 +753,8 @@ def main():
     check(ROOT.owner() == Path.home().owner() and ROOT.stat().st_mode & 0o077 == 0,
           "Prywatny katalog operatora 0700")
     os.umask(0o077)
+    mark(args.mode)
+    WRITE_DIAG = args.mode != "check"
     lock = os.open(ROOT, os.O_DIRECTORY)
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     if args.mode == "check":
@@ -624,6 +793,7 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        print("STOP", type(exc).__name__, str(exc) if isinstance(exc, RuntimeError) else "",
+        report_stop(exc)
+        print("STOP", type(exc).__name__, str(exc) if isinstance(exc, GuardError) else "",
               "Sprawdź pending.json i instrukcję powrotu.", file=sys.stderr)
         sys.exit(1)

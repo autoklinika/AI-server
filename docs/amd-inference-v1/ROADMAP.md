@@ -1,10 +1,10 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.6 · 19.12.2026 · P0.1 próba 2 automatyczny powrót FAIL, wznowienie restore PASS · PRODUKCJA aktywna · P1–P9 NOT_RUN**
+**ROADMAP V1.7 · 19.12.2026 · P0.1 poprawki po próbie 2 sprawdzone w symulacji · próba 3 i P1–P9 NOT_RUN · PRODUKCJA aktywna**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
-**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Brak zgody na kolejną próbę, restart hosta i P1.
+**Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki oraz przygotowanie próby 3. Bez zgody na kolejną przerwę, restart hosta i P1.
 
 ## P0 — audyt i izolacja
 
@@ -70,6 +70,17 @@ Nie znaleziono aktywacji badanych silników przez odpowiadające im gniazda syst
 7. **Powrót.** Zakończyć procesy i kontenery LAB, potwierdzić zwolnienie pamięci, urządzeń i portów. Przy prawidłowym UPS i bez awarii sprzętu przywrócić tylko wcześniej aktywne jednostki zatrzymane przez operatora LAB. Najpierw oba routery i RADIO, następnie Gateway. Sprawdzić health, status, brak blokady i recovery, właściwe modele oraz limity. Dopiero potem przywrócić Bridge i klientów, z WebUI po dostępności jego zależności. Sprawdzić skutki wznowienia Hermes i stan timerów. Nie wymuszać generacji testowej bez zgody.
 8. **Pierwsza próba i odbiór.** Osobno zatwierdzona próba PRODUKCJA → LAB → PRODUKCJA bez obciążenia i bez pobierania modeli. Zmierzyć rzeczywisty czas przerwy, stan uchwytów, pamięć, stan usług i logi zamknięcia. PASS wymaga czystego przejścia w obie strony i zgodności z bazą. FAIL przy nieplanowanym starcie, timeoutach, błędzie zwolnienia, zmianie konfiguracji lub utracie dostępności po powrocie. Przy częściowym przejściu odtworzyć bezpieczny stan według zapisanej listy. Gdy stan urządzenia jest niepewny, zachować dowody i nie uruchamiać obciążenia ani resetu. Zero automatycznych prób naprawy. Wynik pierwszego podejścia poniżej.
 
+### V1.7 — przygotowanie próby 3
+
+Zaktualizowano [narzędzie](../../tools/amd-inference-v1/switch.py) i [testy](../../tools/amd-inference-v1/test_switch.py) w LAB. Kopia poprzedniej wersji jest w archive-v14. Dowody wcześniejszych prób zachowano. Nie zmieniano konfiguracji usług ani sterowników.
+
+- Po starcie każdego routera i RADIO oraz przy wznowieniu ich częściowego powrotu skrypt sprawdza gotowość zgodnie z instrukcją poniżej. Każda pętla kontroluje UPS, nowe błędy sprzętu, PID i identyfikator uruchomienia. Pomiędzy kontrolami oczekuje maksymalnie sekundę. Oczekiwanie obejmuje opóźnienie nasłuchu, ładowanie routera, kolejki znanych routerów KFD oraz przejście NPU do suspended. Właściciele spoza zatwierdzonego zestawu i obciążenie CUDA zatrzymują procedurę. Przed wejściem do LAB obowiązuje dotychczasowa ścisła kontrola.
+- Pojedynczy limit gotowości wynika z TimeoutStartUSec danej usługi, obecnie 90 s. Budżet planistyczny wzrósł z 1280 do 1550 s. Razem z zapasem 30 min wymaga to ponad 55 min 50 s do najbliższej kopii przy obecnym zestawie jednostek. Nie jest to prognoza czasu przerwy.
+- Wynik 47/47 symulacji w środowisku roboczym i na hoście. Odtworzono opóźnienie routera i przejście NPU, przekroczenie czasu, blokadę UPS, obce urządzenie, zmianę procesu, wznowienie oraz niezależny zapis dwóch błędów. Nadal nie ma dowodu jednoznacznie wskazującego przyczynę STOP w próbie 2.
+- Na hoście odczytano odpowiedź ok z obu lokalnych /health i stan nasłuchu RADIO. Kontrola check obejmująca 34 pliki zakończyła się prawidłowo. Pełna sonda właścicieli z sudo i przełączenie V1.7 pozostają NOT_RUN.
+
+**Odbiór próby 3 po osobnej zgodzie.** Jedno przejście bez obciążenia i bez pobierania modeli. Kontrola 20 próbek dla ośmiu aktywnych jednostek, obu przejść, braku dodatkowego wywołania restore i nowego STOP, potwierdzenia produkcji w receipt, braku pending.json, procesów, siedmiu nasłuchów, HTTP, RM, Stage K, UPS, 34 skrótów i błędów kernela. Przy błędzie najpierw ustalić stan usług i odtworzyć produkcję zgodnie z instrukcją. Bez automatycznego powtórzenia.
+
 ### V1.6 — weryfikacja przywrócenia po próbie 2
 
 Operator wznowił powrót przez restore. O 23:05:24 rozpoczęto uruchamianie Gateway, następnie Bridge, OpenCode, Hermesa i WebUI. O 23:05:35 skrypt potwierdził przywrócenie. Czas 442 s obejmuje przerwę między uruchomieniami. Oba serwery llama.cpp i RADIO zachowały procesy z pierwszej części powrotu.
@@ -131,7 +142,7 @@ Zaktualizowano [skrypt operatora](../../tools/amd-inference-v1/switch.py), [symu
 
 ### P0.1 — obsługa lokalna i trzy poziomy przywracania
 
-Wersja V1.4 bez obciążenia. Próba druga zakończona z niepełnym powrotem. Nie uruchamiać trial. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
+Wersja V1.7 bez obciążenia. Trzecia próba wymaga osobnej zgody na przerwę. Narzędzie i testy są w katalogu operatora ~/ai-lab-p01/ z prawami 0700. Plik host wiąże kopię z nazwą hosta. Nie uruchamiać całego programu jako root. Nie używać zadań w tle. Dostęp do konsoli fizycznej powinien pozostać możliwy przez cały czas. Narzędzie nie instaluje usług, nie zmienia autostartu i nie uruchamia modeli.
 
 **Teraz dozwolona jest kontrola odczytowa.** Wykonać jako operator z aktywnym menedżerem systemd użytkownika.
 
@@ -142,7 +153,11 @@ python3 -IB switch.py check
 
 **Dopiero po osobnej zgodzie na rzeczywistą przerwę.** W lokalnym terminalu tryb trial wymaga dodatniej liczby minut w parametrze --reserve-min. Ustalić tę wartość przed oknem na podstawie dostępnego czasu na interwencję i kontrolę. Narzędzie dodaje do niej sumę limitów startu i zatrzymania usług. To budżet planistyczny, bez gwarancji czasu powrotu. Dodatkowe potwierdzenie LAB P0.1 i lokalne sudo są wymagane. Operator potwierdza brak prac zewnętrznych, zgodę na przerwę Bridge oraz dostęp do konsoli. Próbę odłożyć przy aktywnej pracy AI, zadaniu Magazynu, Vision, terminali, klientów zewnętrznych, niepewnym stanie UPS lub bliskiej kopii. Nigdy nie zasilać skryptu hasłem z pliku ani z argumentu.
 
-**Kontrola V1.4.** Dla OpenCode wymagane są właściciel portu 14096 zgodny z PID usługi, właściwa grupa kontrolna i identyfikator uruchomienia. Warunkowa akceptacja kodu 143 dotyczy tylko zleconego przez tę próbę i potwierdzonego polecenia stop. Sprawdzić zapisy pending (zamiary), ack (potwierdzenia polecenia), stopped (zweryfikowane zatrzymania) i oc (tożsamość oraz czas). Skrypt nie zmienia SuccessExitStatus. Przy nieznanym stanie OpenCode podczas wyciszania klientów nie przechodzi do wyłączania backendu. Po sprawdzeniu warunków powrotu próbuje przywrócić niezależnych klientów. Gdy problem pozostaje, zachowuje pending.json do kontroli.
+**Kontrola V1.7.** Po uruchomieniu każdego routera skrypt oczekuje odpowiedzi ok z jego lokalnego /health. Dla RADIO potwierdza nasłuch gniazda executor.sock. Przed przejściem dalej sprawdza właścicieli urządzeń, brak pracy CUDA, puste kolejki KFD i stan suspended NPU. W fazie gotowości można poczekać na zakończenie inicjalizacji znanego routera i uśpienie NPU. Obcy właściciel, nieznany stan urządzenia, zmiana procesu, błąd GPU i blokada UPS przerywają przejście. Czas oczekiwania wynika z TimeoutStartUSec jednostki. Skrypt nie powtarza poleceń start. Przed próbą planuje także czas na te kontrole.
+
+**Diagnostyka.** Po STOP w trybie trial lub restore sprawdzić prywatny plik stop.jsonl i ostatnie wpisy events.log. Każdy zapis STOP zawiera czas, etap, jednostkę, kategorię wyjątku, miejsce w kodzie i bezpieczną przyczynę. Zależnie od punktu przerwania zawiera też próbkę stanu urządzeń, wynik sondy HTTP, liczniki RM, stan usługi, UPS lub czas oczekiwania. Pierwotny STOP oraz błąd powrotu są zapisywane osobno. Odczyt check nie tworzy dziennika. Brak pliku po wymuszonym zakończeniu procesu lub błędzie dysku nie jest dowodem sukcesu. Nie publikować surowych dzienników. Przy STOP nie ponawiać trial. Najpierw ustalić stan produkcji i obecność pending.json.
+
+**Kontrola OpenCode.** Dla OpenCode wymagane są właściciel portu 14096 zgodny z PID usługi, właściwa grupa kontrolna i identyfikator uruchomienia. Warunkowa akceptacja kodu 143 dotyczy tylko zleconego przez tę próbę i potwierdzonego polecenia stop. Sprawdzić zapisy pending (zamiary), ack (potwierdzenia polecenia), stopped (zweryfikowane zatrzymania) i oc (tożsamość oraz czas). Skrypt nie zmienia SuccessExitStatus. Przy nieznanym stanie OpenCode podczas wyciszania klientów nie przechodzi do wyłączania backendu. Po sprawdzeniu warunków powrotu próbuje przywrócić niezależnych klientów. Gdy problem pozostaje, zachowuje pending.json do kontroli.
 
 **Dowody.** Pole samples w pliku lokalnym i wpisy Pomiar w events.log obejmują czas, MemAvailable w KiB, zajętą pamięć Radeona w bajtach, RTX w MiB, liczbę klientów KFD i stan zasilania NPU. Porównywać PRODUKCJA/przed z LAB. Dla RAM odjąć stan początkowy od dostępnej pamięci w LAB, dla VRAM stan LAB od zajętości początkowej. Sprawdzić także PRODUKCJA/po. Brak próbki lub pola oznaczone missing oznaczają UNKNOWN. Sam plik receipt potwierdza weryfikację powrotu. Osobno sprawdzić lab_completed, production_verified i telemetry_complete oraz log przerwy. Nie oznaczać całej próby PASS wyłącznie na podstawie powrotu.
 
