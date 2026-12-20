@@ -1,10 +1,32 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.11 · 19.12.2026 · P1.5 przygotowane · 77/77 symulacji PASS · rzeczywista próba i P2–P9 NOT_RUN · PRODUKCJA aktywna**
+**ROADMAP V1.12 · 20.12.2026 · trwała kampania przygotowana · symulacje 99/99 · przełączenie WARM, pauza Stage K i P1.5 na GPU NOT_RUN · PRODUKCJA aktywna**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.12 — jedno wyłączenie usług użytkowych na kampanię
+
+Decyzja operatora z 20.12.2026 obejmuje wyłącznie przygotowanie, audyt odczytowy i symulacje. Zastępuje plan powrotu do produkcji po każdym teście. Dawne instrukcje trial i jednorazowe lab-p15 pozostają opisem wcześniejszych prób. Podczas kampanii obowiązuje ten rozdział. Bez zmiany autostartu, konfiguracji produkcji, UPS i Stage K. Cała kampania nie ma limitu czasu. Poszczególne próby wymagają nadzoru i muszą zwolnić urządzenia przed kopią.
+
+**Obsługa.** [Sterowanie](../../tools/amd-inference-v1/campaign.py), [skróty](../../tools/amd-inference-v1/lab-command), [symulacje](../../tools/amd-inference-v1/test_campaign.py). Skróty operatora działają z katalogu ai-lab-p01, współdzielą blokadę P0.1 i pending.json. Status jest odczytowy. Pozostałe polecenia wymagają lokalnego potwierdzenia i sudo. Nie uruchamiać ich w ramach przygotowań.
+
+| Polecenie | Znaczenie |
+|---|---|
+| `~/lab-status` | Odczyt stanu bez rezerwacji i bez gwarancji wyłączności |
+| `~/lab-on` | Po zgodzie otworzyć LAB lub wznowić po udanej kopii |
+| `~/lab-test-p15` | Osobno zatwierdzona sonda jednorazowa. Po zakończeniu pozostać w LAB |
+| `~/lab-off` | Po kontroli zwolnienia zasobów przywrócić produkcję i zapisać receipt |
+| `~/lab-review` | Po restarcie sprawdzić nowy start produkcji i zamknąć stary zapis wyłącznie po pełnej weryfikacji |
+
+**WARM.** Warunkiem wejścia jest komplet ośmiu usług, RM IDLE, brak zadań, blokad i rezerwacji. Dopuszczone są wyładowane modele albo potwierdzone bezczynne DIRECT-QWEN4 na Radeonie i DIRECT-BGE na RTX. Sprawdzić dowód wolnego slotu RM, grupy kontrolne, PID, generacje dzieci i urządzenia. Nowa praca lub zmiana rezydentności zatrzymuje przejście. Przy WARM po wyciszeniu klientów kontroler planuje pojedynczy SIGTERM do procesu głównego Gateway przez systemd. Weryfikuje semantykę Restart=on-failure i brak dodatkowych poleceń zatrzymania. Gateway sam zwalnia modele po kolei przy działających routerach. Unikamy 40-sekundowej eskalacji joba stop wobec możliwych dwóch operacji po 30 s. Nie zmieniamy timeoutu produkcji. Przy braku potwierdzenia zamknięcia w dzienniku, restarcie lub pozostałych dzieciach obowiązuje STOP i kontrola ręczna. Bez wymuszania SIGKILL i bez bezpośredniego unload poza RM. Powrót przywraca usługi. Nie wymusza ponownego rozgrzania modeli.
+
+**Kopia.** k3_openwebui.ot_idle_gate sprawdza rzeczywisty Gateway, RM, UPS i bezczynność terminali. Stage K wymaga przerwy w testach. Podczas otwierania LAB planowany jest pojedynczy przejściowy timer systemowy przed najbliższą kopią daily lub weekly. Zapas wynosi większą z wartości 30 min i dwukrotnej sumy czasów startu backendu. Na hoście wypada 02:00 CET przed kopią 02:30 CET. Timer po kontroli zasilania, błędów, zwolnienia urządzeń i braku sondy może uruchomić Gateway z wymaganymi RADIO i oboma routerami. Przez ten czas lokalny Gateway może przyjmować żądania. Open WebUI, Hermes, OpenCode i Bridge pozostają zatrzymane. Jeśli kontrola odmówi startu, kopia może się nie udać. Wymaga to interwencji operatora. Bez symulowania odpowiedzi RM ani przesuwania kopii. Po kopii pozostaje K_PAUSE. Wznowienie przez lab-on wymaga świeżego PASS, wolnego RM i ponownej kontroli. Wyłącza tylko backend i planuje następną pauzę. Gdy nie wznawiamy testów, backend pozostaje dostępny dla następnych kopii. Przed kolejnymi etapami objąć ich procesy kontrolą czasu i wyłączności. Aktualnie podłączono wyłącznie P1.5.
+
+**Restart i powrót.** Timer i test nie mają autostartu. Po zmianie boot_id oczekiwany jest zwykły autostart produkcji. REBOOT_REVIEW blokuje odtworzenie starego stanu i próby LAB. Operacja review nie startuje usług. Niepełny powrót wymaga kontroli lokalnej. Po błędzie testu zwolnić jego zasoby, zachować logi i pozostać w LAB. Gdy nie ma dowodu zakończenia, nie uruchamiać produkcji. Po błędzie wejścia przed zwolnieniem WARM sprawdzić pending i STOP. Poziomy powrotu obejmują kontrolowany rollback wejścia, jawne lab-off i ręczne odtwarzanie według P0.1 po potwierdzeniu braku sondy i timera. Nie używać zwykłego restore do ominięcia stanu kampanii. Wycofanie zmian LAB po odbiorze wymaga potwierdzenia braku aktywnych jednostek LAB, usunięcia wyłącznie własnych pięciu dowiązań oraz plików campaign.py, test_campaign.py i lab-command. Zachować dowody.
+
+**Dowody i granice.** Na hoście 33/33 testy kampanii, 47/47 P0.1 i 19/19 sterowania P1.5. Odczyt poprawnie rozpoznał oba WARM i procesy potomne. Potwierdzono 34 skróty, niezmienione PID, brak restartów, RM IDLE, UPS i Stage K. Nie uruchamiano timerów LAB, sondy ani przełączenia. Symulacje nie dowodzą rzeczywistej obsługi SIGTERM, działania timerów, wykonania kopii ani autostartu po awarii. Pierwsze otwarcie i pierwsza pauza wymagają nadzoru. Nie zatwierdzono startu kampanii.
 
 ## P0 — audyt i izolacja
 
@@ -268,8 +290,8 @@ Dla wszystkich poniższych etapów wynik początkowy to **NOT_RUN**. Każdy wyma
 
 1. Po zgodzie na P1 przygotować manifest, sprawdzić prywatność katalogu, Stage K, dostępne miejsce i lokalne zatrzymanie bez GPU. Pobrać tylko oficjalne, zaakceptowane artefakty do LAB. Sprawdzić SHA256 ZIP oraz strukturę, prawa i ścieżki archiwum przed rozpakowaniem.
 2. Przed wagami sprawdzić obecność model_benchmark, ORT, OGA, hipBLASLt, danych Tensile gfx1150, obiektów GPU, HIP i COMGR. Odczytać ELF, zależności i symbole. Ustalić zgodny runtime. Zakaz wymuszania innego celu GFX, podmiany SONAME i ładowania z produkcji. Brak zgodności kończy próbę z diagnostyką.
-3. Po udanej próbie P0.1 w kolejnym zatwierdzonym oknie LAB zweryfikować widoczność tylko Radeona, urządzenie gfx1150 i inicjalizację EP. Zwolnić zasoby i wrócić do PRODUKCJI przed transferem. Pobrać przypiętą rewizję AMD, zweryfikować SHA256 LFS i identyfikatory Git pozostałych plików, zapisać lokalne SHA256. Sprawdzić pliki zewnętrzne ONNX i plan alokacji przed inicjalizacją modelu.
-4. W kolejnym zatwierdzonym oknie LAB po ponownej kontroli wyłączności wykonać krótki deterministyczny test tekstowy z jawnym małym limitem kontekstu i pojedynczą sekwencją. Zachować ścieżki i skróty załadowanych bibliotek, profil przydziału węzłów ORT, aktywność kerneli HIP związaną z PID, pamięć i wynik. Oddzielić tokenizację i sterowanie CPU od zastępowania operatorów GPU. Sam wzrost zajętości nie jest dowodem.
+3. Po udanej próbie P0.1 w kolejnym zatwierdzonym oknie LAB zweryfikować widoczność tylko Radeona, urządzenie gfx1150 i inicjalizację EP. Zwolnić zasoby sondy i pozostać w kampanii. Przed transferem uzyskać zgodę na model. Pobrać przypiętą rewizję AMD, zweryfikować SHA256 LFS i identyfikatory Git pozostałych plików, zapisać lokalne SHA256. Sprawdzić pliki zewnętrzne ONNX i plan alokacji przed inicjalizacją modelu.
+4. W ramach kampanii po zatwierdzeniu próby i ponownej kontroli wyłączności wykonać krótki deterministyczny test tekstowy z jawnym małym limitem kontekstu i pojedynczą sekwencją. Zachować ścieżki i skróty załadowanych bibliotek, profil przydziału węzłów ORT, aktywność kerneli HIP związaną z PID, pamięć i wynik. Oddzielić tokenizację i sterowanie CPU od zastępowania operatorów GPU. Sam wzrost zajętości nie jest dowodem.
 5. PASS po poprawnej odpowiedzi, powtórzeniu po zwolnieniu, potwierdzonych obliczeniach na 890M, braku niezamierzonego fallbacku i czystym zakończeniu. FAIL przy niezgodnym ABI, błędzie operatora, błędnej odpowiedzi kontrolnej lub naruszeniu izolacji. Wycofać środowisko P1 według manifestu. Bez integracji.
 
 ### P2 — kontekst i wydajność
