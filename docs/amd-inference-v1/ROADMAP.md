@@ -1,10 +1,20 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.42 · 20.12.2026 · P2 2K–64K przygotowanie PASS · inferencja P2 NOT_RUN · LAB**
+**ROADMAP V1.43 · 20.12.2026 · P2 2K PASS · 16K STOP swap · 32K i 64K NOT_RUN · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.43 — P2, odbiór pierwszej serii
+
+Seria p2-20261220-160952-8194ec13. STOP. SHA256 summary.json `59b9b96e9141c3f41dda70a8d1aa9bc84b93dff4f5b9a339bf46281993ee7674`. Warunki i konfiguracja wg V1.42. Potwierdzone biblioteki HIP EP 0.5.6 i hipBLASLt 1.5.0. Ograniczenie numeryczne P1.6E STRICT_FAIL pozostaje otwarte.
+
+2K PASS w zakresie pomiaru i odtworzenia. 4 × 1792 + 256 tokenów, 1024 znaczniki czasu, identyczne odpowiedzi i poprawna kolejność wszystkich kodów 4/4. Ładowanie 10,526 s. Pierwsze żądanie TTFT 6,511 s, generowanie 27,02 tok/s, całość bez ładowania 15,973 s. Mediany trzech rozgrzanych prób TTFT 1,738 s, efektywna szybkość Append 1031,22 tok/s, generowanie 31,50 tok/s, żądanie 9,853 s. Maksima z 74 próbek VRAM 21,513 GiB, GPU 99%, edge 70°C, PPT 54,151 W. Minimum MemAvailable 26,02 GiB. Szacunek z próbek PPT 1962 J i 0,522 tokenu wyjściowego/J z ładowaniem, bez pomiaru całego hosta.
+
+16K STOP w czasie przetwarzania 16 128 tokenów wejścia przed pierwszym tokenem wyjścia. Ładowanie 10,554 s. W 25 próbkach odnotowano maksymalnie 21,077 GiB VRAM i 58°C, minimum MemAvailable 25,90 GiB. Globalny pswpout wzrósł z 99 do 112 stron po 4096 B, pswpin i oom_kill pozostały zerowe. MemorySwapMax=0 dla jednostki, zapisane próbki swap grupy równe zero. Kontrola globalna zatrzymała pomiar przed odczytem grupy w chwili zdarzenia. Źródło zapisu UNKNOWN. Brak podstaw do oceny granicy kontekstu. 32K i 64K NOT_RUN.
+
+Po STOP jednostka nieaktywna. VRAM spadła z 6,08 GiB tuż po zatrzymaniu do wyjściowych 144,14 MiB o 16:13:24 CET. LAB 0/8, brak kolejek KFD, NPU uśpione, kontrole instalacji, stanu, Stage K i błędów GPU bez zastrzeżeń. Bez zmian produkcji i bez ponowienia. Zalecenie przed kolejnym 16K to zapis pełnej próbki systemu i grup przy STOP bez osłabiania zabezpieczeń.
 
 ## V1.42 — P2, automatyczna seria 2K, 16K, 32K i 64K
 
