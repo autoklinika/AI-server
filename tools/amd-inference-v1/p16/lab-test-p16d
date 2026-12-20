@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+test "$#" -eq 0
+cd /srv/ai-data/lab/amd-inference-v1/benchmarks/p16d
+echo '80980beec5ba5e83d2d0c23e09dcb9b8399c10b8b3630500534bf899a417e782  run.py' | /usr/bin/sha256sum --quiet -c -
+exec /usr/bin/python3 -IB run.py test
