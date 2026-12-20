@@ -1,10 +1,31 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.40 · 20.12.2026 · P1.7D kontrola InfoTab i diagnostyka STOP · próba GPU NOT_RUN · LAB**
+**ROADMAP V1.41 · 20.12.2026 · P1.7D speed 1.5.0 PASS · P1.6E STRICT_FAIL · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.41 — Qwen4 speed po aktualizacji hipBLASLt
+
+20.12.2026, 15:59:52–16:00:43 CET. Jednostka ai-lab-p17d-blas150-speed-afc409660b110c8c.service, SPEED_REVIEW i P17_OK. Potwierdzone mapowania HIP EP 0.5.6, hipBLASLt i TensileLite z katalogu wersji 1.5.0. Utworzenie modelu 10,433 s. Cztery pełne próby po 60 tokenów wejścia i 256 wyjścia. Zweryfikowano 1024 znaczniki czasu. Wszystkie odpowiedzi identyczne bajtowo z próbą V1.31 na hipBLASLt 1.4.1. Generacja kolejno 27,483, 32,040, 32,060 i 32,038 tok/s.
+
+| Mediana po rozgrzaniu | 1.4.1 | 1.5.0 |
+|---|---:|---:|
+| Generacja (tok/s) | 32,009 | 32,040 |
+| Append (tok/s) | 301,26 | 303,47 |
+| TTFT od Append (ms) | 199,33 | 197,87 |
+| Czas żądania (s) | 8,187 | 8,178 |
+
+Różnica generacji +0,096% nie wykazuje istotnej korzyści w tym krótkim teście. PASS dotyczy wykonania pomiaru. Przypisanie operatorów modelu UNKNOWN, P1.6E STRICT_FAIL pozostaje otwarte.
+
+66 próbek, maks. VRAM 21,096 GiB, min. MemAvailable 26,165 GiB, maks. edge 56 °C i GPU 99%. Systemowy licznik PSI full wzrósł o 14,38 ms, bez nowych zapisów swap ani OOM. Brak błędów kontroli końcowej, Stage K OK. Lista infotab_events pusta, rzeczywiste użycie wyjątku niepotwierdzone. Po próbie VRAM 144,14 MiB, LAB 0/8, 42 sumy zgodne, brak kolejek KFD i portów produkcji, NPU uśpione, uprawnienia sondy i narzędzi 0600. Bez ponownego uruchomienia. Rollback zgodnie z V1.40 i V1.33.
+
+Lokalne SHA256
+
+- status.json `2b564d5c3e9b0deded610591409b6de324d0e5aca15b6fedae922f23c2813f83`
+- probe.log `4ad8e66e946459311b76b0208462bdf9f6f1d1620a8b7f31f9a79018cd454434`
+- monitor.jsonl `1421607e2766b10fb22638f9b0d960f04223a37126ad57ca8874fb2dd8fa536c`
 
 ## V1.40 — kontrola odczytu RTX i oddzielne raportowanie STOP
 
