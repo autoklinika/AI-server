@@ -1,8 +1,14 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.46 · 20.12.2026 · LAB · P3 przygotowany · próba GPU FastFlowLM NOT_RUN**
+**ROADMAP V1.47 · 20.12.2026 · P3 STOP podczas ładowania · poprawiona ścieżka xclbins · LAB**
 
 Celem jest porównanie Qwen4 AMD HIP EP z produkcyjnym llama.cpp b13171 na zadaniu Volvo ECM4 przy oknie 512K. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
+
+## V1.47 — P3, pierwsze uruchomienie
+
+Próba ai-lab-p3-950e78016866c4d3.service, 17:06:41–43 CET. GET /v1/models zwrócił HTTP 200, model zgłaszał context_length 524288 oraz tools. Ładowanie domyślne i ponowne przy POST /v1/chat/completions przerwał wyjątek xclbins not found. HTTP 500, brak wyniku funkcji i uruchomienia WebUI. Ostrzeżenie o memlock 40613 MB odnotowano bez zmiany limitów. Jedna próbka 0% GPU i 144,14 MiB VRAM. Wykonanie na GPU i pojemność przez FastFlowLM UNKNOWN. Obie jednostki zakończone, LAB 0/8, porty wolne.
+
+Wspólny kod LM_Config::_resolve_paths wywołuje utils::find_xclbin_path. Test z obiektem utils.cpp.o odtworzył wyjątek bez zmiennej i poprawnie wykrył katalog przy FLM_XCLBIN_PATH wskazującym p3/src/src. Poprawiono środowisko procesu w guard.py, bez dostępu do NPU. SHA256 p3.sha256 26817d7d77a85defb201a6a2a68e51d6741089773510b013ac98d9fec94e1562. Kontrola sum i cztery symulacje OK. Wycofanie przez odtworzenie pary guard.py i p3.sha256 z rollback/p3-v146 po zatrzymaniu P3. Ponowienie na GPU NOT_RUN. Komenda startowa bez zmian.
 
 ## V1.46 — przygotowanie P3
 
