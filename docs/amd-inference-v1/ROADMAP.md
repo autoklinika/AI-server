@@ -1,10 +1,29 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.41 · 20.12.2026 · P1.7D speed 1.5.0 PASS · P1.6E STRICT_FAIL · LAB**
+**ROADMAP V1.42 · 20.12.2026 · P2 2K–64K przygotowanie PASS · inferencja P2 NOT_RUN · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.42 — P2, automatyczna seria 2K, 16K, 32K i 64K
+
+Operator wybrał A. [Źródła P2](../../tools/amd-inference-v1/p2). Uruchomienie lokalne `sudo -v && ~/lab-test-p2` przez operatora. Wyłącznie tryb LAB. HIP EP 0.5.6, hipBLASLt 1.5.0, Core 10.2.0, ten sam model AMD i rewizja co V1.41. Ograniczenie P1.6E STRICT_FAIL pozostaje otwarte.
+
+| Okno łączne | Wejście | Limit wyjścia | Pozycje kodów wg długości prefiksu |
+|---:|---:|---:|---|
+| 2048 | 1792 | 256 | 191, 856, 1521 |
+| 16384 | 16128 | 256 | 1616, 8031, 14446 |
+| 32768 | 32512 | 256 | 3266, 16231, 29171 |
+| 65536 | 65280 | 256 | 6541, 32606, 58671 |
+
+Natywna tokenizacja i konfiguracja wszystkich czterech wejść zweryfikowane bez tworzenia modelu. Cztery osobne jednostki wykonywane kolejno. W każdej jeden start modelu, pierwsze żądanie osobno i trzy rozgrzane z nowym generatorem, chunk_size 2048, bez losowania. W obrębie okna identyczny prompt. Pierwsze wywołanie nie gwarantuje zimnego cache całego systemu. Kody ALFA, BETA, GAMMA oceniane w kolejności w pierwszej linii, potem zadanie wyliczania liczb. Jest to test odtworzenia trzech informacji, bez oceny całej jakości modelu. Mediany tylko przy czterech pełnych identycznych odpowiedziach. Odtworzenie oceniane oddzielnie. P2_REVIEW i REVIEW wymagają analizy wyników.
+
+Czasy ładowania, Append oraz TTFT od początku Append, generacja (N−1)/(tN−t1), czas żądania, monitor pamięci, PSI, swap, OOM, temperatur, aktywności GPU i PPT. Energia metodą trapezów z dostępnych próbek PPT obejmuje także ładowanie w obserwowanym przedziale. Tokeny wyjściowe/J odnoszą się do tego czujnika, nie do całego hosta ani wyłącznie dekodowania. Profil operatorów, ponowne użycie cache i koszty narzędzi wymagają odrębnych prób.
+
+Przed każdym poziomem kontrole integralności, stanu LAB, urządzeń i Stage K. Dodatkowy zapas VRAM na podstawie pełnego KV F16 dla 40 warstw, dwóch głów KV i wymiaru 256 jest oszacowaniem. Pamięć rzeczywista UNKNOWN. Błędy, niepełna generacja, zmiana kampanii lub nieudane zwolnienie zasobów zatrzymują serię. Brak automatycznej zmiany trybu. Ctrl+C przerywa serię i uruchamia sprzątanie. Zachować terminal do końca kontroli. Każda jednostka ma lokalne dowody. Zbiorcze results/p2-*/summary.json aktualizowane po każdym etapie. Po zakończeniu ponownie zweryfikować stan LAB. Wycofanie po zwolnieniu jednostki przez odłączenie ~/lab-test-p2 i archiwizację benchmarks/p2. P1.7D pozostaje bez zmian.
+
+Przygotowanie PASS. Kompilacja, 8/8 symulacji, 423 i 1732 pliki środowisk, 16 plików modelu, LAB 0/8. Inferencja P2 NOT_RUN. SHA256 sondy `2e98225f163d10dc08c7bb440a94f31c59ba0916975dbc07f49c3fa0a175680b`, run.py `6728c42f8d6c2d40eaef689a5fdadbc944a08169257673fb2815d69bbd52992b`, inputs.json `5504c547ec734ae87d9f987eaf71b5448506fa3f72c754c1b0eeeb9753396a0a`.
 
 ## V1.41 — Qwen4 speed po aktualizacji hipBLASLt
 
