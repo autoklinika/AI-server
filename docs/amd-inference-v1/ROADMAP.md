@@ -1,8 +1,16 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.48 · 20.12.2026 · P3 GPU i test narzędzia API PASS · sesja zakończona · LAB**
+**ROADMAP V1.49 · 20.12.2026 · P3 profil i sesja LAB przygotowane · połączenie z Windows NOT_RUN**
 
 Celem jest porównanie Qwen4 AMD HIP EP z produkcyjnym llama.cpp b13171 na zadaniu Volvo ECM4 przy oknie 512K. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
+
+## V1.49 — sesja ECU Expert i dostęp lokalny
+
+Na hoście ~/lab-ecm4 uruchamia lub dołącza do osobnej sesji tmux z kontrolerem P3. Sudo wyłącznie w terminalu operatora. Zamknięcie klienta pozostawia kontroler w tmux, a jego utrata nadal zatrzymuje FLM. Test na procesie sleep potwierdził przetrwanie zerwania terminala, powrót do tego samego PID i STOP. Bez autostartu, ponowień i omijania Stage K. Zatrzymanie przez Ctrl+C w sesji albo ~/lab-ecm4 stop. Nowy session.jsonl zapisuje zdarzenia nadzoru i powód obsłużonego STOP. Dotychczasowy próg swap pozostaje. Kontrola portów rozróżnia zajęty nasłuch i wygasające połączenia TCP. SHA256 p3.sha256 096e069c9204b3a356ddebe23669a95bc461210d14fbe2f7e799dbdd34cfed62.
+
+Windows w LAN korzysta z istniejącego SSH i lokalnego przekierowania 127.0.0.1:18520 na 127.0.0.1:18520. Bez zmian SSH, zapory i sieci produkcji. Test klienta Windows NOT_RUN. WebUI 0.13.5 zwróciło HTTP 200 na hoście. Potwierdzono logowanie i wylogowanie administratora LAB, brak rejestracji, profil domyślny ecu-expert-ecm4-lab na qwen4-oga-hipep:35b-a3b, native i brak grantów. Nowy prompt systemowy bez odpowiedzi wzorcowych. Bez podłączania narzędzi ECM4, RTX, pamięci i danych produkcji. Przed porównaniem zapewnić ten sam profil i prompt po obu stronach.
+
+Wycofanie po zamknięciu P3 obejmuje przywrócenie run.py, web.py i p3.sha256 z rollback/p3-v148, usunięcie własnego skrótu i skryptu lab-ecm4 oraz wyłączenie profilu przez panel LAB. Bez ingerencji w dotychczasowe dane. Uruchomienie GPU w nowej sesji i odbiór z czatu nadal NOT_RUN.
 
 ## V1.48 — P3 po poprawce xclbins
 
