@@ -1,10 +1,35 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.35 · 20.12.2026 · P1.6E CPU i symulacje PASS · GPU NOT_RUN · P1.6 FAIL · LAB**
+**ROADMAP V1.36 · 20.12.2026 · P1.6E 11/11 wykonane · STRICT_FAIL · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.36 — P1.6E, powtarzalne reszty zależne od układu składników
+
+20.12.2026, 14:51 CET. Jednostka `ai-lab-p16e-4fff3ddae7f3f209.service`. Wszystkie 11 rund wykonane. STRICT_FAIL. W każdej rundzie zgodne bajtowo A, B i referencja z próbą CPU, pre i post identyczne, synchronizacja rc=0. Każdy oczekiwany wynik niezerowy zgodny dokładnie. Rozbieżności wyłącznie w postaci liczb subnormalnych FP16 przy oczekiwanym zerze.
+
+| Runda | Wariant | Różnice na 65 536 | Maks. błąd bezwzględny |
+|---|---|---:|---:|
+| 1, 2, 3, 11 | Bazowa i powtórki | 2412 każda | 3,159046 × 10⁻⁶ |
+| 4 | Odwrócone K | 2418 | 3,874302 × 10⁻⁶ |
+| 5 | Negacja A | 2417 | 3,159046 × 10⁻⁶ |
+| 6, 7, 8, 9 | Bez ujemnych, A zerowa, B jednostkowa, znaki naprzemienne | 0 każda | 0 |
+| 10 | Dwa bloki znaków | 65 536 | 2,384186 × 10⁻⁷ |
+
+Powtórki identyczne bajtowo także z P1.6D 1.5.0. Odwrócenie K zmienia 2406 wartości względem bazowej. Po skorygowaniu znaku w rundzie 5 zmienia się 121. W rundach 9 i 10 każdy iloczyn skalarny składa się ze 128 składników +1 i 128 składników −1. W 9 wszystkie zera dokładne, w 10 każdy wiersz ma cztery pasy po 64 kolumny o wartościach kolejno −2⁻²², +2⁻²², −2⁻²², +2⁻²². Potwierdzono każdą komórkę.
+
+Ślad ORT wskazuje 11 wykonań LAB-HIP. hipBLASLt 1.5.0 wskazuje rozwiązanie 1124, MT64x32x64, FP16 na wejściu i wyjściu, COMPUTE_32F, alfa 1, beta 0. Dokładna nazwa kernel_name odnaleziona w pliku .co gfx1150. Analiza statyczna potwierdza instrukcje v_wmma_f32_16x16x16_f16 i v_cvt_f16_f32. Rozkład reszt odpowiada szerokości kafla. Problem zależy od rozmieszczenia składników w tej ścieżce GEMM. Same dokładne działania na tych małych liczbach całkowitych i końcowa konwersja zera nie wyjaśniają reszt. Nie ustalono instrukcji wprowadzającej odchylenie ani wpływu na Qwen4. Do rozdzielenia przyczyn wskazana próba bez ORT z bezpośrednim hipBLASLt i kontrolą innym kernelem.
+
+Po teście LAB 0/8, VRAM 144,14 MiB, brak kolejek KFD i portów produkcji, NPU uśpione, kontrole 42 sum, Stage K i dziennika GPU OK, sonda 0600. Bez zmian hosta podczas analizy. Wycofanie jak w V1.35.
+
+Dowody lokalne SHA256
+
+- status.json `f05f640f0e425c2d4a11f755a2a086895c319f186b4d77ffe582358172addd9d`
+- blas.log `ca77fed283215d4fc0dea75d9a3936c5f768d7d172b3bd57ae3c64d1cdb872dc`
+- profil ORT `788de7ca61eaf69c33efcc632d86d0a6e49361c00e3cf52d19577b5e1fd051e0`
+- round10-post.bin `d1237898b9cac58e266e3edfd8fbdd82ca02ebc65e7a74ab61ebf742ac36e2d5`
 
 ## V1.35 — P1.6E, diagnostyka numeryczna
 
