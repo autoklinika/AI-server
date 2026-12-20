@@ -1,8 +1,16 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.47 · 20.12.2026 · P3 STOP podczas ładowania · poprawiona ścieżka xclbins · LAB**
+**ROADMAP V1.48 · 20.12.2026 · P3 GPU i test narzędzia API PASS · sesja zakończona · LAB**
 
 Celem jest porównanie Qwen4 AMD HIP EP z produkcyjnym llama.cpp b13171 na zadaniu Volvo ECM4 przy oknie 512K. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
+
+## V1.48 — P3 po poprawce xclbins
+
+Próba ai-lab-p3-6d880c71135bce89.service, 17:11:06–17:17:43 CET. FastFlowLM 1.0.16 załadował Qwen4 na AMDGPU przez oga-hipep z katalogu HIP EP 0.5.6 i hipBLASLt 1.5.0. Ostrzeżenie o memlock 40613 MB nie zablokowało tej próby. Jeden generator 524288 pozycji, deklarowane 10240 MiB. GET /v1/models i dwa POST /v1/chat/completions HTTP 200. Wejścia 198 i 87 tokenów, wyjścia 26 i 8. Pełne wypełnienie 512K przez FLM NOT_RUN. SHA256 flm.log 4b42942e530e62d2209f7b11d8ea44797648aff0204dca93cec3ef0d907a1c6f.
+
+Syntetyczny test Native Function Calling przez API PASS. Wymuszone lab_check, argument, ID i odpowiedź po zwrocie wyniku zgodne. Drugi krok odtworzył cały prompt po rozbieżności cache. Start Open WebUI 0.13.5 oraz utworzenie gniazda 17:11:48 potwierdzone. Wywołanie narzędzia z czatu i ECM4 NOT_RUN.
+
+310 próbek, maksima VRAM 32,37 GiB, GPU 81%, edge 47°C, minimum MemAvailable 25,18 GiB, swap grupy 0. Ostatnia próbka 17:17:42 pswpout 113. Po zakończeniu o 17:18:24 odczyt 810, oom_kill 0. Powód zakończenia UNKNOWN. Obie jednostki zamknięte poprawnie przez systemd, porty wolne, VRAM 144,14 MiB, LAB 0/8, kontrole konfiguracji i Stage K OK. Bez ponowienia i zmian hosta. Następny krok to odbiór z czatu WebUI.
 
 ## V1.47 — P3, pierwsze uruchomienie
 
