@@ -1,10 +1,33 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.33 · 20.12.2026 · hipBLASLt 1.5.0 aktywny dla P1.6D i P1.7D · GPU po zmianie NOT_RUN · LAB**
+**ROADMAP V1.34 · 20.12.2026 · P1.6D hipBLASLt 1.5.0 STOP · 2412 rozbieżności przy zerach · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.34 — P1.6D po aktualizacji hipBLASLt
+
+20.12.2026, 14:46 CET. Jednostka `ai-lab-p16d-blas150-d064ded296d66417.service`. Potwierdzone mapowanie libhipblaslt.so.1 zgodnej z SHA256 V1.33, TensileLite i danych gfx1150 z nowego środowiska. Graf przypisał MatMul do LAB-HIP, profil ORT potwierdził jedno wykonanie podgrafu LAB-HIP. STOP po pierwszej rundzie wskutek ścisłego porównania w C. Rundy 2 i 3 NOT_RUN.
+
+Macierze A, B i referencja identyczne bajtowo z próbą V1.32. W obu próbach dokładne wszystkie 63 079 wyników niezerowych, różnice wyłącznie wśród 2457 oczekiwanych zer. Obrazy przed i po synchronizacji jednakowe wewnątrz każdej próby.
+
+| Metryka rundy 1 | 1.4.1 | 1.5.0 |
+|---|---:|---:|
+| Rozbieżności na 65 536 | 2417 | 2412 |
+| Dokładne zera | 40 | 45 |
+| Maksymalny błąd bezwzględny | 3,457069 × 10⁻⁶ | 3,159046 × 10⁻⁶ |
+| Średni błąd bezwzględny całej macierzy | 2,648994 × 10⁻⁸ | 2,580509 × 10⁻⁸ |
+
+Porównanie pozycji wykazało 2390 wspólnych rozbieżności, 27 zniknęło i 22 pojawiły się po aktualizacji. Zjawisko pozostaje. Pojedyncza para prób nie rozstrzyga powtarzalności ani przyczyny zmiany. Przed przypisaniem różnicy wersji biblioteki zalecane powtórzenie na tym samym środowisku. Wpływ na Qwen4 UNKNOWN.
+
+Po próbie 144,14 MiB VRAM, LAB 0/8, brak kolejek KFD i nasłuchów produkcji, NPU uśpione, kontrole 42 sum, Stage K i dziennika GPU OK. Bez zmian hosta podczas analizy. Rollback zgodnie z V1.33.
+
+Lokalne SHA256
+
+- round1-pre.bin i round1-post.bin `13c8ebf7ff4b99f5f5c5af4ab169342e7b34f5ec726ab7cde94b767645f12676`
+- probe.log `be893d55cde064a074b54cb45f583683261fe2e5a34ff8b906ebb45319c9c079`
+- profil ORT `8d4472331b80608056abfde9d52ba672f95235631d1f965816811eb55966f1d5`
 
 ## V1.33 — aktualizacja hipBLASLt w LAB
 
