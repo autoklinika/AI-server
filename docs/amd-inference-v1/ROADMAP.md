@@ -1,10 +1,20 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.34 · 20.12.2026 · P1.6D hipBLASLt 1.5.0 STOP · 2412 rozbieżności przy zerach · LAB**
+**ROADMAP V1.35 · 20.12.2026 · P1.6E CPU i symulacje PASS · GPU NOT_RUN · P1.6 FAIL · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.35 — P1.6E, diagnostyka numeryczna
+
+Decyzja B. Osobna sonda benchmarks/p16e dla hipBLASLt 1.5.0. Pozostawiono P1.6D bez zmian. Zakres obejmuje 11 wywołań 256 × 256 w jednej sesji. Rundy 1–3 i 11 powtarzają identyczne dane z P1.6D. Runda 4 odwraca wspólną oś K obu macierzy, 5 neguje A, 6 używa wartości bezwzględnych, 7 zerowej A, 8 jednostkowej B. Przy A złożonej z jedynek rundy 9 i 10 porównują znaki naprzemienne i dwa bloki przeciwnych znaków. Obie mają dokładne zero na całym wyjściu. Test nie narzuca kolejności wewnętrznych instrukcji GPU.
+
+Ścisła równość liczbowa pozostaje wymagana dla STRICT_PASS. Sonda kontynuuje zbieranie danych tylko dla stabilnych reszt subnormalnych przy oczekiwanym zerze. Każda taka reszta oznacza STRICT_FAIL i kod 1 po zebraniu danych. Inne niezgodności lub problem synchronizacji przerywają próbę. Zapisy A, B, ref, pre, post, profil ORT, próba rejestracji szczegółów hipBLASLt. Walidator P1.6E wiąże przypisanie pojedynczego MatMul z nazwą podgrafu LAB-HIP, typem, kształtami i liczbą wykonań. Dostępność nazwy kernela UNKNOWN.
+
+CPU 11/11, 720 896 zgodnych wyników. Celowo uszkodzony wynik zatrzymał sondę. Walidator rozpoznał ślad z V1.34, odrzucił m.in. provider CPU, błędny operator i zmiany po synchronizacji. Symulacja na danych z V1.34 zachowała 2412 różnic jako FAIL. Weryfikacja 1732 i 423 plików OK, LAB 0/8. GPU NOT_RUN, lokalny start przez sudo -v && ~/lab-test-p16e. Po teście sprawdzić zwolnienie urządzenia, stan LAB i sumy produkcji. Wycofanie przez odłączenie skrótu i archiwizację benchmarks/p16e po zakończeniu jednostki.
+
+SHA256 sondy `1119d1b56c1c01f005bd137a3fd83c5d38c2d8a64e953610a06cf85a9061d8b5`, run.py `28d846857c479674297c4a3533cfede42ec7ea5c4311ace699961874ca5e81f1`.
 
 ## V1.34 — P1.6D po aktualizacji hipBLASLt
 
