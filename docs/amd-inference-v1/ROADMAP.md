@@ -1,10 +1,16 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.36 · 20.12.2026 · P1.6E 11/11 wykonane · STRICT_FAIL · LAB**
+**ROADMAP V1.37 · 20.12.2026 · P1.6E STRICT_FAIL · P1.7D speed 1.5.0 NOT_RUN · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.37 — kontynuacja Qwen4 z ograniczeniem FP16
+
+Operator wybrał C. Kontynuujemy pomiary w LAB. Wynik P1.6E pozostaje STRICT_FAIL, wpływ na jakość Qwen4 UNKNOWN. P1.6F odłożone. Bez zmiany tolerancji, wdrożenia i powrotu do produkcji.
+
+Następna próba to P1.7D speed na hipBLASLt 1.5.0 zgodnie z V1.30. Potwierdzono identyczny SHA256 sondy jak w V1.31, ścieżkę skrótu do wariantu 1.5.0 oraz zgodność 423 plików środowiska i 1732 bazowych. LAB 0/8, Radeon 34 °C, 144,14 MiB zajętej VRAM. Lokalny start wymaga terminala i sudo. Po zakończeniu sprawdzić mapowanie BLAS, identyczność odpowiedzi także względem V1.31, TTFT, medianę trzech pełnych rozgrzanych generacji względem 32,0091 tok/s, pamięć i stan LAB. Rollback zgodnie z V1.33.
 
 ## V1.36 — P1.6E, powtarzalne reszty zależne od układu składników
 
