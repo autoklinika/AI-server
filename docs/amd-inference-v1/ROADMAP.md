@@ -1,10 +1,20 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.37 · 20.12.2026 · P1.6E STRICT_FAIL · P1.7D speed 1.5.0 NOT_RUN · LAB**
+**ROADMAP V1.38 · 20.12.2026 · P1.7D speed 1.5.0 STOP przed generacją · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.38 — zatrzymanie P1.7D przed pomiarem
+
+20.12.2026, 14:58:52–14:58:55 CET. Jednostka ai-lab-p17d-blas150-speed-d723d5423879a10b.service. HIP wykrył 0000:c6:00.0. Kontrola właścicieli otwartych urządzeń zwróciła „Obcy właściciel urządzenia”. Brak LOAD_S i MEASURE, 0/4 generacji. Mapowanie hipBLASLt w tej próbie UNKNOWN. Skan obejmuje także inne urządzenia niż Radeon. Nie zapisano PID ani urządzenia, dziennik nie rozstrzyga tożsamości procesu. Brak podstaw do przypisania STOP aktualizacji BLAS.
+
+Zwolniono własną jednostkę i przywrócono uprawnienia 0600. VRAM przed i po 144,14 MiB, bez wzrostu zapisów swap i OOM. LAB 0/8, 42 sumy zgodne, brak kolejek KFD i nasłuchów produkcji, NPU uśpione, kontrole Stage K i błędów GPU OK.
+
+Osobny skrót ~/lab-test-p17d-diag speed zachowuje sondę i warunki STOP. W razie powtórki odczytuje PID ze skanu, po czym próbuje ustalić nazwę, cgroup i widoczne urządzenia z /proc bez dodatkowych uprawnień. Proces może wcześniej zniknąć. 21/21 testów symulacyjnych OK. Bez automatycznego ponowienia. Wycofanie przez odłączenie skrótu diagnostycznego, oryginał zachowany.
+
+SHA256 diag.py `4efd5d08aa53c6c27c2b9c1dbddc0ea4581fac00f86415488ccf85d2f214aa16`, status.json `dd49550bb20ae4365ce53778df68f70515df11b65b143cc758568049ebf2d730`, probe.log `a0e6380229687c103c087e476b5718f979e03846321c4ca803e43e0afb8e5ae9`.
 
 ## V1.37 — kontynuacja Qwen4 z ograniczeniem FP16
 
