@@ -1,10 +1,22 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.23 · 20.12.2026 · P1.5 PASS dla inicjalizacji · LAB · inferencja NOT_RUN**
+**ROADMAP V1.24 · 20.12.2026 · P1.6 przygotowany · kontrola CPU PASS · wykonanie GPU NOT_RUN · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.24 — przygotowanie P1.6, syntetyczny MatMul FP16
+
+**Cel i wejście.** Po P1.5 OK przygotowano [kod P1.6](../../tools/amd-inference-v1/p16) w benchmarks/p16. Wymagany dotychczasowy LAB po restarcie i niezmieniony łańcuch V1.22. Bez Qwen4, pobierania danych, instalacji zależności i modyfikacji produkcji. build.py generuje graf ONNX w pamięci programu i kompiluje dwa oddzielne warianty, korzystając z pliku benchmarks/p15/p15.c i nagłówków ORT 1.31.0. SHA256 sondy GPU `fae7d7b5c4fa52486d28e11140ad93539486a2eae49457c6254b347c99d4b661`.
+
+**Kontrola.** W wariancie CPU osobno wykonano trzy mnożenia 256 × 256 na dwóch zmiennych wejściach z wartościami −1, 0, 1. Wszystkie 196608 wyników zgodne z referencją całkowitą. Profil CPU zawiera także Cast. Walidator odrzucił taki przebieg jako dowód GPU. Na hoście 11/11 testów walidatora i budowania komendy, 1732 pliki P1.5 zweryfikowane. Wykonanie na GPU NOT_RUN.
+
+**Próba.** Jednorazowe ~/lab-test-p16 w terminalu operatora, bez dodatkowej frazy. Systemowe sudo pozostaje wymagane. Blokady operatora i Stage K, kontrola stanu LAB, temperatur, zasilania, dostępności urządzeń, czasu, procesów, konfiguracji i sum. Jednostka tymczasowa bez sieci, tylko KFD i renderD128 dla GPU. Wyniki w results/ai-lab-p16-*.service, pliki probe.log, monitor.jsonl, profil ORT i status.json. Bez zapisu do pending.json. Nie powtarzać po STOP bez analizy.
+
+**Odbiór.** Wymagane wyłączenie CPU fallback, przypisanie LAB_MM do LAB-HIP, trzy zdarzenia MatMul na LAB-HIP w profilu ORT, zero rozbieżności, P16_OK, zakończenie jednostki, zwolnienie urządzenia i ponowna kontrola LAB. Brak dowodu lub niezgodność oznacza STOP. Profil ORT wskazuje dostawcę operatora, nie mierzy oddzielnych instrukcji GPU. Test nie rozstrzyga wydajności, QMoE, INT4, FP8 ani działania Qwen4.
+
+**Wycofanie.** Po zakończeniu jednostki usunąć wyłącznie dowiązanie ~/lab-test-p16 po sprawdzeniu celu i własny katalog benchmarks/p16. Zachować wyniki diagnostyczne. Nie zmieniać operatora P1.5 ani stanu produkcji.
 
 ## V1.23 — inicjalizacja Radeona i rejestracja HIP EP
 
