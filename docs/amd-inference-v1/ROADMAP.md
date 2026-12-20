@@ -1,10 +1,20 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.38 · 20.12.2026 · P1.7D speed 1.5.0 STOP przed generacją · LAB**
+**ROADMAP V1.39 · 20.12.2026 · P1.7D speed STOP podczas ładowania · InfoTab · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.39 — powtórzenie z diagnostyką właścicieli urządzeń
+
+20.12.2026, 15:01:35–15:01:41 CET. Jednostka ai-lab-p17d-blas150-speed-499dbd40a1febd8e.service. O 15:01:39,518 skan wykrył dodatkowy PID 47656, nvidia-smi w grupie infotab-services-api.service, z deskryptorami /dev/nvidiactl i /dev/nvidia0. Warunek wyłączności obejmuje wszystkie akceleratory. Kod InfoTab GET /resources wywołuje odczyt parametrów RTX przez nvidia-smi --query-gpu przy odświeżaniu cache (TTL 3,5 s). Nie zapisano argumentów tego konkretnego procesu ani tożsamości klienta. Przyczyna poprzedniej próby V1.38 pozostaje UNKNOWN.
+
+O 15:01:40 zatrzymano własną jednostkę. O 15:01:41 podczas końcowej kontroli uruchomił się monitor Stage K i jego stan przejściowy przesłonił pierwotny powód w polu reason. Monitor zakończył się z sukcesem, raport PASS. Sprawdzono pole device_stop i kolejność zdarzeń. Brak LOAD_S i MEASURE. Generacje 0/4, wydajność UNKNOWN, brak podstaw do porównania z V1.31.
+
+Po zatrzymaniu VRAM 144,14 MiB, bez wzrostu zapisów swap i OOM, LAB 0/8, brak kolejek KFD i portów produkcji, NPU uśpione, kontrole 42 sum i dziennika GPU OK, uprawnienia 0600. Bez zmian InfoTab, Stage K, ochrony i produkcji. Zalecane powtórzenie poza odświeżaniem /resources i oknem monitora. Przy kolejnych pracach oddzielić przyczynę STOP i błędy kontroli końcowej. Rollback skryptu jak w V1.38.
+
+SHA256 status.json `d12a5e4c69878cd2e4a548b24f0700a3789599e35f8c96085eded489e252bdce`, monitor.jsonl `b51b37b3fa89a88b746c1ade302482cf3b248547c5f28e3aecb44c490c287c4c`.
 
 ## V1.38 — zatrzymanie P1.7D przed pomiarem
 
