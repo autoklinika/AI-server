@@ -1,10 +1,18 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.19 · 20.12.2026 · wejście w LAB PASS · 0/8 aktywnych · P1.5 NOT_RUN**
+**ROADMAP V1.20 · 20.12.2026 · trwałość LAB po restarcie PASS · LAB_PO_RESTARCIE · P1.5 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.20 — rzeczywisty restart w LAB
+
+**PASS dla trwałości wyboru.** Operator zatwierdził i wykonał restart bez inferencji. Rozruch 20.12.2026 o 12:31:56 CET, zmiana identyfikatora z 33b6c7b5… na 8f13ae22…. Jedyny znacznik lab. Połączenie z hostem wróciło. Kontroler wykrył LAB_PO_RESTARCIE i zgodnie z projektem zachował poprzedni identyfikator w dzienniku do kontroli operatora.
+
+**Dowody.** W dziennikach obu menedżerów systemd każda z 8 jednostek ma wpis o pominięciu z powodu ConditionPathExists=!/etc/ai-platform/mode/lab. Dla każdej ExecMainStartTimestampMonotonic=0, MainPID=0, NRestarts=0, inactive/dead. Pierwszy odczyt o 12:32:17 trafił na oczekujące zadanie ai-bridge. Po zakończeniu rozruchu kolejka pusta. O 12:32:34 potwierdzono 42/42 sumy, reguły i niezmienione ustawienia autostartu. Porty produkcyjne wolne, KFD bez klientów, NPU suspended, 26,62 GiB dostępnego RAM. UPS, Docker i usługi ochronne aktywne. Brak alarmów filtra jądra. Komunikat TMZ z default ponownie obecny, poprawnie pominięty.
+
+**Granica odbioru.** Pozostaje lokalne lab-review z KONTROLA i sudo w celu sprawdzenia urządzeń oraz zapisania bieżącego rozruchu. Nie ponawiać lab-on. P1.5, wykonanie kopii offline i powrót do produkcji NOT_RUN.
 
 ## V1.19 — odbiór wejścia w LAB po korekcie filtra
 
