@@ -1,10 +1,20 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.15 · 20.12.2026 · pakiet V1.14 przygotowany · 81 symulacji · instalacja NOT_RUN · PRODUKCJA aktywna**
+**ROADMAP V1.16 · 20.12.2026 · instalacja V1.14 PASS · PRODUKCJA aktywna · pierwsze wejście w trwały LAB NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.16 — odbiór instalacji w PRODUKCJI
+
+Operator zatwierdził i wykonał lokalnie instalację V1.14. Kontrola odczytowa 20.12.2026, 12:07:53–12:08:16 CET. Ustalenia poniżej zastępują stan sprzed instalacji w V1.15.
+
+- **Instalacja PASS.** APPLIED, wyłącznie pusty znacznik production (root 0644 w katalogu root 0755), brak pending.json i aktywnych jednostek LAB. SHA256 pakietu zgodne z V1.15. Sprawdzono 18 plików operatora i 7 administratora, w tym 5 modułów Stage K. Sześć kopii rollbacku zgodnych z pierwotnymi sumami i prawami kopii 0600. Rzeczywiste cofnięcie NOT_RUN.
+- **Reguły PASS.** Odczyt Conditions przez D-Bus obu menedżerów systemd potwierdził w każdej z 8 jednostek obowiązkową obecność production oraz obowiązkowy brak lab. NeedDaemonReload=no. Zgodne 34 wcześniejsze sumy konfiguracji oraz 8 nowych reguł. Cztery zmodyfikowane źródła Stage K sprawdzono oddzielnie względem pakietu.
+- **Produkcja PASS w zakresie kontroli.** 8/8 running z tymi samymi PID co o 12:04:48 i NRestarts=0. Pięć usług pomocniczych aktywnych. Zgodne porty, gniazdo RADIO, API wersji WebUI 0.13.5, health routerów i Gateway. RM IDLE, brak aktywnych zadań, kolejki i rezerwacji. WARM DIRECT-QWEN4 oraz DIRECT-BGE bez inferencji.
+- **Ograniczenia.** Timery Stage K oczekują. Ostatnie PASS daily, weekly i monitor pochodzą sprzed instalacji. Wykonanie nowego kodu w cyklu kopii, próba trwałego LAB, rozruch w LAB, powrót i P1.5 pozostają NOT_RUN. Nie potwierdzono zachowania po restarcie na podstawie samych warunków.
+- **Dalej.** Osobna decyzja o pierwszym kontrolowanym wejściu w LAB bez obciążenia i bez restartu. Wymagane wolne okno, ponowna kontrola WARM, Stage K i dostępu do konsoli. Powrót wyłącznie na jawne polecenie operatora.
 
 ## V1.15 — pakiet V1.14 i audyt przed instalacją
 
