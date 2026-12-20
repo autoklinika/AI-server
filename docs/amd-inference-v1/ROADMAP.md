@@ -1,8 +1,27 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.43 · 20.12.2026 · P2 2K PASS · 16K STOP swap · 32K i 64K NOT_RUN · LAB**
+**ROADMAP V1.44 · 20.12.2026 · LAB · próba 512K przygotowana · inferencja 512K NOT_RUN**
 
-Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
+Celem jest porównanie Qwen4 AMD HIP EP z produkcyjnym llama.cpp b13171 na zadaniu Volvo ECM4 przy oknie 512K. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
+
+## V1.44 — obowiązujący plan do decyzji o ECM4
+
+1. **P2** — jedna bezpośrednia próba pełnego okna 524 288. Bez powrotu do 16K i bez testów pośrednich.
+2. **P3** — Open WebUI LAB, wybrany backend, narzędzia i zgodność API. Tylko potrzebne elementy P7. Bez równoległego zarządzania produkcją.
+3. **P8** — ten sam B3 COOP V4.1 na kopiach ECM4, identyczne warunki dla AMD i b13171 w LAB. Osobno wynik techniczny, współpraca, czas całkowity i koszt kontekstu.
+4. **P9** — decyzja lub NO_CHANGE. P4–P6, pełne P7 i 1M odłożone. Zachowujemy numery dla ciągłości. P1.6E STRICT_FAIL pozostaje ograniczeniem oceny.
+
+### Przygotowanie 512K
+
+Host harrypotter-AI-Series, katalog LAB benchmarks/p2-512k. Operator uruchamia `sudo -v && ~/lab-test-512k`. Wyłącznie lokalny terminal. Bez powtórzeń. Ctrl+C zatrzymuje własną próbę. Po STOP pozostajemy w LAB. Wyniki lokalne w results/p2-*/summary.json i results/ai-lab-p2-524288-*.service/. Wycofanie po zakończeniu polega na usunięciu własnego skrótu i katalogu próby. Starszy P2 zachowany.
+
+Natywna tokenizacja 524 032 + 256, pozycje kodów 52 416, 261 981 i 471 546. Jedno żądanie, chunk_size 2048. SHA256 run.py `e26b6c19ee4a91dd6c917aebb067efe5313cd60d4840e43a185d7e7b87ca6fc4`. Kontrola bez inferencji zakończona kodem 0, zweryfikowano 16 plików modelu i 423 + 1732 pliki środowisk. LAB 0/8, Stage K bez zmian.
+
+MemAvailable 26,75 GiB, wolne VRAM 95,86 GiB. Model na dysku 42 049 039 155 B. Graf text.onnx zawiera 10 par KV FP16 i 30 warstw rekurencyjnych. Przy 2 głowach KV i wymiarze 256 szacunek pojedynczego KV wynosi 10 GiB. Wymiar cache jest dynamiczny. Kontrola przed startem liczy pełny model, 40 GiB KV dla 40 warstw i 1,25 GiB indeksów bez kompresji. Pozostaje 15,45 GiB na pozostałe alokacje w tym scenariuszu. Szczyt RAM, VRAM, bufory robocze i czas UNKNOWN.
+
+Jednostka bez swapu, limity RAM i dotychczasowe kontrole sprzętu, usług i Stage K. Tylko dla tej próby jeden przyrost globalnego swapu do 52 KiB przy PSI full avg10=0,00 jest rejestrowany bez STOP. To wielkość poprzedniego zdarzenia, nie limit producenta. Kolejny przyrost, przekroczenie, swap jednostki lub OOM zatrzymują próbę. Sprawdzono logikę na sztucznych licznikach. Brak zmian parametrów systemowych.
+
+## Historia decyzji i pomiarów
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
 
@@ -671,11 +690,9 @@ Dla wszystkich poniższych etapów wynik początkowy to **NOT_RUN**. Każdy wyma
 4. W ramach kampanii po zatwierdzeniu próby i ponownej kontroli wyłączności wykonać krótki deterministyczny test tekstowy z jawnym małym limitem kontekstu i pojedynczą sekwencją. Zachować ścieżki i skróty załadowanych bibliotek, profil przydziału węzłów ORT, aktywność kerneli HIP związaną z PID, pamięć i wynik. Oddzielić tokenizację i sterowanie CPU od zastępowania operatorów GPU. Sam wzrost zajętości nie jest dowodem.
 5. PASS po poprawnej odpowiedzi, powtórzeniu po zwolnieniu, potwierdzonych obliczeniach na 890M, braku niezamierzonego fallbacku i czystym zakończeniu. FAIL przy niezgodnym ABI, błędzie operatora, błędnej odpowiedzi kontrolnej lub naruszeniu izolacji. Wycofać środowisko P1 według manifestu. Bez integracji.
 
-### P2 — kontekst i wydajność
+### P2 — jedno okno 512K
 
-Wejście po P1. Osobna kontrola b13171 na kopii LAB, identyczny tekst, szablon, parametry losowania, budżet wyjścia i reguły EOS. Zapisać rzeczywiste tokeny obu tokenizerów oraz różnice kwantyzacji. Drabina 2048, 16384, 32768, 65536, 131072, 262144, 524288. Wliczyć narzut szablonu i wyjście do limitu. 1048576 wyłącznie po ocenie przyrostów i limitu silnika.
-
-Oddzielić start procesu, zimny model, rozgrzany model, trafienie prefiksu i zmianę końcówki. Nie czyścić cache hosta. Powtarzać próby, raportować liczebność, medianę i rozrzut. Mierzyć ładowanie, TTFT, prefill nowych tokenów, decode po pierwszym tokenie, koszt rund narzędzi, cache, RAM, VRAM, PSI, temperaturę, energię i błędy. Tokeny/J z całki mocy w tej samej granicy pomiarowej, bez sumowania nakładających się czujników. Brak licznika oznacza UNKNOWN. Osobno czas silnika i klienta. Sprawdzić znaczniki z początku, środka i końca. PASS dla długości po zgodnym odtworzeniu bez obcięcia i błędów. FAIL danego poziomu zatrzymuje eskalację. Dowód to seria próbek i odpowiedzi. Wycofać procesy i bufory.
+Warunki wejścia i wycofanie według V1.44. PASS po sprawdzeniu pełnej długości, nienaruszonego wejścia, wymaganych bibliotek, telemetrii, zwolnienia zasobów i LAB. Oddzielny PASS odtworzenia wymaga wszystkich trzech kodów w kolejności. Błędne kody oznaczają FAIL odtworzenia. Niepełna generacja lub przerwanie wymaga oceny, bez automatycznego ponowienia. Pojedynczy pomiar nie rozstrzyga stabilności ani wyniku ECM4.
 
 ### P3 — FastFlowLM i interfejs
 
@@ -683,15 +700,15 @@ Po P1 i ustaleniu bezpiecznego zakresu P2 skompilować wydanie Linux XRT z OGA. 
 
 Testy OpenAI API obejmują SSE, thinking, obraz, ID i argumenty narzędzi, wieloetapowość, korektę błędu, przerwanie, usage, prefix cache, V15 i Work Status. Porównać ostatnie wywołanie z licznikiem silnika. PASS osobno dla funkcji po zgodności z zapisem żądań syntetycznych. FAIL przy utracie ID, błędnym usage lub dalszej pracy po anulowaniu. Usunąć instancję i prywatne wolumeny LAB.
 
-### P4 — dekodowanie spekulacyjne
+### P4 — dekodowanie spekulacyjne (odłożone)
 
 Po stabilnej kontroli P3 sprawdzić oddzielnie MTP i DFlash2 dla konkretnego modelu, Linux i gfx1150. Dostępność NPU lub innego modelu nie kwalifikuje GPU. Porównać bazę i aktywne warianty na tym samym materiale. Rejestrować liczbę proponowanych i przyjętych tokenów, przejścia do zwykłego decode, szybkość, pamięć, jakość, reasoning i narzędzia. PASS wymaga śladu aktywności i poprawnego wyniku. Nieaktywna ścieżka pozostaje NOT_RUN, błędna weryfikacja FAIL. Wyłączyć wariant i usunąć jego procesy.
 
-### P5 — niezależne NPU
+### P5 — niezależne NPU (odłożone)
 
 Po potwierdzeniu izolacji i pamięci ocenić HRX bez globalnego XRT oraz izolowany XRT z odpowiednią wersją amdxdna. Najpierw zatwierdzony mały model, ślad zadań NPU i CPU, następnie warianty według zapasu pamięci. Preferowana kolejność qwen4-lowmem:35b-a3b, qwen4:35b-a3b, qwen4-dflash2:35b-a3b. Zmierzyć rzeczywistą pamięć przypiętą, cache dysku, przepustowość, kontekst, energię i udział CPU. PASS dla wariantu z dowodem pracy NPU i bez degradacji systemu. FAIL przy błędach lub presji. Sprawdzić zwolnienie buforów i zamknięcie accel. Bez zmian BIOS i UMA.
 
-### P6 — współbieżność
+### P6 — współbieżność (odłożone)
 
 Wejście po stabilnych testach pojedynczych zasobów. Siedem układów obejmuje trzy pojedyncze, trzy pary i komplet. Utrzymać stały zestaw pracy. Radeon prowadzi analizę, RTX programuje, NPU niezależnie weryfikuje. Dowody to wspólna oś czasu z aktywnością urządzeń, czas zadania, poprawne zadania na godzinę, DDR5, moc, temperatury, degradacja każdej roli i jakość. PASS współbieżności wymaga nakładania obliczeń. Brak zysku oznacza rezygnację z trzeciej roli, błędy wykonania FAIL. Podział jednego modelu tylko przy udokumentowanym backendzie natywnym. Wycofać wszystkie grupy testowe.
 
@@ -701,7 +718,7 @@ Po wyborze silników przygotować wyłącznie kod Gateway i RM z czystej rewizji
 
 ### P8 — B3 COOP V4.1
 
-Po P7 potwierdzić SHA256 dokładnego promptu V4.1, kryteriów i kopii wejść Volvo ECM4. Brak zgodnego wzorca blokuje porównanie. Odseparować wyniki, stare rozmowy, pamięć agentów i odpowiedzi referencyjne. Jednorazowe projekty Ghidra/ReVa, zgodny QEMU i GDB, Open Terminal, OpenCode oraz WebUI LAB. Bez połączeń z usługami produkcji. Powtórzyć kontrolę llama.cpp w LAB. Oceniać osobno poprawność techniczną oraz samodzielność, użycie narzędzi, kod, błędy, korekty, delegowanie, nadzór, wykorzystanie rezultatów i równoległość. Zachować czas całości i koszt kontekstu. PASS porównania wymaga identycznych kryteriów i śladów wykonania. Skażenie prób oznacza FAIL. Usunąć kopie robocze, porównać skróty oryginałów.
+Po P3 i wymaganym minimum P7 potwierdzić SHA256 dokładnego promptu V4.1, kryteriów i kopii wejść Volvo ECM4. Brak zgodnego wzorca blokuje porównanie. Odseparować wyniki, stare rozmowy, pamięć agentów i odpowiedzi referencyjne. Jednorazowe projekty Ghidra/ReVa, zgodny QEMU i GDB, Open Terminal, OpenCode oraz WebUI LAB. Bez połączeń z usługami produkcji. Powtórzyć kontrolę llama.cpp w LAB. Oceniać osobno poprawność techniczną oraz samodzielność, użycie narzędzi, kod, błędy, korekty, delegowanie, nadzór, wykorzystanie rezultatów i równoległość. Zachować czas całości i koszt kontekstu. PASS porównania wymaga identycznych kryteriów i śladów wykonania. Skażenie prób oznacza FAIL. Usunąć kopie robocze, porównać skróty oryginałów.
 
 ### P9 — decyzja
 
