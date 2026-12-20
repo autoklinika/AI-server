@@ -1,10 +1,20 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.25 · 20.12.2026 · P1.6 FAIL poprawności · LAB · P1.6D GPU NOT_RUN**
+**ROADMAP V1.26 · 20.12.2026 · przegląd zgłoszeń AMD · P1.6 FAIL · przyczyna UNKNOWN · P1.6D GPU NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.26 — przegląd zgłoszeń i artefaktów P1.6
+
+Odczyt bez uruchamiania GPU, aktualizacji bibliotek ani zmian usług. Nie znaleziono potwierdzonej reprodukcji 2417 niezgodności dla pojedynczej pary macierzy 256 × 256 FP16 na gfx1150. Zgłoszenia użytkowników w oficjalnych repozytoriach mają różny zakres potwierdzenia.
+
+- [HIP EP #2043](https://github.com/ROCm/hip-ep/issues/2043) dotyczy braku danych Tensile gfx1150 na Ubuntu 26.04, błędu doboru algorytmu i starszego HIP EP. [PR #2058](https://github.com/ROCm/hip-ep/pull/2058) zawiera późniejszy test działających żądań tekstowych i obrazowych na 890M. W LAB obecny TensileLibrary_lazy_gfx1150.dat.zlib, obie nazwy libhipblaslt mają ten sam skrót, a P1.5 potwierdził mapowanie biblioteki LAB. Wykorzystanie konkretnego kernela przez P1.6 UNKNOWN.
+- [HIP EP #1967](https://github.com/ROCm/hip-ep/issues/1967) wymaga rozgłaszania lewego argumentu. Brak tego warunku w P1.6. [Wydanie 0.5.6](https://github.com/ROCm/hip-ep/releases/tag/v0.5.6) zawiera poprawkę odczytów hosta po zapisach asynchronicznych. Nie ustalono związku z naszym wynikiem.
+- [Zależności HIP EP](https://github.com/ROCm/hip-ep/blob/v0.5.6/cmake/deps.txt) wskazują TheRock Linux 10.1.0, podczas gdy LAB dostarcza zewnętrzne HIP i COMGR z 10.2.0. [ROCm 10.2](https://rocm.docs.amd.com/en/latest/about/release-notes.html) opisuje poprawki hipBLASLt 1.5.0. W 16 plikach TensileLibrary_HH*dat.zlib gfx1150 odczytano 597 unikalnych długich nazw rozwiązań. Żadna nie ma PLR2, wszystkie mają SK0. Nie stanowi to śladu wykonania. [TensileLite #17412](https://github.com/ROCm/rocm-libraries/issues/17412) opisuje kombinację nieobecną według autora w wysyłanych konfiguracjach gfx11.
+
+**Decyzja techniczna.** Zachować zestaw do kontrolowanej próby P1.6D. Oceniać osobno błędy przed synchronizacją, po synchronizacji, pozostawione 999 i profil ORT. Jeżeli błąd się utrzyma, porównać bezpośrednio hipBLASLt na tych samych wejściach. Zmiany wersji dopiero po uzyskaniu punktu porównania. Bez nowej próby GPU w tej wersji.
 
 ## V1.25 — P1.6, błąd wyniku w pierwszym mnożeniu
 
