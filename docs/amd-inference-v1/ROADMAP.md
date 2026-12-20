@@ -1,10 +1,18 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.21 · 20.12.2026 · kontrola po restarcie PASS · LAB · 0/8 aktywnych · P1.5 NOT_RUN**
+**ROADMAP V1.22 · 20.12.2026 · LAB · P1.5 STOP przed inicjalizacją · poprawka wdrożona · ponowienie NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.22 — diagnostyka startu P1.5
+
+O 12:37:17 CET sudo odmówiło uruchomienia systemd-run z powodu wymogu interaktywnego uwierzytelnienia. Brak wpisów jednostki, pusty monitor, brak wysłania sygnału G. Inicjalizacja HIP i HIP EP NOT_RUN. Przed i po zajęte 151138304 B VRAM Radeona, brak nowych alarmów jądra, LAB aktywny.
+
+Wdrożono [fix_p15.py](../../tools/amd-inference-v1/v114/fix_p15.py) w rollback/v114. Najbardziej prawdopodobna przyczyna to utworzenie nowej sesji przy uruchamianiu procesu. Osobna grupa procesów zachowuje sesję terminala. Pozostawiono sudo, izolację i kontrole, usunięto wpisywanie frazy dla P1.5. Tylko jawne wywołanie lab-test-p15 może raz ponowić próbę przy potwierdzonym komunikacie sudo, pustym monitorze i zatrzymanej jednostce. Zachować wcześniejsze wyniki. Bez automatycznego ponowienia.
+
+Testy na kopii 19/19 sondy i 42/42 kontrolera oraz Stage K. Sprawdzono zmianę sesji, warunki ponowienia, odwracalność i zgodność sum. Na hoście zweryfikowano 1732 pliki, kwalifikację zapisu z atrapą wywołania oraz niezmienność pending.json. Rzeczywista poprawność startu wymaga próby lokalnej. Po zamknięciu kampanii, przed ewentualnym wycofaniem V1.18, wykonać fix_p15.py revert w izolowanym interpreterze operatora.
 
 ## V1.21 — zakończenie kontroli po restarcie
 
