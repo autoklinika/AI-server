@@ -1,10 +1,16 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.27 · 20.12.2026 · P1.7 model i sonda gotowe · inferencja NOT_RUN · P1.6 FAIL · LAB**
+**ROADMAP V1.28 · 20.12.2026 · P1.7 brak startu jednostki · inferencja NOT_RUN · P1.6 FAIL · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.28 — kontrola po lokalnej próbie P1.7
+
+O 14:04 CET brak katalogu results/ai-lab-p17-*.service, procesu sondy i wpisu startowego jednostki w bieżącym rozruchu. W dzienniku o 14:00:05 przerwana autoryzacja sudo -v. Jest to polecenie używane po weryfikacji wag, przed utworzeniem katalogu wyników. Brak identyfikatora procesu nadrzędnego łączącego jednoznacznie to zdarzenie z P1.7. Przyczyna dokładna UNKNOWN. Brak danych o odpowiedzi, profilu i wydajności. Nie ponawiano automatycznie.
+
+Tryb LAB 0/8, brak klientów KFD i nasłuchów produkcji, NPU uśpione, 144,14 MiB VRAM zajęte. Kontrole konfiguracji, dostępności sprzętu, UPS, harmonogramu i dziennika kernela prawidłowe. Ostatni monitor Stage K PASS. Ponowienie lokalne z autoryzacją sudo przed weryfikacją plików. Zachować konto operatora dla skryptu.
 
 ## V1.27 — P1.7, przygotowanie pierwszej inferencji Qwen4
 
