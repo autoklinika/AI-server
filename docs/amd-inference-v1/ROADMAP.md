@@ -1,8 +1,14 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.50 · 20.12.2026 · P3 dostęp mobilny przygotowany · Safari NOT_RUN**
+**ROADMAP V1.51 · 20.12.2026 · P3 STOP podczas kontroli Stage K · poprawka LAB · ponowienie NOT_RUN**
 
 Celem jest porównanie Qwen4 AMD HIP EP z produkcyjnym llama.cpp b13171 na zadaniu Volvo ECM4 przy oknie 512K. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
+
+## V1.51 — przerwane połączenie z WebUI LAB
+
+Sesja ai-lab-p3-a74e420de80dac29.service. O 19:00:50 CET kontroler P3 przerwał działanie, gdy jednostka monitorująca Stage K miała aktywne zadanie. Dziennik systemd potwierdza rozpoczęcie i pomyślne zakończenie monitora w tej samej sekundzie. CLEANUP_OK o 19:00:51. LAB 0/8, VRAM 144,14 MiB, brak przyrostu pswpout i oom_kill.
+
+Włączyliśmy w kontrolerze P3 istniejącą procedurę P2. Przy przejściowej zajętości monitora powtarza ona całą kontrolę maksymalnie trzy razy co sekundę. Dalsza zajętość, niewiarygodny raport i kolizja z kopią nadal powodują STOP. Bez zmian Stage K i produkcji. Sześć symulacji OK, rzeczywisty odczyt terminu kopii OK. Następna sesja przez ~/lab-ecm4. Do potwierdzenia ciągłość podczas pracy monitora. SHA256 p3.sha256 6f37f493838be8d8950875491f68fec991aca0d55919886969afb78b9a44b4d4. Wycofanie po zatrzymaniu P3 przez odtworzenie run.py i p3.sha256 z rollback/p3-stage-monitor.
 
 ## V1.50 — iPhone przez Tailscale
 
