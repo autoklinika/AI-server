@@ -1,10 +1,16 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.16 · 20.12.2026 · instalacja V1.14 PASS · PRODUKCJA aktywna · pierwsze wejście w trwały LAB NOT_RUN**
+**ROADMAP V1.17 · 20.12.2026 · trwały LAB wybrany · 0/8 aktywnych · LAB_KONTROLA · P1.5 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.17 — pierwsze wejście w trwały LAB, STOP w kontroli końcowej
+
+Operator zatwierdził wyłączenie bez restartu i obciążenia. O 12:15:17 CET zapisano próbkę LAB. Potwierdzono wybór lab, zwolnienie WARM i zatrzymanie 8/8 jednostek, w tym przewidziany kod 143 OpenCode zgodny z dowodem zatrzymania. Brak nasłuchów produkcji, klientów KFD i CUDA w próbce, NPU suspended. Dostępny RAM 22,784 → 26,213 GiB, zajęta pamięć Radeon 33,729 → 0,141 GiB, RTX 1150 → 2 MiB. Rozruch i sumy konfiguracji zgodne.
+
+Kontroler pozostał w OPENING, status LAB_KONTROLA. W stop.jsonl zapisano gpu_errors@307, kernel_since=0. Jedyny wpis spełniający wzorzec w bieżącym rozruchu to komunikat TMZ z 19.12 o 18:36:54, gdzie fault jest częścią default. Od początku kampanii brak trafień. Symulacja zmiany wzorca w pamięci dała 0 trafień zamiast 1 i wykryła 14/14 syntetycznych błędów. Bez zmian instalacji lub dziennika. Odbiór LAB wstrzymany. Przygotować zgodną z kontrolą sum korektę i ponowną kontrolę przez lab-review bez powtarzania lab-on, uruchomienia produkcji lub obciążenia. Brak zgody na restart i P1.5.
 
 ## V1.16 — odbiór instalacji w PRODUKCJI
 
