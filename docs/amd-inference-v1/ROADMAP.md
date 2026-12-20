@@ -1,10 +1,22 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.26 · 20.12.2026 · przegląd zgłoszeń AMD · P1.6 FAIL · przyczyna UNKNOWN · P1.6D GPU NOT_RUN**
+**ROADMAP V1.27 · 20.12.2026 · P1.7 model i sonda gotowe · inferencja NOT_RUN · P1.6 FAIL · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.27 — P1.7, przygotowanie pierwszej inferencji Qwen4
+
+**Decyzja.** Operator zatwierdził pobranie oficjalnego modelu AMD i przygotowanie próby przed dalszą diagnostyką P1.6. P1.6 pozostaje FAIL, P1.6D GPU NOT_RUN. Wyniku Qwen4 nie wolno traktować jako dowodu poprawności całej ścieżki obliczeń.
+
+**Model PASS dla pobrania i integralności.** [Repozytorium AMD](https://huggingface.co/amd/Qwen4-35B-A3B-fp16-ve-fp16-int4-rtn-gs32/tree/ddd740721c058a6cb261f39b37251c7f224fc874), rewizja `ddd740721c058a6cb261f39b37251c7f224fc874` potwierdzona przed i po pobraniu. Katalog models/Qwen4-35B-A3B-fp16-ve-fp16-int4-rtn-gs32/ddd740721c058a6cb261f39b37251c7f224fc874 w LAB. Wszystkie 16 plików, 42 049 039 155 B, w tym 42 027 384 832 B w czterech plikach onnx.data. Transfer zakończony o 13:45:48 CET, niezależny ponowny odczyt o 13:46:15. Dla 9 obiektów LFS zgodne SHA256, dla 7 zwykłych plików zgodne Git blob ID. Lokalne SHA256 dla wszystkich. SHA256 manifests/p17/SHA256SUMS to `b41859ef5506f62cd467972ab5fa798a49ca202b65935defcd04c62ef0770032`. Repozytorium zawiera wyłącznie [kod P1.7](../../tools/amd-inference-v1/p17). Oryginały AMD bez zmian.
+
+**Przygotowanie PASS.** Natywne API C ONNX Runtime GenAI, nagłówek Microsoft v0.20.0, zgodność 28 symboli. Sonda 87bc10ec39508bad8cf59ec068407cc97c88794ccc642455a9ad77f0471fb27d. Testy symulacyjne 16/16, ponowna kontrola 1732 plików runtime. Kontroler w LAB, 0/8 aktywnych, brak zmian dziennika kampanii. Pojedynczy odczyt statusu podczas kontroli sum zastał zajętą blokadę, po zakończeniu ponownie LAB. Podczas pobrania odnotowano 99 stron swapu (396 KiB), bez OOM. Brak przyrostu podczas końcowej kontroli. VRAM zajęta 144,14 MiB, czujnik GPU 37°C. Rzeczywiste wymagania RAM i czas ładowania UNKNOWN.
+
+**Uruchomienie lokalne.** ~/lab-test-p17 w wolnym oknie poza kopiami. Bez dodatkowej frazy. Przed sudo weryfikacja plików. W pamięci procesu ustawiono max_length i chunk_size na 2048, generowanie zachłanne, bez myślenia według szablonu AMD, jedno wejście tekstowe 17 × 23 i maksymalnie 32 nowe tokeny. 2K to limit sekwencji. Brak rozgrzewki, Vision i P2. Wszystkie cztery sekcje modelu wymagają ustawienia blokującego CPU fallback. Prywatna sieć, urządzenia obliczeniowe KFD i renderD128, blokady LAB i Stage K. MemorySwapMax=0, MemoryMax według MemAvailable, próg MemoryHigh pomniejszony o większą z wartości bieżącego użycia systemu i sumy wysokich progów pamięci jądra. Błąd, presja pamięci anonimowej, przyrost pswpout lub OOM zatrzymują próbę. Ograniczenia cgroup nie eliminują ryzyka resetu GPU ani presji na wspólną pamięć.
+
+**Odbiór i wycofanie.** Wymagana odpowiedź 391, zakończony proces, zwolnienie urządzeń, zgodne sumy, brak alarmów i analiza profilu dostawców ORT. GENERATED_REVIEW wymaga niezależnego odbioru. Wyniki lokalne w results/ai-lab-p17-*.service. Przy STOP nie ponawiać automatycznie. Po zamknięciu jednostki można usunąć własne dowiązanie, benchmarks/p17 i katalog konkretnej rewizji, zachowując wyniki i manifesty do decyzji operatora. Bez przełączenia produkcji.
 
 ## V1.26 — przegląd zgłoszeń i artefaktów P1.6
 
