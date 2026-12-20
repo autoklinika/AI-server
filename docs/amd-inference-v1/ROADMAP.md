@@ -1,10 +1,20 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.29 · 20.12.2026 · P1.7 odpowiedź PASS · profil UNKNOWN · P1.6 FAIL · LAB**
+**ROADMAP V1.30 · 20.12.2026 · P1.7D przygotowanie PASS · GPU NOT_RUN · P1.6 FAIL · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.30 — P1.7D, profil sesji i osobny pomiar szybkości
+
+**Pamięć.** Cztery pliki danych mają 39,141 GiB. Engram FP8 zajmuje 19,074 GiB. W engram.onnx operacje NGramHashMapping i GatherBlockQuantized, adnotacja cpu_embedding, w konfiguracji cache_capacity 4096. Pomiar mincore przed kolejną weryfikacją SHA wykazał w cache systemu 2 850 816 B pliku Engram, pozostałe trzy pliki w całości. Dekoder 18,284 GiB, embedding 0,947 GiB i vision 0,836 GiB dają 20,067 GiB. Maksymalny przyrost VRAM o 20,953 GiB jest spójny z selektywnym dostępem do Engram i narzutem wykonania. Nie jest to dowód dokładnego położenia tensorów ani wykonania operatora CPU EP. W P1.7 szczyt file cgroup 20,26 GiB nie oznacza drugiej kopii Engram. Monitor P1.7D rejestruje również RSS mapowań wag, GTT i aktywność GPU oraz cache plików przed i po próbie.
+
+**Profil.** W P1.7 opcja generatora na poziomie wywołania nie pozostawiła pliku. Przyczyna wewnątrz backendu UNKNOWN. W [P1.7D](../../tools/amd-inference-v1/p17d) ustawiamy [enable_profiling](https://onnxruntime.ai/docs/genai/reference/config.html) w opcjach czterech sesji przed budową modelu. Oddzielne prefiksy, logi i podsumowanie operatorów per provider. Ta sama kontrola 391. STOP przy braku zdarzeń AMD dekodera. Ręczna ocena kompletności śladu i operacji CPU przed odbiorem. Brak wywołań vision dla tekstu jest dopuszczalny.
+
+**Pomiar.** Oddzielne wywołanie speed bez profilowania, jeden model i cztery świeże generatory, identyczne polecenie wyliczania liczb, maks. 256 tokenów na próbę, limit 2048. Pierwsze wywołanie oddzielnie, trzy kolejne rozgrzane. Czas utworzenia modelu, Append i jego efektywna szybkość, TTFT od początku Append, dekodowanie (N−1)/(tN−t1) bez EOS i pustych kroków, czas od przygotowania sekwencji do dekodowania tekstu. Mediana tylko dla czterech pełnych identycznych odpowiedzi. Wynik nie ocenia jakości ani długiego kontekstu.
+
+**Odbiór przygotowania.** Kompilacja, parser OgaConfigOverlay bez tworzenia modelu, 20/20 symulacji, 1732 pliki środowiska i 16 modelu OK. SHA256 sondy f0ec1486e8f967e2e375d9bce5d18463c71d978aa32199e560f848beb3765e35. LAB 0/8, dziennik kampanii bez zmian. Profil i pomiar rzeczywisty NOT_RUN. Zachowano kontrole P1.7, izolację systemd i STOP. Wycofanie po zwolnieniu jednostki przez odłączenie ~/lab-test-p17d i archiwizację benchmarks/p17d. P1.7 pozostaje dostępne. Bez powrotu do produkcji.
 
 ## V1.29 — P1.7, pierwsza odpowiedź Qwen4 na Radeonie
 
