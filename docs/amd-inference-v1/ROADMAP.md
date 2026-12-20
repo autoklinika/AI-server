@@ -1,10 +1,18 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.24 · 20.12.2026 · P1.6 przygotowany · kontrola CPU PASS · wykonanie GPU NOT_RUN · LAB**
+**ROADMAP V1.25 · 20.12.2026 · P1.6 FAIL poprawności · LAB · P1.6D GPU NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.25 — P1.6, błąd wyniku w pierwszym mnożeniu
+
+20.12.2026, 12:53:17–12:53:20 CET. Dowody lokalne w results/ai-lab-p16-fc81f56973899b3f.service. SHA256 probe.log `96eecc23e5b216b85967ad76bd505697df9bd945ec7047fce695706a2f80bd56`. ORT przypisał LAB_MM do LAB-HIP, przejście na CPU wyłączone w konfiguracji. Run powrócił bez błędu API. CHECK 1 65536 2417, rozbieżność 3,688% elementów, wielkość odchyleń UNKNOWN. Kryterium poprawności FAIL, próby 2 i 3 NOT_RUN. Wczesne wyjście przed SessionEndProfiling pozostawiło profil 0 B. Faktyczna ścieżka wykonania niepotwierdzona profilem, przyczyna UNKNOWN. Bez przejścia do Qwen4.
+
+**Stan po próbie.** VRAM przed i po 144,14 MiB. Maksimum z pięciu próbek 294,89 MiB oraz 35°C. Brak pozostałego procesu, klientów KFD i nowych alarmów filtra jądra. NPU uśpione, 8/8 usług zatrzymanych, 42/42 sumy zgodne. LAB pozostaje aktywny.
+
+**Przygotowanie diagnostyki.** [diagnostic.py](../../tools/amd-inference-v1/p16/diagnostic.py) generuje osobny benchmarks/p16d. Weryfikacja CPU 3 × 65536 bez błędu, trzy zgodne SHA256 macierzy referencyjnych przy niezależnym obliczeniu NumPy. Wstrzyknięty błąd CPU wykryty w pozycji (0,7) i profil zapisany mimo STOP. Weryfikacja wstępna 1732 plików OK. Po osobnej decyzji ~/lab-test-p16d zachowa wejścia, wzorzec, wynik bezpośrednio po Run i po hipDeviceSynchronize, profil ORT oraz liczbę zmienionych wartości. Rozbieżność nadal kończy próbę. Bez zmiany oryginalnego testu i progów. Wycofanie po zakończeniu jednostki obejmuje własne dowiązanie, pliki diagnostic.py i lab-test-p16d w benchmarks/p16 i katalog benchmarks/p16d. Zachować wyniki.
 
 ## V1.24 — przygotowanie P1.6, syntetyczny MatMul FP16
 
