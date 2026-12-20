@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$HOME/ai-lab-p01"
+case "${0##*/}" in
+  lab-status) mode=status ;;
+  lab-on) mode=on ;;
+  lab-off) mode=off ;;
+  lab-test-p15) mode=p15 ;;
+  lab-review) mode=review ;;
+  *) exit 2 ;;
+esac
+test "$#" -eq 0
+echo 'f166572d509c42512a1f4cf1e8525198a66e3b3919782cd16e1043dda58868b7  campaign.py' | /usr/bin/sha256sum --quiet -c -
+exec /usr/bin/python3 -IB "$HOME/ai-lab-p01/campaign.py" "$mode"
