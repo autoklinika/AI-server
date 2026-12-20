@@ -1,10 +1,16 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.18 · 20.12.2026 · filtr poprawiony · 0/8 aktywnych · LAB_KONTROLA · P1.5 NOT_RUN**
+**ROADMAP V1.19 · 20.12.2026 · wejście w LAB PASS · 0/8 aktywnych · P1.5 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.19 — odbiór wejścia w LAB po korekcie filtra
+
+Operator wykonał lab-review. Dziennik kampanii zapisany o 12:28:38 CET. Kontrola hosta o 12:29:13 CET potwierdziła zgodność fazy LAB, statusu LAB i jedynego znacznika lab. WARM zwolniony. Zatrzymanie potwierdzone dla wszystkich ośmiu usług, bez nasłuchów produkcji, klientów KFD ani aktywnych jednostek ai-lab-*. NPU suspended. Kontrola zasilania, reguł startu, 42 sum konfiguracji, czterech wersji poprawki i dziennika kernela zakończona pomyślnie. Pozostał jeden historyczny STOP z 12:15:18. Brak nowego STOP.
+
+**Zakres PASS.** Wejście w LAB i zamknięcie kontroli w bieżącym rozruchu. Kampania otwarta, produkcja wyłączona. Bez ponawiania lab-on. Próba restartu w LAB, wykonanie kopii offline, powrót do produkcji i inicjalizacja P1.5 pozostają NOT_RUN. Timery Stage K oczekują. Najbliższy monitor przewidziany około 13:00 CET, daily 21.12 o 02:30 CET. Odczyt monitora nie zastępuje testu kopii. Kolejne działania wykonawcze wymagają osobnej decyzji.
 
 ## V1.18 — korekta wykrywania błędów AMD
 
