@@ -1,10 +1,26 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.32 · 20.12.2026 · P1.6D STOP · rozbieżności tylko przy zerach · profil Qwen4 NOT_RUN · LAB**
+**ROADMAP V1.33 · 20.12.2026 · hipBLASLt 1.5.0 aktywny dla P1.6D i P1.7D · GPU po zmianie NOT_RUN · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.33 — aktualizacja hipBLASLt w LAB
+
+Na polecenie operatora przełączono skróty lab-test-p16d i lab-test-p17d na katalogi benchmarks/p16d-blas150 i benchmarks/p17d-blas150. HIP EP 0.5.6 i ROCm Core 10.2.0 pozostają w tej samej wersji. Izolowany katalog runtimes/hipep-0.5.6-blas150/lib zawiera hipBLASLt 1.5.0 (kod wersji 100500), Tensile gfx1150, libtensilelite-host, Origami, rocRoller i libomp. Poprzedni hipBLASLt 1.4.1 (100401) pozostał w oryginalnym środowisku. Bez zmian systemowych, instalacji DEB, zmian usług i wykonania obliczeń GPU.
+
+[Oficjalne repozytorium AMD](https://stable.repo.amd.com/rocm/core/packages/ubuntu2604/), wersja 10.2.0-2. Podpis InRelease AMD, SHA256 Packages.gz i pakietów zweryfikowane. Skróty SHA256
+
+- amdrocm-blas-host10.2 `6cb10dc88d92c281b15f2e8e69955f6d650a8d65a77213c372d9eb59721517a8`
+- amdrocm-blas10.2-gfx1150 `14ff0e22837b507a4f8c3f2bf3044cf526df9d8e315e8e8739aff38745556122`
+- amdrocm-llvm10.2 dla libomp `f7aef5f955d375680fb7ebdbb40f245230fbd7ef303593968dec67c7366916e2`
+- libhipblaslt.so.1 `723a5cd897af5ced5a5bf4783f79c5606e5bc54f4a09ba217736e8eedb2e8873`
+- manifests/blas150/runtime.sha256 `55141a1bd8256114cbdd6b59dcc59cd9790010cefd522c87033779ceb1aba360`
+
+Kontrola 423 plików nowego środowiska, 1732 bazowych, 16 modelu i 20/20 symulacji P1.7D OK. Zweryfikowano rozwiązywanie zależności, jawne załadowanie obu nazw BLAS do jednego mapowania oraz polecenia systemd bez uruchamiania jednostek. Potwierdzenie mapowania przy MatMul, wpływ na reszty i wydajność UNKNOWN. Kryterium ścisłej zgodności i ograniczenie walidatora z V1.32 pozostają bez zmian. LAB 0/8, bez nowych zapisów swap i OOM.
+
+Rollback przy bezczynnych sondach pod blokadą kampanii przez przywrócenie obu dowiązań zgodnie z manifests/blas150/previous.json (SHA256 `b690c92a1d5a169e8d2e4398136877baee4b262eadb7d669daa43a3b42586ad4`). Zachować wyniki historyczne.
 
 ## V1.32 — P1.6D, analiza MatMul FP16
 
