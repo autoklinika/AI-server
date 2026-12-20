@@ -1,10 +1,24 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.28 · 20.12.2026 · P1.7 brak startu jednostki · inferencja NOT_RUN · P1.6 FAIL · LAB**
+**ROADMAP V1.29 · 20.12.2026 · P1.7 odpowiedź PASS · profil UNKNOWN · P1.6 FAIL · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.29 — P1.7, pierwsza odpowiedź Qwen4 na Radeonie
+
+20.12.2026, 14:09:41–14:10:00 CET, jednostka `ai-lab-p17-7cbcdee095e30bee.service`, model i kontrola integralności jak w V1.27. Próba po ponowieniu autoryzacji zakończona poprawnie, P17_OK, GENERATED_REVIEW. Dla 17 × 23 otrzymano dokładnie 391. PASS dotyczy jednej odpowiedzi. Utworzenie modelu 10,566 s, 41 tokenów wejścia, pierwszy token po 5,524 s od rozpoczęcia podania wejścia. Cztery wywołania generacji do 6,878 s, przyrost sekwencji 3 tokeny. Czas jednostki 18,996 s. Limit 2048 nie stanowi testu kontekstu. Brak podstaw do rankingu prędkości.
+
+Radeon 0000:c6:00.0, załadowany HIP EP 0.5.6 i hipBLASLt. Odczyt obciążenia GPU podczas próby 53%. Konfiguracja czterech sesji wymaga AMDGPU hip i wyłącza fallback CPU EP. Pomimo wywołania enable_profiling brak pliku p17profile w LAB. Przypisanie operatorów UNKNOWN. P1.6 FAIL pozostaje otwarte, P1.6D na GPU NOT_RUN. Następny krok to diagnostyka profilowania oraz wyjaśnienie rozbieżności FP16 przed P2.
+
+27 próbek. VRAM przed i po 144,14 MiB, obserwowane maksimum 21,094 GiB z 96 GiB, minimum MemAvailable 25,608 GiB, maksimum edge 45 °C. Szczyt pamięci cgroup 20,634 GiB, w tym znaczący udział pamięci plikowej (maks. 20,26 GiB). Bez wzrostu PSI, pswpout i OOM. Po zakończeniu jednostka zwolniona, uprawnienia sondy i narzędzi 0600, LAB 0/8, brak kolejek KFD i nasłuchów produkcji, NPU uśpione, kontrole 42 sum, reguł, zasilania, Stage K i błędów GPU prawidłowe. Pozostawiono LAB bez automatycznego powrotu do produkcji.
+
+Dowody lokalne SHA256 w katalogu wyników jednostki
+
+- status.json `786228c49579321eea96138bf44d9b5956a720e9d024cd5d8d5a593a7b8dd3bf`
+- monitor.jsonl `553fb8d6f5c2708751103b57d615316cf490d2a83577b884af1f4f984178a284`
+- probe.log `26579329b61f9c3b9789b45786b0bf33f9ba6da04e69e2d141489ed9d4ab517e`
 
 ## V1.28 — kontrola po lokalnej próbie P1.7
 
