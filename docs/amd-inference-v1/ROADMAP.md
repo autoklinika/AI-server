@@ -1,8 +1,16 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.44 · 20.12.2026 · LAB · próba 512K przygotowana · inferencja 512K NOT_RUN**
+**ROADMAP V1.45 · 20.12.2026 · LAB · 512K wykonane · kody 3/3 · nadzór STOP**
 
 Celem jest porównanie Qwen4 AMD HIP EP z produkcyjnym llama.cpp b13171 na zadaniu Volvo ECM4 przy oknie 512K. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
+
+## V1.45 — wynik 512K
+
+Seria p2-20261220-163231-06739c49. Sonda HIP EP 0.5.6 z hipBLASLt 1.5.0 zakończyła pełne 524 032 + 256 tokenów i zapisała P2_OK. Sprawdzono skrót wejścia, 256 znaczników i odtworzenie trzech kodów w kolejności (PASS). SHA256 probe.log `3bda34da71f33e8e83f154b28f5a479f14878de6d3e7400e65a842a055e684bf`.
+
+Ładowanie 10,47 s. Append 1066,17 s (491,51 tok/s), TTFT od początku Append 1066,17 s, generowanie 14,57 tok/s. Żądanie 1085,87 s. Systemd 18 min 18,217 s. W dostępnych próbkach VRAM do 35,17 GiB, MemAvailable od 23,97 GiB, edge do 82°C. Bez przyrostu pswpout i oom_kill. Pełne maksima i energia UNKNOWN.
+
+Kontroler STOP z błędem sudo (kod 1), terminal odłączony. Telemetria kontrolera kończy się o 16:45:35, niezależny odczyt od 16:47:38. Proces przetrwał utratę nadzoru. Systemd potwierdza samodzielne poprawne zakończenie o 16:50:52. Po próbie jednostka nieaktywna, 144,14 MiB VRAM, LAB 0/8, brak kolejek KFD, NPU uśpione, kontrole konfiguracji i Stage K OK. Pełna kontrola właścicieli urządzeń przez sudo UNKNOWN. Brak pełnego PASS nadzoru. Przed kolejnym obciążeniem zapewnić przerwanie własnej jednostki po utracie nadzoru. Następny cel to P3 i porównanie ECM4, bez benchmarków pośrednich.
 
 ## V1.44 — obowiązujący plan do decyzji o ECM4
 
