@@ -1,8 +1,18 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.45 · 20.12.2026 · LAB · 512K wykonane · kody 3/3 · nadzór STOP**
+**ROADMAP V1.46 · 20.12.2026 · LAB · P3 przygotowany · próba GPU FastFlowLM NOT_RUN**
 
 Celem jest porównanie Qwen4 AMD HIP EP z produkcyjnym llama.cpp b13171 na zadaniu Volvo ECM4 przy oknie 512K. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
+
+## V1.46 — przygotowanie P3
+
+Na hoście w katalogu LAB/p3 skompilowano oficjalny FastFlowLM v1.0.16 (4bbd15c1e91b1e10bfaa334910257af880f62cb3), FLM_ENABLE_OGA_HIPEP=ON, FLM_USE_HRX=OFF, audio wyłączone. Zależności XRT 2.21.75 rozpakowane lokalnie. Brak globalnej instalacji. flm list potwierdza installed, tools i oga-hipep dla qwen4-oga-hipep:35b-a3b. Te same wagi AMD z P2, dowiązania w katalogu pakietu i dodatkowy config.json Qwen z rewizji 849378c8db0d4537b7c6731738147378729d8920, blob 9158e5703f20a821b60b0b32ee7f56c228a4ca29. HIPEP_PKG_ROOT wskazuje 0.5.6 z hipBLASLt 1.5.0. Jeden slot, jawne --ctx-len 524288. SHA256 p3.sha256 050b528c215237ee59aab76e46c100f22c21587b3d0d5018d68a8b09d3dc2ae2.
+
+Open WebUI 0.13.5 w osobnym środowisku, baza SQLite, jeden administrator LAB, rejestracja wyłączona, tryb native, RAG bez lokalnego modelu. HTTP 200 na 127.0.0.1:18520 w teście lokalnym, /api/config potwierdza auth i wyłączoną rejestrację. FLM ma nasłuchiwać na 127.0.0.1:18521 tylko we wspólnej prywatnej sieci jednostek. WebUI przez prywatne gniazdo i systemd-socket-proxyd na lokalnym porcie. Bez publikacji poza hostem. Brak integracji narzędzi ECM4, RTX, profili i poprzednich rozmów.
+
+Nadzór P3 korzysta z osobnego procesu w jednostce systemd i sygnału po kontroli zasobów. EOF lub brak odświeżenia przez 15 s rozpoczyna zamykanie. KillMode=control-group, BindsTo dla WebUI, limit do okna Stage K. Symulacje EOF, opóźnienie, stary sygnał i utrata procesu OK. Test systemd użytkownika z procesem sleep potwierdził zamknięcie po EOF. Dotyczy nowego startu P3, stare skrypty P2 pozostawiono bez zmian. Kontrola modelu i bibliotek bez inferencji zakończona, po zwolnieniu blokady LAB 0/8, VRAM 144,14 MiB. Od końca P2 globalny pswpout wzrósł 112 → 113, oom_kill 0.
+
+Start lokalny operatora `sudo -v && ~/lab-p3`. Przed dostępem do UI skrypt testuje /v1/models, deklarację 524288 i tools, syntetyczny lab_check, tool_call_id, powrót wyniku i ścieżki bibliotek. Logi w results/ai-lab-p3-*.service. Próba API na atrapie OK. Rzeczywista inferencja FLM, wspólna przestrzeń sieciowa, wywołania z interfejsu i odbiór ECM4 NOT_RUN. Rekord 512K w API nie dowodzi pełnej pojemności. Hasło lokalne przez ~/lab-p3-password w osobnym terminalu. Ctrl+C kończy P3. Po zatrzymaniu sprawdzić obie jednostki, porty, VRAM, tryb i Stage K. Wycofanie po decyzji operatora obejmuje dwa skróty i własny katalog p3 z bazą. Nie podążać za dowiązaniami do modelu. Bez zmian produkcji.
 
 ## V1.45 — wynik 512K
 
@@ -704,7 +714,7 @@ Warunki wejścia i wycofanie według V1.44. PASS po sprawdzeniu pełnej długoś
 
 ### P3 — FastFlowLM i interfejs
 
-Po P1 i ustaleniu bezpiecznego zakresu P2 skompilować wydanie Linux XRT z OGA. Sprawdzić qwen4-oga-hipep:35b-a3b, źródło modelu i faktycznie załadowany EP. Nie zezwalać na ciche pobranie innego runtime. WebUI LAB z własną bazą, nowym administratorem, wyłączoną rejestracją po inicjalizacji i bez dostępu Warsztatu. Proponowane porty loopback 19300 i 19301, ponownie sprawdzić przed bind. Bez ekspozycji przez proxy i bez importu produkcji.
+Po P1 i ustaleniu bezpiecznego zakresu P2 skompilować wydanie Linux XRT z OGA. Sprawdzić qwen4-oga-hipep:35b-a3b, źródło modelu i faktycznie załadowany EP. Nie zezwalać na ciche pobranie innego runtime. WebUI LAB z własną bazą, nowym administratorem, wyłączoną rejestracją po inicjalizacji i bez dostępu Warsztatu. Porty i izolacja według V1.46. Bez zewnętrznej ekspozycji i importu produkcji.
 
 Testy OpenAI API obejmują SSE, thinking, obraz, ID i argumenty narzędzi, wieloetapowość, korektę błędu, przerwanie, usage, prefix cache, V15 i Work Status. Porównać ostatnie wywołanie z licznikiem silnika. PASS osobno dla funkcji po zgodności z zapisem żądań syntetycznych. FAIL przy utracie ID, błędnym usage lub dalszej pracy po anulowaniu. Usunąć instancję i prywatne wolumeny LAB.
 
