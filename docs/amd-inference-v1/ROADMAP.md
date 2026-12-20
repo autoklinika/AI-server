@@ -1,10 +1,26 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.31 · 20.12.2026 · P1.7D speed PASS dla krótkiego wejścia · profil NOT_RUN · P1.6 FAIL · LAB**
+**ROADMAP V1.32 · 20.12.2026 · P1.6D STOP · rozbieżności tylko przy zerach · profil Qwen4 NOT_RUN · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.32 — P1.6D, analiza MatMul FP16
+
+20.12.2026, 14:25 CET. Jednostka `ai-lab-p16d-973c0cf12d3d7b44.service`. STOP w pierwszej rundzie z powodu wymagania dokładnej równości. Rundy 2 i 3 NOT_RUN. Macierze A, B i referencja identyczne bajtowo z próbą CPU. Niezależne przeliczenie zliczające dodatnie i ujemne iloczyny potwierdziło 65 536 wartości referencyjnych. Graf przypisał MatMul LAB_MM do LAB-HIP, profil potwierdza jedno zdarzenie wykonania w LAB-HIP. Nie zaobserwowano węzła CPU. To dowód dla sondy syntetycznej, nie dla sesji Qwen4.
+
+- Wszystkie 63 079 niezerowych wyników dokładne. Spośród 2457 oczekiwanych zer 40 dokładnych i 2417 niezerowych wartości subnormalnych FP16 po skasowaniu dodatnich i ujemnych składników. Zakres od −50 do +58 jednostek 2⁻²⁴. Maksymalny błąd bezwzględny 0,0000034570694. Bez NaN i nieskończoności.
+- Synchronizacja HIP zwróciła 0, zmienionych elementów 0, pozostałości znacznika 999 brak. Obrazy przed i po mają ten sam SHA256. Zwykła konwersja dokładnego zera na FP16 nie wytwarza tych wartości. Precyzyjne źródło reszt wewnątrz ścieżki LAB-HIP UNKNOWN. Samo załadowanie hipBLASLt nie identyfikuje użytego kernela.
+- Dodatkowy problem walidatora. Profil podaje nazwę podgrafu LAB-HIP_15705877480078229111_0 zamiast MatMul. Walidator literalny odrzuciłby taki ślad nawet po zgodnych obliczeniach. Obecny STOP wystąpił wcześniej w sondzie C. Bez zmian kryteriów i kodu. P1.6 nadal FAIL dla ścisłej zgodności.
+- Dalsza diagnostyka wymaga identyfikacji kernela, porównania z bezpośrednim wywołaniem tej samej implementacji GEMM i kontroli bez kasowania składników. Osobno ocenić dokładność i przypisanie operatora. Bez automatycznego luzowania tolerancji.
+
+Po teście LAB 0/8, VRAM ponownie 144,14 MiB, brak kolejek KFD i portów produkcji, NPU uśpione, kontrole 42 sum, Stage K, zasilania i dziennika GPU OK. Bez zmian hosta podczas analizy. Lokalne SHA256
+
+- round1-pre.bin i round1-post.bin `b74bc01abcbdc4abd01459b96f28f3c9942c9741e3ff2024017df1d92264d1ee`
+- round1-ref.bin `c5af5eeb7db681a7886879cf2655c408eaba28ac43be8d3fa097b6f6a6143da2`
+- probe.log `2934ef83078907e60b900c9b741b18b5a7989af755456aa1d06a330b09d9b24c`
+- profil ORT `fdffde4e7d200ddbc3f254f867f3327145217745dcc973818c63904ca1fca607`
 
 ## V1.31 — P1.7D, wyniki speed
 
