@@ -198,7 +198,9 @@ def main():
     def interrupt(sig,frame):raise InterruptedError('Przerwanie')
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,interrupt)
     with freeze(), c.local_hooks(stage=stage,stopped_ok=allowed_off):
-        if op=='on' and not b:begin()
+        if op=='on' and not b:
+            check((ROOT/'rollback-114/state').read_text()=='APPLIED','Instalacja niepotwierdzona')
+            begin()
         else:
             check(b is not None,'Brak zapisanej kampanii')
             if op=='off':back(b)
