@@ -1,10 +1,22 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.39 · 20.12.2026 · P1.7D speed STOP podczas ładowania · InfoTab · LAB**
+**ROADMAP V1.40 · 20.12.2026 · P1.7D kontrola InfoTab i diagnostyka STOP · próba GPU NOT_RUN · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.40 — kontrola odczytu RTX i oddzielne raportowanie STOP
+
+Decyzja A. Nowy skrót `~/lab-test-p17d-guard speed` w LAB. Zmiana działa tylko w procesie P1.7D na Radeonie z hipBLASLt 1.5.0. Oryginalny skrypt diagnostyczny, sterowanie trybem, produkcja, InfoTab i Stage K bez zmian. Sonda pomiarowa identyczna z V1.31.
+
+Kontrola właścicieli przed, podczas i po próbie dopuszcza wyłącznie dokładne wywołanie odczytowe nvidia-smi z InfoTab. Weryfikuje sumy plików InfoTab, aktywną usługę użytkownika, PID rodzica, cgroup, UID, ścieżkę, właściciela, uprawnienia i SHA256 programu, pełne argumenty, stałość identyfikatora startu procesu i zestaw monitorowanych urządzeń ograniczony do /dev/nvidiactl i /dev/nvidia0. Nieweryfikowalny proces pozostaje w kontroli właścicieli. Zdarzenia zapisuje pole infotab_events. Nie ma globalnego wyjątku dla nvidia-smi. Skan jest próbkowany i nie gwarantuje wykrycia obciążenia między odczytami.
+
+Pierwotna przyczyna w primary_error i reason, błędy kontroli końcowych w cleanup_errors. Tylko przy końcowej kontroli zajętego monitora Stage K do trzech dodatkowych sprawdzeń co sekundę. Brak automatycznego ponowienia benchmarku. Nierozwiązany błąd nadal powoduje STOP.
+
+Weryfikacja 27/27 symulacji OK, 423 i 1732 pliki środowisk oraz 16 plików modelu zgodne. Stan LAB 0/8, brak kolejek KFD, NPU uśpione, InfoTab i timer monitora aktywne. Faktyczna równoległa obserwacja InfoTab oraz wydajność GPU NOT_RUN. Po próbie sprawdzić zdarzenia, mapowanie BLAS, odpowiedzi, czasy, zwolnienie urządzeń i stan LAB. Wycofanie przez powrót do poprzedniego skrótu lab-test-p17d-diag i odłączenie nowego po zakończeniu próby.
+
+SHA256 guard.py `7ccdd0004ea25ffde1be072be0bbefead99442d9db08311f8d0906a28acd38ad`, test-guard.py `ec7c9610f4de68b5175a20069bbe2fb7a34dbe21e4cff7dd3c60733c2821b900`.
 
 ## V1.39 — powtórzenie z diagnostyką właścicieli urządzeń
 
