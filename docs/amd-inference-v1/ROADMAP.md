@@ -1,10 +1,32 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.30 · 20.12.2026 · P1.7D przygotowanie PASS · GPU NOT_RUN · P1.6 FAIL · LAB**
+**ROADMAP V1.31 · 20.12.2026 · P1.7D speed PASS dla krótkiego wejścia · profil NOT_RUN · P1.6 FAIL · LAB**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.31 — P1.7D, wyniki speed
+
+20.12.2026, 14:20–14:21 CET. Operator wybrał B, pomiar bez profilowania. Jednostka `ai-lab-p17d-speed-d8d000be88b35189.service`, HIP EP 0.5.6, Radeon 0000:c6:00.0, model i procedura V1.30. SPEED_REVIEW i P17_OK. PASS dla wykonania i powtarzalności tego pomiaru. Utworzenie modelu 10,527 s, jednostka 50,994 s, od uruchomienia rejestracji do końca kontroli 52,643 s. Każda próba 60 tokenów wejścia i 256 wyjścia. Cztery identyczne poprawne początki sekwencji liczb, zakończenie przez limit. Niezależnie przeliczono 1024 znaczniki czasu.
+
+| Próba | TTFT od Append (s) | Append (tok/s) | Generacja (tok/s) | Żądanie (s) |
+|---|---:|---:|---:|---:|
+| Pierwsza | 5,073 | 11,83 | 27,50 | 14,368 |
+| Rozgrzana 1 | 0,203 | 295,90 | 32,05 | 8,179 |
+| Rozgrzana 2 | 0,198 | 303,47 | 31,99 | 8,191 |
+| Rozgrzana 3 | 0,199 | 301,26 | 32,01 | 8,187 |
+| Mediana rozgrzanych | 0,199 | 301,26 | 32,01 | 8,187 |
+
+67 próbek. Maksimum VRAM 21,094 GiB, przed i po 144,14 MiB. Minimum MemAvailable 26,087 GiB. Szczyt aktywności GPU 99%, edge 57 °C, GTT 31,87 MiB. Bez wzrostu PSI, zapisów swap i OOM. Engram w cache plikowym od 0 do 10,46 MiB po próbie, szczyt obserwowanego RSS mapowania 10,33 MiB. Zgodne z selektywnym dostępem. Przypisanie operatorów UNKNOWN. Produkcja 0/8, 42 sumy zgodne, brak kolejek KFD i portów produkcji, NPU uśpione, Stage K i kontrola błędów GPU OK. Jednostka zwolniona, uprawnienia przywrócone do 0600. Pozostaje LAB.
+
+Historyczne około 16,5 tok/s llama.cpp na innej kwantyzacji i innym zadaniu nie daje kontrolowanego porównania. Również Append dla 60 tokenów nie jest porównywalny z prefill 29K. Profilowanie i diagnostyka FP16 nadal otwarte. Bez decyzji migracyjnej.
+
+Lokalne dowody SHA256
+
+- status.json `3fb1d42301f8b81f4e1d4abb04ac2159368c494dbd6d817502fb71a4865521c0`
+- monitor.jsonl `5b0ad01b1a91d423b9dfc0527941e863fb1ec3414bf16296f0cf40423f76f564`
+- probe.log `adad9639c732f175181482b859cdcd4b7ebdcc208ed0b3c92efff91f1de9c846`
 
 ## V1.30 — P1.7D, profil sesji i osobny pomiar szybkości
 
