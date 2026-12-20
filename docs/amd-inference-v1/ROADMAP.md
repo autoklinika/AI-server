@@ -1,10 +1,20 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.17 · 20.12.2026 · trwały LAB wybrany · 0/8 aktywnych · LAB_KONTROLA · P1.5 NOT_RUN**
+**ROADMAP V1.18 · 20.12.2026 · filtr poprawiony · 0/8 aktywnych · LAB_KONTROLA · P1.5 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.18 — korekta wykrywania błędów AMD
+
+Wdrożono [fix_filter.py](../../tools/amd-inference-v1/v114/fix_filter.py) z rewizji 3ed1b13e4eee5d809d74c776e7c33587ebf7c755 w katalogu rollback/v114. SHA256 skryptu `4e428b68e1e7cc4799c85718753b9332bf09edaf0c6ea6a88ed859cecb6b3fe2`. Filtr wyklucza dopasowanie fault wewnątrz słowa default. Nadal sprawdza cały bieżący rozruch i wykrywa osobny błąd w tej samej linii. Pod blokadą operatora i Stage K zaktualizowano switch.py, p15.py, campaign.py i controller.py. Obie wersje czterech SHA256 znajdują się w PINS poprawki. Dziennik kampanii po aktualizacji identyczny bajtowo. Brak zmian Stage K, systemd i pomocnika root.
+
+**Dowody.** Na kopii 47/47 testów przełącznika i 42/42 kontrolera oraz Stage K. Sprawdzono ponowienie poprawki, wycofanie i cofnięcie po wymuszonej porażce walidacji. Na hoście 20/20 przypadków filtra, w tym 16 alarmów i 4 przypadki bez alarmu. Kontrola rzeczywistego dziennika od startu i od początku kampanii bez trafień. Porównanie pakietu V1.14 z nałożoną poprawką i sześcioma kopiami zgodne. Nadal 8/8 zatrzymanych, brak nasłuchów produkcji, KFD puste i NPU uśpione.
+
+**Wycofanie.** Oryginalny instalator V1.14 pozostaje przypięty do pierwotnych sum. Dopiero po jawnym powrocie do produkcji i zamknięciu dziennika, przed ewentualnym undo V1.14, użyć fix_filter.py revert w izolowanym interpreterze z konta operatora i zweryfikować przywrócenie czterech sum. Nie wykonywać tego w LAB.
+
+**Odbiór.** O 12:20:12 CET stan LAB_KONTROLA. Pozostało lokalne lab-review z potwierdzeniem KONTROLA i sudo do kontroli uchwytów urządzeń, a następnie odczyt stanu LAB. Nie ponawiać lab-on. Brak restartu i obciążenia.
 
 ## V1.17 — pierwsze wejście w trwały LAB, STOP w kontroli końcowej
 
