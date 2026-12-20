@@ -1,10 +1,18 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.22 · 20.12.2026 · LAB · P1.5 STOP przed inicjalizacją · poprawka wdrożona · ponowienie NOT_RUN**
+**ROADMAP V1.23 · 20.12.2026 · P1.5 PASS dla inicjalizacji · LAB · inferencja NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.23 — inicjalizacja Radeona i rejestracja HIP EP
+
+**PASS w zakresie P1.5.** Po poprawce V1.22 operator uruchomił drugą próbę. O 12:41:10 CET systemd uruchomił jednostkę ai-lab-p15-9c246754f5aee77f.service, o 12:41:11 zakończyła się prawidłowo. P15_OK i zapis kontrolera OK o 12:41:12. Zachowano dowód pierwszego STOP. HIP zgłosił jedno urządzenie AMD Radeon 890M Graphics, PCI 0000:c6:00.0, wolne 95,85 z 96 GiB. Przeszły hipInit, wybór GPU, odczyt pamięci oraz utworzenie i zwolnienie uchwytu hipBLASLt. ONNX Runtime 1.31.0 po rejestracji biblioteki wykrył LAB-HIP typu GPU 1002:150e. Wyrejestrowanie poprawne. Log potwierdza mapowanie bibliotek HIP, HSA i COMGR z core-10.2 oraz HIP EP, ORT i hipBLASLt z hipep-0.5.6 w LAB.
+
+**Pomiary i kontrola.** VRAM przed i po 151138304 B (144,14 MiB). Najwyższy z dwóch odczytów monitora 320,90 MiB. Rzeczywisty szczyt UNKNOWN. Oba odczyty temperatury GPU 33°C. Po teście brak procesu sondy, klientów KFD, nasłuchów produkcji i nowych alarmów filtra jądra. NPU uśpione, tryb LAB, 8/8 usług zatrzymanych, 42/42 sumy zgodne. Prywatne dowody w results/ai-lab-p15-9c246754f5aee77f.service, SHA256 probe.log `364602bfdff5db1985f41dc988ecacd736dbd3585936bd602c7dd79a0f2c9359`, monitor.jsonl `851405521fc4c962e0d2174be4a42e149a46ca6e0d639d7353c6e0b51a0ddbac`.
+
+**Granica wyniku.** Nie wykonano grafu ONNX, mnożenia macierzy ani inferencji Qwen4. Widoczność CPUExecutionProvider nie dowodzi wykonania operacji na CPU. Propozycja przed pobraniem wag to niewielki test obliczeń z kontrolą wyniku i przypisania operatora do GPU. Wymaga decyzji operatora. LAB pozostaje otwarty.
 
 ## V1.22 — diagnostyka startu P1.5
 
