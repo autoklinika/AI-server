@@ -1,8 +1,14 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.49 · 20.12.2026 · P3 profil i sesja LAB przygotowane · połączenie z Windows NOT_RUN**
+**ROADMAP V1.50 · 20.12.2026 · P3 dostęp mobilny przygotowany · Safari NOT_RUN**
 
 Celem jest porównanie Qwen4 AMD HIP EP z produkcyjnym llama.cpp b13171 na zadaniu Volvo ECM4 przy oknie 512K. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
+
+## V1.50 — iPhone przez Tailscale
+
+Po uruchomieniu ~/lab-ecm4 i kontroli API dostęp HTTPS na porcie 12443 hosta MagicDNS przez Tailscale Serve w trybie pierwszoplanowym na czas sesji. Tylko lokalne WebUI 18520, bez dostępu do portu silnika, bez Funnel i zmian reguł zapory. Kontrola tożsamości właściciela Tailscale i oddzielne logowanie LAB. Ograniczenie dotyczy konta, a nie pojedynczego urządzenia. Port nie izoluje ciasteczek. Warstwa wejściowa ASGI odrzuca obce ciasteczka i oznacza własne prefiksem oraz Secure. W Safari używać osobnego profilu LAB, aby rozdzielić również magazyny przeglądarki.
+
+Test hosta przez HTTPS z weryfikacją certyfikatu, /health, HTTP 200, /api/config, WSS oraz powrót do poprzedniego stanu Tailscale OK. Test lokalny WebUI z profilem domyślnym OK. Symulacja obcego konta i Origin zwraca 403. Bez inferencji. Safari i pełny start sesji GPU z dostępem mobilnym NOT_RUN. Zakończenie ~/lab-ecm4 stop. Wycofanie po zamknięciu sesji przez odtworzenie run.py, web.py oraz p3.sha256 z rollback/p3-v149 i usunięcie własnych modułów mobilnych. SHA256 aktualnego manifestu 529cbe059703927aff3c1a540f88b07daaa4f5a5111cf1f86388daa952b2475a.
 
 ## V1.49 — sesja ECU Expert i dostęp lokalny
 
