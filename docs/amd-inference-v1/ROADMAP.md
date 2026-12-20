@@ -1,10 +1,16 @@
 # AI Platform LAB V1 — AMD Inference
 
-**ROADMAP V1.20 · 20.12.2026 · trwałość LAB po restarcie PASS · LAB_PO_RESTARCIE · P1.5 NOT_RUN**
+**ROADMAP V1.21 · 20.12.2026 · kontrola po restarcie PASS · LAB · 0/8 aktywnych · P1.5 NOT_RUN**
 
 Cel projektu to wybór silnika Qwen4 dla Radeona oraz sprawdzenie wartości NPU obok Radeona i RTX. Wynik NO_CHANGE jest pełnoprawną decyzją. Ten plik jest jedyną roadmapą. Przy kolejnych odbiorach aktualizujemy status, datę, wersje, identyfikatory dowodów, ograniczenia i decyzje w odpowiednim etapie. Gałąź lab/amd-inference-v1 od main. PR do main uruchamia platform-ci. Przed scaleniem sprawdzamy HEAD, CI i osobną zgodę. Bez wdrożeń z gałęzi.
 
 **Decyzja V1.1.** Przyjęto naprzemienne tryby PRODUKCJA i LAB. Zastępują pomysł dołączania eksperymentów do produkcyjnego RM. W V1.2 zatwierdzono przygotowanie narzędzia i trzech poziomów powrotu. Następnie zatwierdzono jedną próbę bez obciążenia. Zatwierdzono poprawki V1.4 oraz symulacje. Zatwierdzono drugą próbę bez obciążenia. Po przerwaniu powrotu operator wznowił restore i potwierdzono działanie produkcji. Zatwierdzono poprawki i wykonanie próby 3 bez obciążenia. Powrót automatyczny potwierdzony. Operator odebrał P0.1 i zatwierdził pobranie HIP EP oraz analizę statyczną. Bez zgody na kolejną przerwę, restart hosta, model lub uruchomienie GPU.
+
+## V1.21 — zakończenie kontroli po restarcie
+
+**PASS.** Po lokalnym lab-review dziennik zapisano o 12:33:56 CET. O 12:34:17 kontroler, znacznik i faza kampanii wskazywały LAB. Nowy identyfikator 8f13ae22… zgodny z bieżącym rozruchem, poprzedni 33b6c7b5… w historii, cold=true. Brak nowego STOP. Wszystkie 8 usług zatrzymanych z zachowanymi ustawieniami autostartu. Zgodne 42/42 sumy oraz reguły. Porty produkcyjne wolne, brak klientów KFD, NPU uśpione. Kontrole UPS, dziennika kernela, procesów i bieżących statusów Stage K bez błędów.
+
+**Dalsze decyzje.** Kampania trwa. Nie uruchomiono P1.5 ani inferencji. Pierwszy monitor Stage K po restarcie planowany około 13:01:50 CET, kopia daily 21.12 o 02:30 CET. Wykonanie kopii offline i powrót do produkcji nadal NOT_RUN. Inicjalizacja Radeona wymaga osobnego zatwierdzenia.
 
 ## V1.20 — rzeczywisty restart w LAB
 
