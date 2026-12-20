@@ -10,5 +10,6 @@ case "${0##*/}" in
   *) exit 2 ;;
 esac
 test "$#" -eq 0
+if [ "$mode" = on ]; then echo "STOP V1.13. Wymagana trwała ochrona trybu LAB podczas rozruchu." >&2; exit 1; fi
 echo 'f166572d509c42512a1f4cf1e8525198a66e3b3919782cd16e1043dda58868b7  campaign.py' | /usr/bin/sha256sum --quiet -c -
 exec /usr/bin/python3 -IB "$HOME/ai-lab-p01/campaign.py" "$mode"
