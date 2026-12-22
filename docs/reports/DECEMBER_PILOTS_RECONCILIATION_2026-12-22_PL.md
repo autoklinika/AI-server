@@ -27,6 +27,7 @@ Rozdzielamy trzy poziomy dowodów: GIT/HOST — bezpośrednio odczytany stan rep
 - Ostatni merge main #228 16.12; wcześniejsze #223–227 znajdują się w historii.
 - Najnowszy wcześniejszy otwarty PR #215 (09.12). Starsze PR nie należy utożsamiać z zamkniętymi próbami grudniowymi.
 - Lokalny główny checkout: starsza gałąź eksperymentalna, HEAD `cd902545`. Bezpośrednio zaobserwowano 15 zmodyfikowanych śledzonych plików (534 dodane, 99 usuniętych linii) i 5 nieśledzonych; część zmian dotyczy backupu/monitoringu Stage K. Nie wykonywano checkout, reset, stash, clean ani modyfikacji plików hosta.
+- Uzupełnienie audytu: porównano 20 lokalnych plików przez Git blob SHA z pełnym drzewem main (bez odczytywania ich treści do PR). 14/20 jest identycznych z main, 5/20 różni się (Stage K README, monitor, wykonanie, walidacja odtworzenia i adapter WebUI), 1/20 nie istnieje w main. Te sześć nie odpowiada również stanowi sprzed #228. Nie przenosić ich w ciemno: różnica hash nie określa kierunku ani poprawności zmian. W osobnym PR kwalifikować wyłącznie tę faktyczną zaległość.
 - Istnieją liczne historyczne worktree; co najmniej jedno oznaczone prunable. Żadne nie zostało usunięte bez kwalifikacji i potwierdzenia, że nie zawiera unikatowej pracy.
 
 ## Kolejka dalszego uporządkowania
