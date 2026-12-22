@@ -8,11 +8,11 @@ const RTX='qwen4:35b-a3b-ud-iq2-xs-rtx-32k',RADEON='qwen4:35b-a3b-q4-k-m-64k';
 const n=s=>s.replace(/\s/g,'');
 render(el,{tokens:12480},RTX);
 assert.equal(el.hidden,false);
-assert.equal(nodes.label.textContent,'Qwen4 — RTX 64k');
-assert.equal(nodes.pct.textContent,'≈ 19,0%');
-assert.ok(n(nodes.count.textContent).includes('12480/65536'));
-assert.equal(n(nodes.free.textContent),'Wolne:53056');
-assert.ok(Math.abs(parseFloat(nodes.fill.style.width)-19.04296875)<.001);
+assert.equal(nodes.label.textContent,'Qwen4 — RTX 96k');
+assert.equal(nodes.pct.textContent,'≈ 12,7%');
+assert.ok(n(nodes.count.textContent).includes('12480/98304'));
+assert.equal(n(nodes.free.textContent),'Wolne:85824');
+assert.ok(Math.abs(parseFloat(nodes.fill.style.width)-12.6953125)<.001);
 render(el,{estimated_tokens:393216,tokens:1},RADEON);
 assert.equal(nodes.pct.textContent,'≈ 75,0%');
 assert.equal(nodes.fill.style.backgroundColor,'#d18a1c');
@@ -37,7 +37,8 @@ assert.equal(el.hidden,true);
 // Workspace presets use the same estimator, capacity and threshold rules.
 for(const [id,label,limit] of [
  ['ecu-expert-radeon','ECU Expert — Radeon 512k',524288],
- ['ecu-expert-rtx','ECU Expert — RTX 64k',65536],
+ ['ecu-expert-radeon--opencode-test','OpenCode TEST — Radeon 512k',524288],
+ ['ecu-expert-rtx','ECU Expert — RTX 96k',98304],
  ['ai-platform-administrator','AI Platform Administrator 512k',524288]
 ]){
  render(el,null,id);
@@ -69,5 +70,25 @@ for(const [id,label,limit] of [
 }
 render(el,{tokens:12480},RTX);
 assert.equal(el.hidden,false);
-assert.equal(nodes.label.textContent,'Qwen4 — RTX 64k');
-console.log('CONTEXT_GAUGE_LOGIC_PASS');
+assert.equal(nodes.label.textContent,'Qwen4 — RTX 96k');
+// Synthetic measurement cases; no live profile, network or backend.
+const measure=vm.runInThisContext('aiLatestContext');
+const estimate={estimated_tokens:600};
+const message={role:'assistant',model:RTX,usage:{prompt_tokens:120,completion_tokens:9,total_tokens:99999}};
+const history={currentId:'a',messages:{a:message}};
+const read=()=>measure(history,RTX,estimate);
+assert.deepEqual(read(),{tokens:129,measured:true,input:120,output:9});
+render(el,read(),RTX);
+assert.equal(nodes.pct.textContent,'0,1%');
+assert.match(n(nodes.count.textContent),/^129\/98304tokenów·ostatnipomiar/);
+message.usage={cache_n:100,prompt_n:20,predicted_n:9};
+assert.equal(read().tokens,129);
+message.usage={prompt_tokens:120,completion_tokens:0};
+assert.equal(read().tokens,120);
+message.usage={prompt_tokens:120,completion_tokens:9,total_tokens:99999};
+message.model=RADEON;assert.strictEqual(read(),estimate);message.model=RTX;
+message.usage={total_tokens:99999};assert.strictEqual(read(),estimate);
+message.usage={prompt_n:120,predicted_n:9};assert.strictEqual(read(),estimate);
+message.usage={prompt_tokens:120,completion_tokens:9};message.role='user';assert.strictEqual(read(),estimate);
+message.role='assistant';history.currentId='missing';assert.strictEqual(read(),estimate);
+console.log('CONTEXT_GAUGE_LOGIC_AND_MEASUREMENT_PASS');
