@@ -1,9 +1,9 @@
 # AI Platform — Qwen4 ECU Expert Training V1
-## ROADMAP V1.3
+## ROADMAP V1.4 — rozliczenie po odroczeniu
 
-**Data:** 16.12.2026
+**Data:** 22.12.2026 (aktualizacja statusu; zachowane historyczne ustalenia V1.3)
 
-**Status:** T1 i T2.A odebrane · T2.B PREPARED · trening BLOCKED
+**Status:** DEFERRED / NO_CHANGE — operator zrezygnował z pełnego treningu ze względu na czas. Historyczne odbiory T1/T2.A i plan V1.3 zachowano; nie stanowią zgody na wznowienie.
 
 **Projekt:** Serwer AI
 
@@ -295,3 +295,9 @@ Pierwotna lista obejmowała 15 plików (74 828 B). Rozszerzenie obejmuje 11 plik
 1. Po weryfikacji różnic, HEAD i CI scalenie V1.3 wymaga osobnej decyzji operatora. Kolejna decyzja dotyczy wykonania statycznej kontroli z § 8.4 oraz zakresu odczytu brakujących plików. Przygotowanie próbki nie uruchamia tej kontroli.
 2. Przed próbą treningową rozwiązać problem Stage K, potwierdzić backup i monitoring oraz uzgodnić izolowane środowisko. W T6 po osobnej zgodzie sprawdzić RM IDLE, zwolnienie potrzebnych zasobów przez RM i możliwość przywrócenia produkcji.
 3. Bez zmian produkcji, zgody na trening, pobierania zbiorów i automatycznej akceptacji licencji. Wykonanie TDM pozostaje odroczone.
+
+## 10. Aktualizacja 22.12.2026 — decyzja o odroczeniu
+
+Raport przygotowania z 16.12 dokumentuje 160 kandydatów SFT i 14 314 tokenów, bez zatwierdzenia rekordów do treningu. Późniejsze próby nie stanowią odebranego pełnego treningu. Operator zrezygnował z realizacji pełnego szkolenia ze względu na przewidywany czas i polecił cleanup materiałów pobranych wyłącznie do treningu. Stan cleanupu wymaga potwierdzenia odrębnie; w audycie Git nie usuwano danych ani nie zmieniano runtime.
+
+Nie wznawiać T3–T9 automatycznie. Zachować historię audytów, manifesty i zagregowane wyniki. Ewentualny powrót wymaga osobnej decyzji operatora i ponownej kwalifikacji. Patrz [rozliczenie prób grudniowych](../reports/DECEMBER_PILOTS_RECONCILIATION_2026-12-22_PL.md).
