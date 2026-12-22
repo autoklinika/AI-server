@@ -20,8 +20,8 @@ test("completion/error/cancel/inactivity hide",()=>{for(const e of [envelope("ch
 test("external chat, sibling, shared, internal ignored",()=>{for(const e of [active(true,{chat_id:"other"}),active(true,{message_id:"sibling"}),active(true,{internal:true}),active(true,{shared:true})])assert.equal(next(null,e),null)});
 test("already completed/error/cancelled or nonassistant message cannot activate",()=>{for(const v of [{...m,done:true},{...m,bridgeCancelled:true},{...m,error:{}},{...m,role:"user"},{...m,id:"wrong"}])assert.equal(view(next(null,active(),v),chat,{currentId:id,messages:{[id]:v}},model),null)});
 test("chat/branch/model mismatch hides and scope clears",()=>{assert.strictEqual(scope(out,chat,id),out);assert.equal(scope(out,"another",id),null);assert.equal(scope(out,chat,"other"),null);assert.equal(view(out,chat,history,model).phase,"OUT");assert.equal(view(out,chat,history,"other-model"),null);assert.equal(view(out,"other",history,model),null);assert.equal(view(out,chat,{...history,currentId:"other"},model),null)});
-test("all five gauge profiles support every status and completion",()=>{
- const expected=["qwen4:35b-a3b-ud-iq2-xs-rtx-32k","qwen4:35b-a3b-q4-k-m-64k","ecu-expert-radeon","ecu-expert-rtx","ai-platform-administrator"];
+test("all six gauge profiles support every status and completion",()=>{
+ const expected=["qwen4:35b-a3b-ud-iq2-xs-rtx-32k","qwen4:35b-a3b-q4-k-m-64k","ecu-expert-radeon","ecu-expert-radeon--opencode-test","ecu-expert-rtx","ai-platform-administrator"];
  assert.deepEqual(Object.keys(models).sort(),expected.sort());
  for(const key of expected){
   const msg={...m,model:key},h={currentId:id,messages:{[id]:msg}};
