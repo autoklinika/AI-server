@@ -158,3 +158,22 @@ Poniżej gałęzie z udowodnioną relacją ancestor do main, bez lokalnego workt
 ## Odbiór
 
 Inwentaryzacja i klasyfikacja zamknięte; cleanup destrukcyjny NOT_RUN. Zachowano wszystkie niescalone commity i otwarte PR, bez zmian produkcyjnych. Dokument stanowi kolejkę decyzji, nie skrypt wykonawczy.
+
+## Uzupełnienie kwalifikacji — ponowny odczyt 22.12.2026
+
+Po powstaniu PR A/B/C GitHub zawiera 207 gałęzi i 28 otwartych PR. Wszystkie 98 wcześniej wskazanych kandydatów nadal ma ten sam prefiks HEAD, nie jest protected i nie jest head/base otwartego PR. Odczyt lokalnych refów, worktree i tagów nie wykazał dodatkowych rozbieżności dla tej grupy. Wyszukanie nazw w aktualnym README i docs wykazało 12 odniesień tekstowych (konserwatywne HOLD, nawet jeżeli część jest wyłącznie historyczna):
+
+- `agent/stage-m` — DOC_REFERENCE
+- `cleanup/production-sync-20261020` — DOC_REFERENCE
+- `feat/hermes-discord-queue-status` — DOC_REFERENCE
+- `feat/hermes-i2v-quality-stage30` — DOC_REFERENCE
+- `feat/stage-d0-foundation` — DOC_REFERENCE
+- `stage-c/provider-abstraction` — DOC_REFERENCE
+- `stage-j/knowledge-service-foundation` — DOC_REFERENCE
+- `stage-j2/embedding-benchmark` — DOC_REFERENCE
+- `stage-j3/canonical-ingestion` — DOC_REFERENCE
+- `stage-p2/benchmark-runners-v1` — DOC_REFERENCE
+- `stage-p3/baseline-completion-v1` — DOC_REFERENCE
+- `stage-p3/baseline-v1` — DOC_REFERENCE
+
+**86** kandydatów bez wykrytych zależności dokumentacyjnych, **12** HOLD do przeglądu odnośników. Stanowi to wstępną kwalifikację do późniejszego usunięcia wyłącznie zdalnych refów; przed wykonaniem ponownie potwierdzić pełny SHA, brak nowych powiązań oraz decyzję operatora. Żadnego refu nie usunięto.
