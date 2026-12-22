@@ -40,12 +40,12 @@ replacement=anchor[:-5]+markup+' <div>'
 assert s.count(anchor)==1
 s=s.replace(anchor,replacement,1)
 anchor='var En=i(zo,2),Vo=n(En);'
-replacement='var aiContextGaugeEl=i(zo,2);f(()=>{const ids=re(),override=Ze(),usage=U();h(ids),h(override),h(usage);const mid=override?.id??(ids?.length===1?ids[0]:null),history=Ae(),chat=T(),work=aiWorkStatus();h(history),h(chat),h(work);aiPlatformContextGaugeV1(aiContextGaugeEl,aiLatestContext(history,mid,usage),mid);aiPlatformWorkStatusRender(aiContextGaugeEl,work,chat,history,mid)});var En=i(aiContextGaugeEl,2),Vo=n(En);'
+replacement='var aiContextGaugeEl=i(zo,2);f(()=>{const ids=re(),override=Ze(),usage=U();h(ids),h(override),h(usage);const mid=override?.id??(ids?.length===1?ids[0]:null),history=Ae(),chat=T(),work=aiWorkStatus();h(history),h(chat),h(work);aiPlatformContextGaugeV1(aiContextGaugeEl,aiLatestContext(history,mid,usage),mid);aiPlatformWorkStatusRender(aiContextGaugeEl,work,chat,history,mid);aiB3Gauge(aiContextGaugeEl,chat,history,mid)});var En=i(aiContextGaugeEl,2),Vo=n(En);'
 assert s.count(anchor)==1
 s=s.replace(anchor,replacement,1)
 anchor='function Iu(O,o){'
 assert s.count(anchor)==1 and "aiPlatformContextGaugeV1" not in original
-s=s.replace(anchor,js+(D/"work-status.js").read_text()+"\n"+anchor,1)
+s=s.replace(anchor,js+(D/"work-status.js").read_text()+"\n"+(D/"rtx.js").read_text()+"\n"+anchor,1)
 # New status is ephemeral per Chat instance, forwarded only to the two existing chat composers.
 def once(old,new,count=1):
     global s
@@ -63,7 +63,7 @@ once('if(_.chat_id===a()){await $a();const Pe=_?.data?.type??null;',
      'if(_.chat_id===a()){await $a();const Pe=_?.data?.type??null;const wsCurrent=e(we).currentId,wsOld=e(aiWsState),wsNext=aiPlatformWorkStatusReduce(wsOld,_,a(),wsCurrent,e(we).messages[wsCurrent]);if(wsNext!==wsOld)r(aiWsState,wsNext);')
 p=newdir/"chunks/B1EqPYAs.js";p.write_text(s)
 (D/"gauge.html").write_text(markup)
-(D/"manifest.json").write_text(json.dumps({"original_chunk_sha256":PIN,"patched_chunk_sha256":sha(p),"original_index_sha256":sha(SRC/"index.html"),"patched_index_sha256":sha(index),"models":ids,"frontend":str(build),"scope":"Display-only candidate: latest valid usage with estimator fallback, native Work Status events; no secondary RTX gauge deployment."},indent=2,ensure_ascii=False)+"\n")
+(D/"manifest.json").write_text(json.dumps({"original_chunk_sha256":PIN,"patched_chunk_sha256":sha(p),"original_index_sha256":sha(SRC/"index.html"),"patched_index_sha256":sha(index),"models":ids,"frontend":str(build),"scope":"Display-only candidate: latest valid usage with estimator fallback, native Work Status events; secondary RTX status display using the existing read-only status interface; no deployment."},indent=2,ensure_ascii=False)+"\n")
 assert sha(build/REL)==PIN
 # All versioned modules preserve their relative import paths; only the selected module changes.
 assert set(x.relative_to(build/"_app/immutable") for x in (build/"_app/immutable").rglob("*"))==set(x.relative_to(newdir) for x in newdir.rglob("*"))
