@@ -20,3 +20,9 @@ Odczyt metadanych usług wykazał, że lokalne źródła są wykorzystywane prze
 ## Decyzja
 
 Nie synchronizować całego drzewa ani nie przywracać plików przez checkout, clean lub reset. Przechować istniejące różnice lokalnie; źródła wymagają osobnego przeglądu w odizolowanej kopii oraz syntetycznych testów regresji. Przypisać każdą zmianę do faktycznie odebranego zachowania, zanim pojawi się PR kodowy. Nie publikować konfiguracji prywatnej, danych backupu ani skryptów aktywujących tryb LAB. Dokumentacyjny PR nie zmienia działania Stage K i nie stanowi akceptacji wariantu LAB.
+
+## Uzupełnienie kwalifikacji — 22.12.2026
+
+Ponowny odczyt potwierdza niezmieniony lokalny HEAD i 20 zmienionych plików. Wszystkie pięć rozbieżnych skryptów Python przechodzi parsowanie AST. Analiza odwołań i różnic wskazuje, że cztery ze zmienionych modułów zawierają istotne elementy związane z trybem testowym lub kwalifikacją środowiska; nowy moduł jest identyczny z zachowaną biblioteką LAB. Nie należy promować ich jako bezwarunkowej poprawki Stage K. Porównanie kopii repair z 16.12: monitor i walidacja odtworzenia odpowiadają main; wykonanie oraz integracja WebUI różnią się od obu porównywanych wersji; pozostałych dwóch plików nie ma w tej kopii. Nie ma jednoznacznego, zatwierdzonego wspólnego drzewa do przeniesienia.
+
+Odczyt metadanych systemd: monitor 22.12 o 15:00:51 i przebieg dzienny o 02:35:37 zakończone statusem 0; wszystkie trzy timery aktywne. Brak czasu ostatniego wykonania tygodniowego w odczytanych metadanych. To nie jest nowy test backupu ani odtworzenia. Nie wykonano skryptów i nie zmieniono usług. Kwalifikacja do publikacji pozostaje HOLD; nie ma podstawy do zastąpienia działającego źródła lub do publikacji prywatnej konfiguracji recovery.
