@@ -98,6 +98,7 @@ class Settings(BaseSettings):
     knowledge_qdrant_url: str = "http://127.0.0.1:6333"
     knowledge_qdrant_collection: str = "knowledge_dense_bge_m3_1024_v1"
     knowledge_embedding_model: str = "bge-m3"
+    knowledge_openwebui_workshop_group_id: str = ""
     knowledge_native_bge_accepted: bool = False
     knowledge_embedding_dimensions: int = Field(default=1024, ge=1, le=16384)
     knowledge_chunk_max_chars: int = Field(default=2400, ge=256, le=20000)

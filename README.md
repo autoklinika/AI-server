@@ -30,6 +30,8 @@ Lokalna platforma analityczna AI Bridge z jednym centralnym AI Gateway i Resourc
 
 Aktualizacja po odbiorze RAG i RTX 64k: [raport synchronizacji](deploy/direct-v2/RAG-RTX64-ACCEPTANCE.md).
 
+Aktualizacja 2026-12-28: [KnowledgeService — wspólna dokumentacja serwisowa, zakres ACL i odbiór Radeon/RTX](docs/reports/AI_PLATFORM_KNOWLEDGE_SERVICE_UNIFIED_ACCEPTANCE_2026-12-28_PL.md).
+
 ## Odbiór i ograniczenia
 
 Snapshot produkcyjny nie jest jeszcze pełną, samodzielnie odtwarzalną dystrybucją. Wagi, bazy, prywatna konfiguracja, klucze, usługi zewnętrzne i dane operatora nie trafiają do publicznego repozytorium.

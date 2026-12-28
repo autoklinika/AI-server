@@ -1,0 +1,180 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Knowledge Service - pilot",
+    "version": "1"
+  },
+  "paths": {
+    "/knowledge/search/openwebui": {
+      "post": {
+        "summary": "Knowledge Search",
+        "operationId": "knowledge_search_knowledge_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "maxLength": 8192,
+                    "minLength": 1,
+                    "title": "Query"
+                  },
+                  "context": {
+                    "properties": {
+                      "domain": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+                        "title": "Domain",
+                        "default": "ecu-repair",
+                        "enum": [
+                          "ecu-repair"
+                        ],
+                        "description": "Required Knowledge Service domain; it is not the namespace."
+                      }
+                    },
+                    "additionalProperties": false,
+                    "type": "object",
+                    "title": "Context",
+                    "required": [
+                      "domain"
+                    ]
+                  },
+                  "namespaces": {
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+                      "enum": [
+                        "automotive-electronics",
+                        "ecu-repair"
+                      ]
+                    },
+                    "type": "array",
+                    "maxItems": 1,
+                    "title": "Namespaces",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "description": "Choose exactly one: automotive-electronics (vendor sources), ecu-repair (documentation, administrator only)."
+                  },
+                  "source_types": {
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+                      "enum": [
+                        "vendor-datasheet",
+                        "vendor-application-note",
+                        "vendor-reference-design",
+                        "documentation"
+                      ]
+                    },
+                    "type": "array",
+                    "maxItems": 3,
+                    "title": "Source Types",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "description": "For automotive-electronics select vendor source types only; for ecu-repair use documentation only."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "hybrid"
+                    ],
+                    "title": "Mode",
+                    "default": "hybrid"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "maximum": 8,
+                    "minimum": 1,
+                    "title": "Limit",
+                    "default": 5
+                  }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "query",
+                  "context",
+                  "namespaces",
+                  "source_types",
+                  "mode",
+                  "limit"
+                ],
+                "title": "KnowledgeSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "items": {
+                        "properties": {
+                          "loc": {
+                            "items": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "integer"
+                                }
+                              ]
+                            },
+                            "type": "array",
+                            "title": "Location"
+                          },
+                          "msg": {
+                            "type": "string",
+                            "title": "Message"
+                          },
+                          "type": {
+                            "type": "string",
+                            "title": "Error Type"
+                          },
+                          "input": {
+                            "title": "Input"
+                          },
+                          "ctx": {
+                            "type": "object",
+                            "title": "Context"
+                          }
+                        },
+                        "type": "object",
+                        "required": [
+                          "loc",
+                          "msg",
+                          "type"
+                        ],
+                        "title": "ValidationError"
+                      },
+                      "type": "array",
+                      "title": "Detail"
+                    }
+                  },
+                  "type": "object",
+                  "title": "HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "Search service manuals and component documentation in KnowledgeService. Server enforces role and scope. No write operation."
+      }
+    }
+  }
+}
