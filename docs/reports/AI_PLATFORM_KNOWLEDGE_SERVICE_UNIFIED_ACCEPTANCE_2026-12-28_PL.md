@@ -1,7 +1,7 @@
 # AI Platform — KnowledgeService: jeden tool, dokumentacja serwisowa i odbiór obu GPU
 
-**Data:** 2026-12-28 (Europe/Warsaw)  
-**Status produkcji:** PASS po rzeczywistym odbiorze Open WebUI na Radeonie i RTX.  
+**Data:** 2026-12-28 (Europe/Warsaw)
+**Status produkcji:** PASS po rzeczywistym odbiorze Open WebUI na Radeonie i RTX.
 **Status repozytorium:** selektywna synchronizacja wdrożonej poprawki z bazą DIRECT-V2, do przeglądu w PR. Nie jest to pełny snapshot wszystkich równoległych zmian produkcji.
 
 ## Decyzja architektoniczna
@@ -30,6 +30,8 @@ Jedna przestrzeń nazw, pasujące typy źródeł, domena ecu-repair, tryb hybrid
 - Pierwszy test surowego SSE zakończył się na deklaracji function call, bez wykonania narzędzia; konfigurację Open WebUI automatycznie przywrócono. Poprawiono procedurę na zwykłą zapisaną rozmowę Open WebUI, ze sprawdzeniem odpowiadającego function_call_output oraz logu Gateway.
 - Odbiór Radeon i RTX: osobne rzeczywiste rozmowy, identyczne argumenty, status HTTP 200 na nowym endpoint, 5 identycznych trafień w tej samej kolejności, z identycznymi punktacjami; źródło dokumentacyjne SIL 03-WT-18 Rev. B wraz z materiałem warsztatowym. Nie publikujemy treści prywatnych dokumentów ani historii rozmów.
 - Porównanie konfiguracji przed/po: usunięto dokładnie dodatkowe połączenie i jego odwołanie; zachowano ACL, grupy, członkostwa, pozostałe profile, pozostałe połączenia oraz pozostałą konfigurację. Po testach RM IDLE (0 aktywnych, 0 oczekujących).
+
+Synchronizacja na aktualnej bazie Git: 40/40 testów ukierunkowanych (nowa polityka, trasy i dotychczasowe testy Knowledge API, service oraz candidate window). Pełny CI pozostaje niezależną bramką PR.
 
 ## Wyniki pomiarów
 
