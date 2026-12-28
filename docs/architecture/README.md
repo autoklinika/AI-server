@@ -61,6 +61,10 @@ Target Architecture rozszerza scheduler z ruchu Ollama na wszystkie kosztowne ca
 
 ---
 
+## Aktualizacja KnowledgeService — 2026-12-28
+
+[Kontrakt zakresu, jedna integracja Open WebUI i rzeczywiste testy obu GPU](../reports/AI_PLATFORM_KNOWLEDGE_SERVICE_UNIFIED_ACCEPTANCE_2026-12-28_PL.md).
+
 ## Dokumenty historyczne
 
 Raporty `stageXX`, stare cutovery, rollbacki i wcześniejsze checkpointy opisują historię wdrożeń.

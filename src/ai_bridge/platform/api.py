@@ -28,6 +28,7 @@ from ai_bridge.domains.ers.storage.artifact_repository import (
 from ai_bridge.domains.ers.storage.repository import ErsCaseNotFound, ErsCaseRepository
 from ai_bridge.platform.agents import agents_snapshot
 from ai_bridge.platform.knowledge_history import KnowledgeAskHistory
+from ai_bridge.platform.openwebui_knowledge_scope import ScopeError, authenticate, authorize_scope
 from ai_bridge.platform.technical_conversation import TechnicalConversationStore
 from ai_bridge.gateway.admission import WorkloadBinding
 from ai_bridge.gateway.jobs import JobLifecycle, JobMetadata
@@ -502,6 +503,15 @@ def create_platform_app(gateway, settings, policy=None, knowledge_runtime_factor
             duration_ms=result.duration_ms,
             results=[public_knowledge_result(hit) for hit in result.results],
         )
+
+    @api.post("/knowledge/search/openwebui")
+    async def openwebui_knowledge_search(body: KnowledgeSearchRequest, request: Request):
+        try:
+            role = await authenticate(request.headers.get("authorization", ""), settings.knowledge_openwebui_workshop_group_id)
+            authorize_scope(role, body.context.domain, body.namespaces, body.source_types, body.mode, body.limit, body.filters)
+        except ScopeError as exc:
+            raise APIError(exc.status, exc.code) from None
+        return await knowledge_search(body, request)
 
     @api.post("/knowledge/ask")
     async def knowledge_ask(body: KnowledgeAskRequest, request: Request):
